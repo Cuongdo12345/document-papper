@@ -2,6 +2,8 @@
 
 > **[CẬP NHẬT 2026-11-25]** **ĐÃ IMPLEMENT.** Ban đầu là `FRONTEND_RECOMMENDATION` (đề xuất trước khi có code). Đã đối chiếu với code frontend (`src/api/axios.ts`, `lib/queryClient.ts`, hook trong `features/*/hooks/`): các luồng dưới đây khớp thực tế, trừ các điểm có ghi chú `[CẬP NHẬT 2026-11-25]`.
 
+> **[2026-11-29, DEV-124]** File này chỉ tả phía **frontend**. Luồng đầu-cuối (backend, MongoDB, thông báo/email/audit, cron, ghi chéo domain) có sơ đồ Mermaid ở `docs/DATA_FLOW_DIAGRAMS.md`, cũng xem được trong app: System Design → tab "Luồng dữ liệu".
+
 ## 1. Luồng đọc dữ liệu (query)
 
 ```

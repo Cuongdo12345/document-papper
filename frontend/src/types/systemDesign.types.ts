@@ -42,3 +42,16 @@ export interface SystemDesignData {
   models: SystemDesignModel[];
   relationships: SystemDesignRelationship[];
 }
+
+/** DEV-124 — `GET /api/system-design/data-flows`: nguyên văn `docs/DATA_FLOW_DIAGRAMS.md`. */
+export interface DataFlowDoc {
+  title: string;
+  /** Đường dẫn repo-relative, VD "docs/DATA_FLOW_DIAGRAMS.md". */
+  path: string;
+  /** Link GitHub tới file. */
+  url: string;
+  /** ISO — thời điểm sửa file gần nhất. */
+  updatedAt: string;
+  /** Markdown thô, sơ đồ nằm trong khối ```mermaid. */
+  content: string;
+}

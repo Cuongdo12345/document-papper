@@ -10,6 +10,11 @@ import { SystemDesignCanvas } from "@/features/systemDesign/components/SystemDes
 import { SystemDesignDetailDrawer, type SystemDesignDrawerState } from "@/features/systemDesign/components/SystemDesignDetailDrawer";
 import { buildGraph, MODULE_NODE_TYPE, type ModelNodeData, type ModuleNodeData, type RelationEdgeData } from "@/features/systemDesign/utils/layout";
 import type { SystemDesignRelationship } from "@/types/systemDesign.types";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DataFlowDocView } from "@/features/systemDesign/components/DataFlowDocView";
+
+/** DEV-124 — "structure": sơ đồ model/quan hệ (xyflow); "data-flows": tài liệu luồng dữ liệu (Mermaid). */
+type SystemDesignTab = "structure" | "data-flows";
 
 /**
  * DEV-073/FE-24 (2026-09-21) — thay thế hoàn toàn bản FE-23 (card + dữ liệu
@@ -32,6 +37,7 @@ export function SystemDesignPage() {
   const [hiddenModules, setHiddenModules] = useState<Set<string>>(new Set());
   const [selectedModelName, setSelectedModelName] = useState<string | null>(null);
   const [drawerState, setDrawerState] = useState<SystemDesignDrawerState>(null);
+  const [activeTab, setActiveTab] = useState<SystemDesignTab>("structure");
 
   const { nodes: masterNodes, edges: masterEdges } = useMemo(() => {
     if (!query.data) return { nodes: [] as Node[], edges: [] as Edge[] };
@@ -175,27 +181,40 @@ export function SystemDesignPage() {
         }
       />
 
-      {query.isLoading && <LoadingState variant="spinner" label="Đang tải bản đồ hệ thống..." />}
-      {query.isError && <ErrorState message={parseApiError(query.error).message} onRetry={() => query.refetch()} />}
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as SystemDesignTab)} className="flex min-h-0 flex-1 flex-col">
+        <TabsList className="self-start">
+          <TabsTrigger value="structure">Sơ đồ cấu trúc</TabsTrigger>
+          <TabsTrigger value="data-flows">Luồng dữ liệu</TabsTrigger>
+        </TabsList>
 
-      {query.data && (
-        <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-border">
-          <ReactFlowProvider>
-            <SystemDesignCanvas
-              nodes={displayNodes}
-              edges={displayEdges}
-              modules={query.data.modules}
-              hiddenModules={hiddenModules}
-              onToggleModule={handleToggleModule}
-              onShowAllModules={handleShowAllModules}
-              onModelClick={handleModelClick}
-              onEdgeClick={handleEdgeClick}
-              onModuleClick={handleModuleClick}
-              onPaneClick={handlePaneClick}
-            />
-          </ReactFlowProvider>
-        </div>
-      )}
+        <TabsContent value="structure" className="mt-3 flex min-h-0 flex-1 flex-col">
+          {query.isLoading && <LoadingState variant="spinner" label="Đang tải bản đồ hệ thống..." />}
+          {query.isError && <ErrorState message={parseApiError(query.error).message} onRetry={() => query.refetch()} />}
+
+          {query.data && (
+            <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-border">
+              <ReactFlowProvider>
+                <SystemDesignCanvas
+                  nodes={displayNodes}
+                  edges={displayEdges}
+                  modules={query.data.modules}
+                  hiddenModules={hiddenModules}
+                  onToggleModule={handleToggleModule}
+                  onShowAllModules={handleShowAllModules}
+                  onModelClick={handleModelClick}
+                  onEdgeClick={handleEdgeClick}
+                  onModuleClick={handleModuleClick}
+                  onPaneClick={handlePaneClick}
+                />
+              </ReactFlowProvider>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="data-flows" className="mt-3 min-h-0 flex-1">
+          <DataFlowDocView active={activeTab === "data-flows"} />
+        </TabsContent>
+      </Tabs>
 
       <SystemDesignDetailDrawer state={drawerState} onClose={() => setDrawerState(null)} />
     </div>

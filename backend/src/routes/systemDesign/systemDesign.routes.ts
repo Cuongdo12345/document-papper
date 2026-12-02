@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getSystemDesign } from "../../controllers/systemDesign/systemDesign.controller";
+import { getSystemDesign, getDataFlowDoc } from "../../controllers/systemDesign/systemDesign.controller";
 import { authenticate } from "../../middlewares/auth.middleware";
 import { authorizePermission } from "../../middlewares/authorizePermission.middleware";
 
@@ -14,5 +14,7 @@ import { authorizePermission } from "../../middlewares/authorizePermission.middl
 const router = Router();
 
 router.get("/", authenticate, authorizePermission("SYSTEM_DESIGN_VIEW"), getSystemDesign);
+// DEV-124 — tab "Luồng dữ liệu": cùng đối tượng người xem với trang System Design nên dùng lại SYSTEM_DESIGN_VIEW.
+router.get("/data-flows", authenticate, authorizePermission("SYSTEM_DESIGN_VIEW"), getDataFlowDoc);
 
 export default router;

@@ -1,5 +1,8 @@
+import { useMemo, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+
+const PRE_CLASS = "mb-3 overflow-x-auto rounded-md border border-border bg-muted p-3 font-mono text-[12px] text-foreground";
 
 /**
  * DEV-075/FE-26 — mapping thủ công heading/table/code/link sang token màu +
@@ -30,11 +33,10 @@ const components: Components = {
     className ? (
       <code className={className}>{children}</code>
     ) : (
-      <code className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[12px] text-foreground">{children}</code>
+      // DEV-124: `[overflow-wrap:anywhere]` — đường dẫn dài trong ô bảng được ngắt dòng thay vì bóp các cột khác.
+      <code className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">{children}</code>
     ),
-  pre: ({ children }) => (
-    <pre className="mb-3 overflow-x-auto rounded-md border border-border bg-muted p-3 font-mono text-[12px] text-foreground">{children}</pre>
-  ),
+  pre: ({ children }) => <pre className={PRE_CLASS}>{children}</pre>,
   table: ({ children }) => (
     <div className="mb-3 overflow-x-auto">
       <table className="w-full border-collapse text-sm">{children}</table>
@@ -46,14 +48,57 @@ const components: Components = {
   strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
 };
 
+/**
+ * DEV-124 — nhận ngôn ngữ (VD "mermaid" từ ```mermaid) + nội dung của 1 khối
+ * code; trả `null` để dùng hiển thị mặc định.
+ */
+export type CodeBlockRenderer = (language: string | undefined, code: string) => ReactNode | null;
+
+/** Đủ dùng cho cây hast mà react-markdown truyền qua prop `node` (không cần import gói `hast`). */
+interface HastLike {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: { className?: unknown };
+  children?: HastLike[];
+}
+
+const textOf = (node: HastLike): string =>
+  node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(textOf).join("");
+
+/** Đọc ngôn ngữ + nội dung khi `<pre>` bọc đúng 1 `<code>`; ngược lại `null`. */
+function readCodeBlock(preNode: unknown): { language: string | undefined; code: string } | null {
+  const code = (preNode as HastLike | undefined)?.children?.find((c) => c.type === "element" && c.tagName === "code");
+  if (!code) return null;
+  const className = code.properties?.className;
+  const languageClass = Array.isArray(className)
+    ? className.find((c): c is string => typeof c === "string" && c.startsWith("language-"))
+    : undefined;
+  return { language: languageClass?.slice("language-".length), code: textOf(code).replace(/\n$/, "") };
+}
+
 interface ProjectDocMarkdownProps {
   content: string;
+  /** DEV-124 — tuỳ chọn: hiển thị riêng một số khối code (VD vẽ sơ đồ Mermaid). Nên truyền hàm ổn định (khai báo ngoài component). */
+  renderCodeBlock?: CodeBlockRenderer;
 }
 
 /** DEV-075/FE-26 — render markdown thô (GFM: bảng/strikethrough/task-list) từ `GET /api/project-docs/:id`. */
-export function ProjectDocMarkdown({ content }: ProjectDocMarkdownProps) {
+export function ProjectDocMarkdown({ content, renderCodeBlock }: ProjectDocMarkdownProps) {
+  const mergedComponents = useMemo<Components>(() => {
+    if (!renderCodeBlock) return components;
+    return {
+      ...components,
+      pre: ({ node, children }) => {
+        const block = readCodeBlock(node);
+        const custom = block ? renderCodeBlock(block.language, block.code) : null;
+        return custom ?? <pre className={PRE_CLASS}>{children}</pre>;
+      },
+    };
+  }, [renderCodeBlock]);
+
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+    <ReactMarkdown remarkPlugins={[remarkGfm]} components={mergedComponents}>
       {content}
     </ReactMarkdown>
   );

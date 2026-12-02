@@ -331,6 +331,15 @@
 <body>
 <div class="wrap">
 
+  <!-- [CẬP NHẬT 2026-11-29, DEV-124] Tài liệu lịch sử — xem docs/DATA_FLOW_DIAGRAMS.md. Không sửa nội dung bên dưới. -->
+  <div style="border:1px solid var(--c-cross);background:rgba(242,184,75,0.10);border-radius:12px;padding:14px 18px;margin:0 0 28px;font-size:14px;line-height:1.6;color:var(--text);">
+    <b style="color:var(--c-cross);">TÀI LIỆU LỊCH SỬ (2026-08-20), không còn khớp code hiện tại.</b>
+    Tài liệu đang dùng: <code style="font-family:var(--font-mono);">docs/DATA_FLOW_DIAGRAMS.md</code>
+    (xem trong app: System Design → tab "Luồng dữ liệu"). Mục 6 của tài liệu đó liệt kê các điểm trong trang này đã sai hoặc đã đổi:
+    route <code style="font-family:var(--font-mono);">/api/assets</code> đã tách thành <code style="font-family:var(--font-mono);">/api/it-assets</code> và <code style="font-family:var(--font-mono);">/api/medical-assets</code>;
+    hồ sơ không có file đính kèm qua Upload; không phải mọi thao tác đều ghi User Audit Log; chưa có kho vật tư, nhà cung cấp/hợp đồng, bản quyền phần mềm, 2FA và 7 cron job.
+  </div>
+
   <div class="eyebrow">Document Manager API · v1.0.0</div>
   <h1>Luồng dữ liệu &amp; kiến trúc <span>toàn hệ thống</span></h1>
   <p class="lede">

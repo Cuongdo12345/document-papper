@@ -294,3 +294,13 @@ Lỗi của nhóm Upload đi qua `error.middleware.ts` chuẩn `{success:false, 
 
 ### GET /api/performances/dashboard
 Permission: `PERFORMANCE_VIEW` (chỉ ADMIN theo thiết kế). Không có FE task riêng ở P0-P1 (có thể gộp Dashboard hoặc bỏ qua MVP).
+
+---
+
+## SYSTEM DESIGN 🔒 (tất cả `SYSTEM_DESIGN_VIEW`, chỉ IT/ADMIN)
+
+| Method | Path | Ghi chú |
+|---|---|---|
+| GET | `/api/system-design` | Bản đồ module/model/quan hệ, đọc từ schema Mongoose đang chạy (DEV-073) |
+| GET | `/api/system-design/data-flows` | **[2026-11-29, DEV-124]** Nguyên văn `docs/DATA_FLOW_DIAGRAMS.md`: `{title, path, url, updatedAt, content}`. 404 nếu bản chạy không có `docs/`. FE: tab "Luồng dữ liệu" (FE-47) |
+| GET | `/api/project-docs`, `/api/project-docs/:id` | Tài liệu phân tích 01–13 (DEV-075) |

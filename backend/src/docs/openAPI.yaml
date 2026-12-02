@@ -7840,6 +7840,36 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /api/system-design/data-flows:
+    get:
+      tags: [System Design]
+      summary: Tài liệu sơ đồ luồng dữ liệu (permission SYSTEM_DESIGN_VIEW, chỉ dev/admin)
+      description: >
+        DEV-124: trả nguyên văn `docs/DATA_FLOW_DIAGRAMS.md` (markdown, sơ đồ
+        viết bằng Mermaid) cho tab "Luồng dữ liệu" của trang System Design.
+        File là nguồn duy nhất, không có bản sao trong DB. 404 khi bản chạy
+        không có thư mục `docs/`.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      title: { type: string, description: "Dòng H1 đầu file." }
+                      path: { type: string, example: "docs/DATA_FLOW_DIAGRAMS.md" }
+                      url: { type: string, description: "Link GitHub tới file." }
+                      updatedAt: { type: string, format: date-time, description: "Thời điểm sửa file gần nhất." }
+                      content: { type: string, description: "Nội dung markdown thô." }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /api/project-docs:
     get:
       tags: [System Design]
