@@ -11,6 +11,8 @@ import {
   validateReference,
   validateObjectId,
   validateRestorePermission,
+  assertNotStatementCategory,
+  assertNotStatementDocument,
 } from "./documents.validator";
 
 import {
@@ -21,6 +23,7 @@ import {
 import {
   createDocument,
   getActiveDocumentOrFail,
+  findDocumentById,
   findActiveDocument,
   findDocuments,
   countDocuments,
@@ -303,6 +306,10 @@ export const getAllDocumentsService = async ({
     relatedAsset, // 🔗 Giai đoạn 3 (module Asset)
   } = query;
 
+  // DEV-130 (đợt 1): danh sách tài liệu chung không trả bảng kê công nợ, kể cả khi
+  // client truyền rõ `category=STATEMENT` (quyền xem công nợ tách khỏi DOCUMENT_*).
+  assertNotStatementCategory(category);
+
   // Sửa Logic Bug #1: trước đây đọc nhầm `filters.isActive` (luôn `undefined`
   // vì `isActive` đã bị destructure ra khỏi `query` ở trên) khiến
   // `filter.isActive` luôn bị ép `true` bất kể client truyền gì. Nay đọc
@@ -444,6 +451,7 @@ export const getDocumentDetailService = async (id: any) => {
     .populate("referenceTo", "subType title documentCode");
 
   if (!doc) throw ApiError.notFound("Không tìm thấy document");
+  assertNotStatementDocument(doc); // DEV-130: bảng kê không đọc qua route chung
 
   return doc;
 };
@@ -460,6 +468,9 @@ export const getDocumentDetailService = async (id: any) => {
  */
 export const getDocumentVersionsService = async (documentId: any) => {
   validateObjectId(documentId, "Document ID không hợp lệ");
+
+  // DEV-130: lịch sử bản của bảng kê (chứa dòng công nợ) không đọc qua route chung.
+  assertNotStatementDocument(await findDocumentById(documentId).select("category").lean());
 
   const versions = await DocumentVersion.find({ document: documentId })
     .sort({ versionNumber: -1 })
@@ -485,6 +496,7 @@ export const updateDocumentService = async ({
   // validate → findDocumentById → check active → throw notFound
   // (giống hệt deleteDocumentService).
   const document = await getActiveDocumentOrFail(id);
+  assertNotStatementDocument(document); // DEV-130: bảng kê chỉ sửa qua route riêng
 
   // Sửa Missing Validation #4 (phần 1 — ownership/department): trước đây
   // không kiểm tra gì ngoài permission chung `DOCUMENT_UPDATE` ở route, bất
@@ -616,6 +628,7 @@ export const deleteDocumentService = async ({
   validateObjectId(id, "ID không hợp lệ");
 
   const document = await getActiveDocumentOrFail(id);
+  assertNotStatementDocument(document); // DEV-130: bảng kê chỉ xoá qua route riêng
 
   // 🔒 DEV-001A Phase B hoàn tất (DEV-047, 2026-09-12): chỉ còn đọc cờ
   // security identity `isSystemRole`, đã gỡ lưới đỡ literal "ADMIN".
@@ -761,7 +774,10 @@ export const deleteDocumentsByMonthService = async ({
 
     // Không ghi audit khi không ẩn được tài liệu nào — tránh dòng log rỗng.
     if (updated.modifiedCount > 0) {
+      // DEV-130: `buildDocumentFilter` thêm `category ∈ OPERATIONAL` mặc định — không đưa
+      // mặc định đó vào ghi chú audit, chỉ ghi các bộ lọc người dùng thực sự chọn.
       const appliedFilters = Object.entries(buildDocumentFilter(filters))
+        .filter(([k]) => k !== "category" || Boolean(filters?.category))
         .map(([k, v]) => `${k}=${v}`)
         .join(", ");
       await UserAudit.create(
@@ -898,6 +914,7 @@ export const restoreDocumentService = async ({
   if (!document) {
     throw ApiError.notFound("Không tìm thấy document");
   }
+  assertNotStatementDocument(document); // DEV-130: bảng kê chỉ khôi phục qua route riêng
 
   if (!document.deletedAt) {
     throw ApiError.badRequest("Document chưa bị xoá");

@@ -951,7 +951,10 @@ CẬP NHẬT TÀI LIỆU
   **Next:** chờ user duyệt kế hoạch + cho phép cài Tesseract. KHÔNG tự bắt đầu.
   Cập nhật cùng ngày: user tự chuyển PDF sang Excel (bỏ OCR); đã kiểm 9 file (sửa T05 giá gộp theo yêu cầu → 18/18 khớp); bảng đối chiếu tên phòng + quy tắc chia đều tiền đã chốt (`ghi-chu/bang-ke-cong-no.md`).
 > - **[CẬP NHẬT 2026-12-03, `DEV-130.md`]** KẾ HOẠCH ĐÃ DUYỆT, chưa code: nhập bảng kê hằng tháng. User chọn không thêm bảng mới: `Document` category `STATEMENT` + `Department.aliases`; chuẩn hoá module Tài liệu bằng `OPERATIONAL_DOCUMENT_CATEGORIES`. Quyền ADMIN + PHONG_VAT_TU_TTB + IT; lưu file Excel gốc; chỉ ADMIN huỷ xác nhận. 6 đợt (mục 13).
-  **Next:** chờ user nói "làm đợt 1"; đề nghị commit DEV-125→128 trước. KHÔNG tự bắt đầu.
+  **Next:** (cũ — đợt 1 đã xong, xem khối ngay dưới). DEV-125→128 đã commit `1750173`.
+> - **[CẬP NHẬT 2026-12-04, `DEV-130.md` mục 14]** ĐỢT 1 XONG (backend, chưa commit): enum `STATEMENT`/`SUPPLIER_STATEMENT`, `OPERATIONAL_DOCUMENT_CATEGORIES`, `buildDocumentFilter` mặc định chỉ giấy tờ nghiệp vụ, dashboard 5 truy vấn, chốt chặn 400 cho bảng kê ở route tài liệu chung (danh sách/chi tiết/lịch sử/sửa/xoá/khôi phục/gửi duyệt/bản giấy/PDF), tiền tố mã `BK`. Khác kế hoạch: route chung chặn cả ĐỌC bảng kê (quyền công nợ tách khỏi `DOCUMENT_*`); xuất Excel đã lọc PROPOSAL sẵn nên không sửa.
+  BE tsc 0 / unit 57 suites 644 / e2e 41 suites 458 (+21 `document-statement-guard`) / build PASS; Playwright 92/92 (FE không đổi). Hồi quy tự tìm ra và đã sửa: ghi chú audit "xoá theo tháng" in `[object Object]`.
+  **Next:** chờ user nói "làm đợt 2" (nền dữ liệu + quyền: `Department.aliases`, 3 quyền `SUPPLIER_STATEMENT_*`, seed DB dev) và/hoặc bảo commit đợt 1. KHÔNG tự bắt đầu.
 > - **Next Task**: chưa được user chỉ định cho phiên kế tiếp. Ứng viên còn treo (không bắt buộc): báo cáo
 >   tuân thủ mẫu Bộ Y tế cho thiết bị y tế (cần mẫu cụ thể trước); UI test nhánh CHẶN gán thiết bị cho
 >   user chưa đủ điều kiện (đã test ở tầng service, chưa qua UI thật — cần ≥2 user trong môi trường test);

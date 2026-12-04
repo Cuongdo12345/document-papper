@@ -3,6 +3,7 @@ import WorkflowInstance from "../../models/documents/workflowInstance.model";
 import { Document, DocumentSubType } from "../../models/documents/document.model";
 import { Role } from "../../models/rbac/role.model";
 import ApiError from "../../shared/errors/ApiError";
+import { assertNotStatementDocument } from "./documents.validator";
 import {
   startAssetMaintenanceService,
   resolveAssetMaintenanceService,
@@ -210,10 +211,11 @@ export const submitWorkflow = async (
   templateId: any,
   actor: { callerDepartment?: any; isAdmin: boolean },
 ) => {
-  const document = await Document.findById(documentId).select("department isActive");
+  const document = await Document.findById(documentId).select("department isActive category");
   if (!document || !document.isActive) {
     throw ApiError.notFound("Không tìm thấy tài liệu");
   }
+  assertNotStatementDocument(document); // DEV-130: bảng kê không đi qua luồng gửi duyệt
 
   if (!actor.isAdmin && !isSameDepartment(document.department, actor.callerDepartment)) {
     throw ApiError.forbidden("Không có quyền gửi duyệt tài liệu của phòng ban khác");

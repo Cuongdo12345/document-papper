@@ -1,6 +1,9 @@
 import { Types } from "mongoose";
 import ApiError from "../../shared/errors/ApiError";
-import { FILTERABLE_DOCUMENT_FIELDS } from "./documents.constants";
+import {
+  FILTERABLE_DOCUMENT_FIELDS,
+  OPERATIONAL_DOCUMENT_CATEGORIES,
+} from "./documents.constants";
 // DEV-010 — di chuyển sang shared/utils để Departments/RBAC/Assets dùng
 // chung; re-export tại đây để không phải sửa import ở nơi khác đang dùng
 // `escapeRegex` từ file này (`document.service.ts`).
@@ -51,6 +54,14 @@ export const buildDocumentFilter = (
     if (value !== undefined && value !== null && value !== "") {
       filter[field] = value;
     }
+  }
+
+  // DEV-130 (đợt 1): không chọn category thì CHỈ lấy giấy tờ nghiệp vụ — để loại
+  // mới (STATEMENT: bảng kê công nợ) không tự lọt vào danh sách tài liệu và nhất
+  // là KHÔNG bị `deleteDocumentsByMonthService` xoá nhầm. Chọn rõ category thì
+  // giữ nguyên giá trị đó (route chung vẫn chặn STATEMENT ở tầng service).
+  if (filter.category === undefined) {
+    filter.category = { $in: [...OPERATIONAL_DOCUMENT_CATEGORIES] };
   }
 
   return filter;

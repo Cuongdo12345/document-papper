@@ -9,6 +9,11 @@ import { SortOrder } from "../../shared/utils/Queryparsing.util";
 // đọc TZ của Node) — tài liệu tạo 0h–7h sáng mùng 1 (giờ VN) từng bị đếm vào
 // tháng trước. Mọi toán tử ngày trong file này truyền `timezone: APP_TIMEZONE`.
 import { APP_TIMEZONE } from "../../shared/constants/timezone.constant";
+import { OPERATIONAL_DOCUMENT_CATEGORIES } from "../documents/documents.constants";
+
+// DEV-130 (đợt 1): số liệu dashboard chỉ tính giấy tờ nghiệp vụ, không tính bảng
+// kê công nợ (STATEMENT) — số liệu hiện có KHÔNG đổi, loại mới không tự lọt vào.
+const OPERATIONAL_CATEGORY_MATCH = { $in: [...OPERATIONAL_DOCUMENT_CATEGORIES] };
 
 /* =====================================================================
    GHI CHÚ REFACTOR (đọc trước khi sửa tiếp file này)
@@ -112,7 +117,7 @@ export const adminDashboardSummaryService = async () => {
   ] = await Promise.all([
     // 📊 TOTAL DOCUMENT STATS
     Document.aggregate([
-      { $match: { isActive: true, deletedAt: null } },
+      { $match: { category: OPERATIONAL_CATEGORY_MATCH, isActive: true, deletedAt: null } },
       {
         $group: {
           _id: null,
@@ -157,7 +162,7 @@ export const adminDashboardSummaryService = async () => {
 
     // 🏥 DOCUMENTS BY DEPARTMENT
     Document.aggregate([
-      { $match: { isActive: true, deletedAt: null } },
+      { $match: { category: OPERATIONAL_CATEGORY_MATCH, isActive: true, deletedAt: null } },
       { $group: { _id: "$department", count: { $sum: 1 } } },
       {
         $lookup: {
@@ -179,7 +184,7 @@ export const adminDashboardSummaryService = async () => {
     ]),
 
     // 📄 5 DOCUMENT MỚI NHẤT
-    Document.find({ isActive: true, deletedAt: null })
+    Document.find({ category: OPERATIONAL_CATEGORY_MATCH, isActive: true, deletedAt: null })
       .sort({ createdAt: -1 })
       .limit(5)
       .populate("department", "name code")
@@ -228,7 +233,14 @@ export const departmentDashboardService = async (departmentId: any) => {
   const [stats, proposalsByMonth, reportsByMonth, recentDocuments, totalUsers] = await Promise.all([
     // 📊 TỔNG QUAN
     Document.aggregate([
-      { $match: { department: departmentObjectId, isActive: true, deletedAt: null } },
+      {
+        $match: {
+          department: departmentObjectId,
+          category: OPERATIONAL_CATEGORY_MATCH,
+          isActive: true,
+          deletedAt: null,
+        },
+      },
       {
         $group: {
           _id: null,
@@ -274,7 +286,12 @@ export const departmentDashboardService = async (departmentId: any) => {
     ]),
 
     // 📄 5 DOCUMENT MỚI NHẤT CỦA KHOA
-    Document.find({ department: departmentObjectId, isActive: true, deletedAt: null })
+    Document.find({
+      department: departmentObjectId,
+      category: OPERATIONAL_CATEGORY_MATCH,
+      isActive: true,
+      deletedAt: null,
+    })
       .sort({ createdAt: -1 })
       .limit(5)
       .populate("createdBy", "fullName")

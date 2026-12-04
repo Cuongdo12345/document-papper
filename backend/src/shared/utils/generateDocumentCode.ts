@@ -49,7 +49,9 @@ export const generateDocumentCode = async (
       ? "PR"
       : category === DocumentCategory.REPORT
         ? "RP"
-        : "RF"; // REFERENCE (manual/tài liệu tham khảo)
+        : category === DocumentCategory.STATEMENT
+          ? "BK" // DEV-130: bảng kê công nợ
+          : "RF"; // REFERENCE (manual/tài liệu tham khảo)
 
   const baseDate = createdAt || new Date();
   const year = baseDate.getFullYear();

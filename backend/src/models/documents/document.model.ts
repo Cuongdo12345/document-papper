@@ -11,6 +11,11 @@ export enum DocumentCategory {
   // khỏi PROPOSAL/REPORT vì bản chất khác hẳn: đây là tài liệu THAM KHẢO
   // (không cần ai duyệt, không tham chiếu ngược PROPOSAL nào)
   REFERENCE = "REFERENCE",
+  // DEV-130 (đợt 1) — bảng kê công nợ nhà cung cấp (mỗi tháng 1 tài liệu).
+  // KHÔNG phải giấy tờ nghiệp vụ: không có luật tạo ở `DOCUMENT_RULES`, không
+  // gửi duyệt, không hiện ở danh sách/dashboard/xuất Excel tài liệu chung.
+  // Chỉ đọc/ghi qua route riêng `/api/supplier-statements` (đợt 4).
+  STATEMENT = "STATEMENT",
 }
 
 export enum DocumentSubType {
@@ -25,6 +30,8 @@ export enum DocumentSubType {
   // REFERENCE — tài liệu kỹ thuật/hướng dẫn sử dụng, thường gắn với 1 Asset
   // cụ thể qua `relatedAsset` (không bắt buộc)
   MANUAL = "MANUAL",
+  // STATEMENT (DEV-130) — bảng kê công nợ nhà cung cấp, xem ghi chú ở `DocumentCategory.STATEMENT`
+  SUPPLIER_STATEMENT = "SUPPLIER_STATEMENT",
 }
 
 /* ===== SCHEMA ===== */
