@@ -508,6 +508,8 @@ docs/SESSION_HANDOFF.md
 
 **[CẬP NHẬT 2026-09-16]** Điều kiện trên là KHÔNG ĐỦ trên thực tế — đã có bằng chứng file `SESSION_HANDOFF.md` bị đứng yên nhiều tuần liên tục (trễ 28+ task backend, 12+ task frontend) vì các task DONE gọn trong 1 phiên không rơi vào điều kiện "chưa hoàn thành". Quy tắc đúng: cập nhật tối thiểu phần "Task hiện tại / Next Task" của `SESSION_HANDOFF.md` sau **MỌI** task, kể cả khi DONE trọn vẹn trong cùng phiên — không cần chép lại narrative chi tiết (đã có ở PROJECT_MEMORY/FRONTEND_MEMORY/file task riêng), chỉ cần con trỏ ngắn luôn đúng.
 
+**[2026-12-04]** `docs/SESSION_HANDOFF.md` đã rất dài (~1500 dòng). Khi cập nhật sau mỗi task, KHÔNG đọc cả file: dùng Grep tìm mục "Task hiện tại / Next Task" rồi Read có `offset`/`limit` và Edit đúng đoạn đó. *(user duyệt, 2026-12-04)*
+
 Mẫu các trường của handoff: `docs/rules/SESSION_HANDOFF_TEMPLATE.md`.
 
 ---

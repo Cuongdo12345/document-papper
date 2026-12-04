@@ -9,4 +9,7 @@ Quy ước: `[còn hiệu lực]` hoặc `[CŨ]`. Khi một ghi chú hết đún
 - [còn hiệu lực] `ci-toi-thieu.md` — CI chạy khi push main + PR (typecheck/unit/build, lint/vitest/build), KHÔNG có job e2e (user chốt); 2 lỗi đã sửa khi bật CI.
 - [còn hiệu lực] `playwright-theo-role.md` — Playwright theo role (IT, Vật tư-TTB, USER), `npm run test:roles`; backend Playwright tắt bộ giới hạn đăng nhập theo lựa chọn của user.
 - [còn hiệu lực] `so-do-luong-du-lieu.md` — `docs/DATA_FLOW_DIAGRAMS.md` là nguồn duy nhất, app đọc thẳng; test đỏ thì sửa tài liệu; bằng chứng ghi `file#hàm`.
+- [còn hiệu lực] `mau-giay-to-document.md` — 2 khuôn giấy (đề xuất / biên bản) theo 7 mẫu thật; tên BV "YHCT&PHCNKH", tên viết tắt khoa, CNTT in đầu KHTH, ký tay; sửa trên web (quyền sửa mọi khoa, điền hàng loạt); lập biên bản trên web (1 biên bản/đề xuất, chỉ lưu nháp).
+- [còn hiệu lực] `bang-ke-cong-no.md` — DEV-129: Excel bảng kê do user làm, bảng đối chiếu tên phòng → khoa user đã xác nhận, kết quả đối chiếu tổng/DB.
+- [còn hiệu lực] `cap-nhat-handoff-khong-doc-ca-file.md` — SESSION_HANDOFF ~1500 dòng: cập nhật bằng Grep + Read có giới hạn, không đọc cả file; `/clear` khi đổi task (CLAUDE.md §30).
 - [còn hiệu lực] `dong-bo-tai-lieu-lich-su.md` — tài liệu lịch sử 01→31: banner + ghi chú tại chỗ, không viết lại; tài liệu đang sống sửa trực tiếp; module-reviews chỉ sửa khi task đụng tới.
