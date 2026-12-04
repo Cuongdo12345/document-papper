@@ -8,11 +8,19 @@
 // AskUserQuestion, không chỉ 3 subType PROPOSAL như Excel export) — `meta`
 // không có schema cố định với REPORT/MANUAL nên dùng fallback bảng
 // key-value thô cho các subType không có shape biết trước.
+//
+// [DEV-125, 2026-12-02] 5 loại có mẫu giấy thật (3 giấy đề xuất, 2 biên bản):
+// trang 1 in đúng mẫu giấy (`documentForm.template.ts`), trang 2 là phụ lục
+// gồm mã giấy, chi phí, bảng phê duyệt và mã xác thực QR như trước. MANUAL
+// (không có mẫu giấy) giữ bố cục cũ.
 import path from "path";
 import pdfMake from "pdfmake";
 import QRCode from "qrcode";
 import mongoose from "mongoose";
-import { Document, DocumentSubType } from "../../models/documents/document.model";
+import { Document } from "../../models/documents/document.model";
+import { isReportFormSubType } from "../../shared/constants/documentForms";
+import { buildFormContent } from "./documentForm.template";
+import { loadDocumentForPaper, toFormInput } from "./documentPaper.service";
 import WorkflowInstance from "../../models/documents/workflowInstance.model";
 import DocumentPdfExport from "../../models/documents/documentPdfExport.model";
 import ApiError from "../../shared/errors/ApiError";
@@ -66,20 +74,7 @@ const STEP_STATUS_LABEL: Record<string, string> = {
   cancelled: "Đã huỷ",
 };
 
-/**
- * Mapping shape `meta` theo `subType` — ĐỒNG BỘ với nguồn sự thật phía FE
- * (`frontend/src/features/documents/utils/documentMeta.ts::getMetaShape`,
- * xác nhận bằng dữ liệu thật, FE-04). Không import chéo được (2 codebase
- * riêng) nên duy trì thủ công — đổi 1 bên phải soát lại bên kia.
- */
-function getMetaShape(subType: string): "issue" | "items-procurement" | "items-inspection" | "raw" {
-  if (subType === DocumentSubType.PROPOSE_REPAIR) return "issue";
-  if (subType === DocumentSubType.PROPOSE_INK || subType === DocumentSubType.PROPOSE_PROCUREMENT) return "items-procurement";
-  if (subType === DocumentSubType.CHECK_DAMAGE || subType === DocumentSubType.CONFIRM_STATUS) return "items-inspection";
-  return "raw";
-}
-
-/** Bảng items dùng chung cho 2 shape "items-procurement"/"items-inspection" — chỉ khác tên cột đầu + có/không cột "Ghi chú". */
+/** Bảng chi phí (đơn giá, thành tiền) — chỉ khác tên cột đầu + có/không cột "Ghi chú". */
 function buildItemsTable(items: Record<string, any>[], nameKey: string, nameHeader: string, showNote: boolean): any {
   const header = [nameHeader, "SL", "Đơn giá", "Thành tiền", ...(showNote ? ["Ghi chú"] : [])];
   const body = items.map((it) => [
@@ -101,40 +96,29 @@ function buildItemsTable(items: Record<string, any>[], nameKey: string, nameHead
   };
 }
 
-/** Nội dung PDF cho phần "Nội dung" — rẽ nhánh theo shape, fallback key-value thô khi meta không có shape biết trước (REPORT ngoài 2 subType đã biết / MANUAL / dữ liệu bất thường). */
-function buildMetaContent(subType: string, meta: Record<string, any>): any[] {
-  const shape = getMetaShape(subType);
+/**
+ * [DEV-125] Phần chi phí ở trang phụ lục — mẫu giấy không có cột tiền nhưng
+ * dashboard/Excel vẫn dùng `items[].unitPrice`, nên vẫn in ra ở phụ lục để
+ * không mất thông tin. Không có giá nào > 0 thì bỏ hẳn phần này.
+ */
+function buildCostContent(subType: string, meta: Record<string, any>): any[] {
+  const items = Array.isArray(meta?.items) ? (meta.items as Record<string, any>[]) : [];
+  const hasPrice = items.some((it) => Number(it?.unitPrice) > 0 || Number(it?.totalPrice) > 0);
+  if (!hasPrice) return [];
+  const isReport = isReportFormSubType(subType);
+  const content: any[] = [
+    { text: isReport ? "Linh kiện, vật tư thay thế và chi phí" : "Chi phí dự kiến", bold: true, fontSize: 11, margin: [0, 10, 0, 4] },
+    buildItemsTable(items, isReport ? "description" : "deviceName", isReport ? "Hạng mục" : "Thiết bị/Vật tư", !isReport),
+  ];
+  if (typeof meta.totalAmount === "number") {
+    content.push({ text: `Tổng cộng: ${formatCurrencyVN(meta.totalAmount)}`, alignment: "right", bold: true, fontSize: 10 });
+  }
+  return content;
+}
+
+/** Nội dung tài liệu không có mẫu giấy (MANUAL, dữ liệu bất thường): dump JSON thô, giống fallback FE (`DocumentMetaView.tsx`). */
+function buildRawMetaContent(meta: Record<string, any>): any[] {
   const m = meta ?? {};
-
-  if (shape === "issue") {
-    const parts: any[] = [{ text: String(m.issue ?? "—"), margin: [0, 2, 0, 4] }];
-    if (m.repairResult) {
-      parts.push({ text: `Kết quả sửa chữa: ${m.repairResult === "REPAIRED" ? "Đã sửa xong" : "Không thể sửa"}`, fontSize: 10 });
-    }
-    return parts;
-  }
-
-  if (shape === "items-procurement" || shape === "items-inspection") {
-    const items = Array.isArray(m.items) ? (m.items as Record<string, any>[]) : [];
-    const content: any[] = [];
-    if (shape === "items-inspection" && m.inspectionResult) {
-      content.push({ text: [{ text: "Kết quả kiểm tra: ", bold: true }, String(m.inspectionResult)], margin: [0, 0, 0, 4] });
-    }
-    content.push(
-      buildItemsTable(
-        items,
-        shape === "items-procurement" ? "deviceName" : "description",
-        shape === "items-procurement" ? "Thiết bị/Vật tư" : "Hạng mục",
-        shape === "items-procurement",
-      ),
-    );
-    if (typeof m.totalAmount === "number") {
-      content.push({ text: `Tổng cộng: ${formatCurrencyVN(m.totalAmount)}`, alignment: "right", bold: true, fontSize: 10 });
-    }
-    return content;
-  }
-
-  // "raw" — không có shape cố định (MANUAL, hoặc dữ liệu meta bất thường ở subType khác). Dump key-value thô, GIỐNG hệt fallback FE (`DocumentMetaView.tsx`).
   return [
     {
       text: JSON.stringify(m, null, 2),
@@ -179,14 +163,8 @@ export const exportDocumentPdfService = async (
   documentId: any,
   actorUserId: any,
 ): Promise<{ buffer: Buffer; fileName: string }> => {
-  if (!mongoose.Types.ObjectId.isValid(documentId)) {
-    throw ApiError.badRequest("Document ID không hợp lệ");
-  }
-
-  const doc = await Document.findOne({ _id: documentId, isActive: true })
-    .populate("department", "name code")
-    .populate("createdBy", "fullName username");
-  if (!doc) throw ApiError.notFound("Không tìm thấy document");
+  // [DEV-126] Nạp dữ liệu qua hàm dùng chung với bản xem trước trên web.
+  const { doc, referencedProposalMeta } = await loadDocumentForPaper(documentId);
 
   let steps: WorkflowStepView[] = [];
   if (doc.workflowInstanceId) {
@@ -233,36 +211,67 @@ export const exportDocumentPdfService = async (
   const department = doc.department as any;
   const createdBy = doc.createdBy as any;
   const now = new Date();
+  const meta = (doc.meta ?? {}) as Record<string, any>;
+
+  // [DEV-125] Trang 1 theo mẫu giấy thật (null = loại không có mẫu giấy, VD MANUAL).
+  const formContent = buildFormContent(toFormInput(doc, referencedProposalMeta));
+
+  const systemInfo: any[] = [
+    { text: doc.title, bold: true, fontSize: formContent ? 11 : 14, margin: [0, 0, 0, 4] },
+    { text: `Mã: ${doc.documentCode ?? "—"}  ·  Loại: ${doc.category} / ${doc.subType}`, fontSize: 9, color: "#555555" },
+    {
+      columns: [
+        { text: [{ text: "Người tạo: ", bold: true }, createdBy?.fullName ?? "—"], fontSize: 9 },
+        { text: [{ text: "Ngày tạo: ", bold: true }, formatDateVN(doc.createdAt)], fontSize: 9 },
+        { text: [{ text: "Trạng thái: ", bold: true }, WORKFLOW_STATUS_LABEL[doc.workflowStatus] ?? doc.workflowStatus], fontSize: 9 },
+      ],
+      margin: [0, 6, 0, 12],
+    },
+  ];
+
+  const leadContent: any[] = formContent
+    ? [
+        ...formContent,
+        {
+          text: "PHỤ LỤC: THÔNG TIN QUẢN LÝ TRÊN HỆ THỐNG",
+          bold: true,
+          fontSize: 12,
+          pageBreak: "before",
+          margin: [0, 0, 0, 2],
+        },
+        {
+          text: "Phần này không thuộc mẫu giấy, dùng để tra cứu và xác thực bản in.",
+          fontSize: 8,
+          italics: true,
+          color: "#777777",
+          margin: [0, 0, 0, 10],
+        },
+        { text: `Khoa/Phòng: ${department?.name ?? "—"}`, fontSize: 9, margin: [0, 0, 0, 4] },
+        ...systemInfo,
+        ...buildCostContent(doc.subType, meta),
+      ]
+    : [
+        { text: ORG_DISPLAY_NAME, bold: true, fontSize: 13 },
+        { text: `Khoa/Phòng: ${department?.name ?? "—"}`, fontSize: 10, margin: [0, 0, 0, 10] },
+        { canvas: [{ type: "line", x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.5 }], margin: [0, 0, 0, 10] },
+        ...systemInfo,
+        { text: "Nội dung", bold: true, fontSize: 11, margin: [0, 0, 0, 4] },
+        ...buildRawMetaContent(meta),
+      ];
 
   const docDefinition: any = {
-    pageMargins: [40, 50, 40, 60],
-    defaultStyle: { font: "Roboto", fontSize: 10 },
+    pageSize: "A4",
+    pageMargins: formContent ? [60, 50, 45, 50] : [40, 50, 40, 60],
+    defaultStyle: { font: "Roboto", fontSize: formContent ? 12 : 10, lineHeight: formContent ? 1.25 : 1 },
     content: [
-      { text: ORG_DISPLAY_NAME, bold: true, fontSize: 13 },
-      { text: `Khoa/Phòng: ${department?.name ?? "—"}`, fontSize: 10, margin: [0, 0, 0, 10] },
-      { canvas: [{ type: "line", x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.5 }], margin: [0, 0, 0, 10] },
-
-      { text: doc.title, bold: true, fontSize: 14, margin: [0, 0, 0, 4] },
-      { text: `Mã: ${doc.documentCode ?? "—"}  ·  Loại: ${doc.category} / ${doc.subType}`, fontSize: 9, color: "#555555" },
-
-      {
-        columns: [
-          { text: [{ text: "Người tạo: ", bold: true }, createdBy?.fullName ?? "—"], fontSize: 9 },
-          { text: [{ text: "Ngày tạo: ", bold: true }, formatDateVN(doc.createdAt)], fontSize: 9 },
-          { text: [{ text: "Trạng thái: ", bold: true }, WORKFLOW_STATUS_LABEL[doc.workflowStatus] ?? doc.workflowStatus], fontSize: 9 },
-        ],
-        margin: [0, 6, 0, 12],
-      },
-
-      { text: "Nội dung", bold: true, fontSize: 11, margin: [0, 0, 0, 4] },
-      ...buildMetaContent(doc.subType, doc.meta as Record<string, any>),
+      ...leadContent,
 
       { text: "Phê duyệt", bold: true, fontSize: 11, margin: [0, 10, 0, 4] },
       steps.length > 0
         ? buildApprovalTable(steps)
         : { text: "Tài liệu chưa được submit vào workflow nào.", fontSize: 9, color: "#777777" },
 
-      { canvas: [{ type: "line", x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.5 }], margin: [0, 16, 0, 8] },
+      { canvas: [{ type: "line", x1: 0, y1: 0, x2: formContent ? 490 : 515, y2: 0, lineWidth: 0.5 }], margin: [0, 16, 0, 8] },
       {
         columns: [
           {

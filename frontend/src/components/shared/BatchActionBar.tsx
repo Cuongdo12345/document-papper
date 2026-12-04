@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { RotateCcw, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -20,6 +21,8 @@ interface BatchActionBarProps {
    * nguyên (chỉ nút Xoá).
    */
   onRestore?: () => void;
+  /** [FE-49] Nút hành động riêng của trang (VD Document: "Điền thông tin biên bản"), hiện trước Khôi phục/Xoá. 9 trang cũ không truyền → giữ nguyên. */
+  extraActions?: ReactNode;
   /** [DEV-087] Nhãn nút xoá — mặc định "Xoá"; Contract dùng "Huỷ hợp đồng" (không có xoá, chỉ có huỷ). */
   deleteLabel?: string;
 }
@@ -31,7 +34,7 @@ interface BatchActionBarProps {
  * hàng loạt TỪNG DÒNG đã có sẵn ở mỗi trang, không thêm hành động mới ngoài
  * yêu cầu — `onRestore` (DEV-061) mirror đúng nút "Khôi phục" từng dòng.
  */
-export function BatchActionBar({ count, onDelete, onClear, isLoading, onRestore, deleteLabel = "Xoá" }: BatchActionBarProps) {
+export function BatchActionBar({ count, onDelete, onClear, isLoading, onRestore, extraActions, deleteLabel = "Xoá" }: BatchActionBarProps) {
   if (count === 0) return null;
 
   return (
@@ -41,6 +44,7 @@ export function BatchActionBar({ count, onDelete, onClear, isLoading, onRestore,
         <Button variant="ghost" size="sm" onClick={onClear} disabled={isLoading}>
           <X /> Bỏ chọn
         </Button>
+        {extraActions}
         {onRestore && (
           <Button variant="secondary" size="sm" onClick={onRestore} loading={isLoading}>
             <RotateCcw /> Khôi phục

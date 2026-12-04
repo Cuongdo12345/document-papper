@@ -1,111 +1,310 @@
+
 import { z } from "zod";
 import type { DocumentMeta, DocumentSubType } from "@/types/document.types";
 
 /**
- * `meta` KHÔNG có schema cứng ở backend (`z.record(z.string(), z.unknown())`
- * — DOCUMENT_DOMAIN_MAP.md). Các helper dưới đây KHÔNG áp đặt 1 schema mới
- * cho backend, chỉ giúp FE hiển thị/nhập liệu nhất quán dựa trên MẪU DỮ LIỆU
- * THẬT đã quan sát qua `GET /documents?subType=...` (CONFIRMED, không suy
- * đoán, FE-04 2026-09-05):
- *   - PROPOSE_REPAIR                 -> { issue }
- *   - PROPOSE_INK/PROPOSE_PROCUREMENT -> { items: [{deviceName,quantity,unitPrice,totalPrice,note?}], totalAmount }
- *   - CHECK_DAMAGE/CONFIRM_STATUS     -> { inspectionResult, items: [{description,quantity,unitPrice,totalPrice}], totalAmount }
- *   - MANUAL                          -> KHÔNG có bản ghi thật nào để đối chiếu (0 document trong DB lúc khảo sát) — fallback JSON thô.
+ * `meta` KHÔNG có schema cứng ở backend (`z.record(z.string(), z.unknown())`).
+ * Các helper dưới đây giúp FE nhập/hiển thị nhất quán theo 2 khuôn giấy thật
+ * của bệnh viện (DEV-125/FE-48, 2026-12-02 — `ghi-chu/mau-giay-to-document.md`):
  *
- * "Hạng mục" dùng chung 1 field nội bộ `name` (bất kể hiển thị là
- * "Thiết bị/Vật tư" hay "Mô tả") — form dùng chung `useFieldArray`, chỉ đổi
- * NHÃN hiển thị theo subType, tránh 2 component gần như giống hệt nhau.
+ *   - "proposal" (khuôn A, giấy đề xuất) — PROPOSE_REPAIR / PROPOSE_INK / PROPOSE_PROCUREMENT:
+ *       { reportingUnit?, items: [{deviceName, quantity, note?, unitPrice, totalPrice}], totalAmount }
+ *       `note` in ra ở cột thứ 4 ("Tình trạng" hoặc "Ghi chú"); đơn giá không in lên giấy.
+ *   - "report" (khuôn B, biên bản) — CHECK_DAMAGE / CONFIRM_STATUS:
+ *       { location?, participants?, inspectedDevices?, inspectionResult, remedy?,
+ *         items: [{description, quantity, unitPrice, totalPrice}], totalAmount }
+ *       `items` ở biên bản là linh kiện/vật tư thay thế kèm chi phí (dashboard và Excel dùng).
+ *   - "raw" — MANUAL: JSON thô.
+ *
+ * Dữ liệu cũ đã gặp trong DB dev (kiểm tra 2026-12-02): PROPOSE_REPAIR dạng `{issue}`
+ * (1 bản, tạo từ web trước FE-48 — 46 bản khác đã là dạng `items` từ Excel),
+ * PROPOSE_INK dạng `{printerModel, quantity, unitPrice}` (2 bản). Cả hai được đọc
+ * thành dòng bảng khi mở form sửa.
+ *
+ * Bản PDF in theo mẫu giấy ở backend (`services/documents/documentForm.template.ts`);
+ * đổi tên cột thứ 4 thì đổi cả `shared/constants/documentForms.ts` bên backend.
  */
 
-export type MetaShape = "issue" | "items-procurement" | "items-inspection" | "raw";
+export type MetaShape = "proposal" | "report" | "raw";
 
 export function getMetaShape(subType: DocumentSubType): MetaShape {
-  if (subType === "PROPOSE_REPAIR") return "issue";
-  if (subType === "PROPOSE_INK" || subType === "PROPOSE_PROCUREMENT") return "items-procurement";
-  if (subType === "CHECK_DAMAGE" || subType === "CONFIRM_STATUS") return "items-inspection";
+  if (subType === "PROPOSE_REPAIR" || subType === "PROPOSE_INK" || subType === "PROPOSE_PROCUREMENT") return "proposal";
+  if (subType === "CHECK_DAMAGE" || subType === "CONFIRM_STATUS") return "report";
   return "raw";
 }
+
+/** Tên cột thứ 4 của bảng thiết bị trên giấy đề xuất (khớp backend `PROPOSAL_FORMS[].fourthColumn`). */
+export const PROPOSAL_FOURTH_COLUMN_LABEL: Partial<Record<DocumentSubType, string>> = {
+  PROPOSE_REPAIR: "Tình trạng",
+  PROPOSE_INK: "Tình trạng",
+  PROPOSE_PROCUREMENT: "Ghi chú",
+};
+
+/** Ô số để trống (`valueAsNumber` cho ra NaN) được coi như 0 — đơn giá không bắt buộc. */
+const optionalPrice = z.union([z.number().min(0, "Không âm"), z.nan()]).optional();
 
 /**
  * Schema Zod DÙNG CHUNG cho phần "meta" của form Create (`DocumentCreatePage`)
  * và Edit (`DocumentEditModal`) — bắt buộc dùng `.merge()` với schema riêng
  * của từng trang (KHÔNG viết lại 2 schema tương tự nhau độc lập): `zodResolver`
- * + `react-hook-form` yêu cầu type khớp DANH NGHĨA (không chỉ khớp cấu trúc)
- * giữa `UseFormReturn<T>` và `Path<T>`/`ArrayPath<T>` dùng trong
- * `DocumentMetaFields` — 2 schema viết riêng dù giống hệt cấu trúc vẫn bị
- * TypeScript coi là 2 type khác nhau (lỗi thật đã gặp khi build, không phải
- * suy đoán).
+ * + `react-hook-form` yêu cầu type khớp DANH NGHĨA giữa `UseFormReturn<T>` và
+ * `Path<T>`/`ArrayPath<T>` dùng trong `DocumentMetaFields` (lỗi build thật đã gặp).
  */
 export const metaFieldsSchema = z.object({
-  issue: z.string().optional(),
-  inspectionResult: z.string().optional(),
-  // `z.number()` (KHÔNG phải `z.coerce.number()`) CHỦ Ý — input đã là `number`
-  // thật nhờ `register(..., {valueAsNumber:true})` ở `DocumentMetaFields`,
-  // tránh lệch type input/output của `z.coerce` (input=`unknown`) làm
-  // `zodResolver`/`useFieldArray` suy luận generic sai giữa 2 form dùng
-  // chung schema này (lỗi build thật đã gặp, không phải phòng ngừa suông).
+  // Khuôn A
+  reportingUnit: z.string().optional(),
+  // `items` dùng chung: khuôn A = thiết bị; khuôn B = linh kiện/vật tư thay thế.
   items: z
     .array(
       z.object({
         name: z.string().trim().min(1, "Bắt buộc"),
-        quantity: z.number().min(1, "Tối thiểu 1"),
-        unitPrice: z.number().min(0, "Không âm"),
+        quantity: z.number({ message: "Nhập số lượng" }).min(1, "Tối thiểu 1"),
+        unitPrice: optionalPrice,
         note: z.string().optional(),
       }),
     )
     .optional(),
+  // Khuôn B
+  location: z.string().optional(),
+  participants: z
+    .array(
+      z.object({
+        salutation: z.string().optional(),
+        fullName: z.string().optional(),
+        position: z.string().optional(),
+      }),
+    )
+    .optional(),
+  inspectedDevices: z.array(z.object({ name: z.string().optional() })).optional(),
+  inspectionResult: z.string().optional(),
+  remedy: z.string().optional(),
+  // MANUAL
   rawMetaJson: z.string().optional(),
 });
 
-export type MetaItemFormValue = z.infer<typeof metaFieldsSchema>["items"] extends (infer I)[] | undefined ? I : never;
+export type MetaItemFormValue = NonNullable<z.infer<typeof metaFieldsSchema>["items"]>[number];
 export type MetaFormValues = z.infer<typeof metaFieldsSchema>;
+
+/**
+ * [FE-49] Câu hướng khắc phục hay dùng, lấy từ mẫu giấy thật của bệnh viện. Chỉ là GỢI Ý (bấm để điền vào ô,
+ * vẫn sửa được), không phải giá trị mặc định tự lưu. Thêm câu mới ở đây khi bệnh viện có thêm mẫu.
+ */
+export const REMEDY_SUGGESTIONS: readonly string[] = ["Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị"];
+
+/** Một người tham gia biên bản (danh xưng để trống: Ông/Bà do người dùng chọn, không suy từ tên). */
+export interface ParticipantFormValue {
+  salutation?: string;
+  fullName?: string;
+  position?: string;
+}
+
+/** "Thêm tôi": người đang đăng nhập làm người tham gia, chức danh gợi ý theo khoa/phòng của họ (sửa được). */
+export function currentUserAsParticipant(user: { fullName: string; department?: { name: string } } | undefined): ParticipantFormValue {
+  return {
+    salutation: "",
+    fullName: user?.fullName ?? "",
+    position: user?.department?.name ? `nhân viên ${user.department.name}` : "",
+  };
+}
+
+/**
+ * [DEV-127/FE-50] Giấy đề xuất nào lập được biên bản loại nào — khớp `DOCUMENT_RULES` ở backend
+ * (`documentRules.ts`: CHECK_DAMAGE ← PROPOSE_REPAIR, CONFIRM_STATUS ← PROPOSE_INK). Giấy mua sắm/dự trù không có biên bản.
+ */
+export const REPORT_SUBTYPE_FOR_PROPOSAL: Partial<Record<DocumentSubType, DocumentSubType>> = {
+  PROPOSE_REPAIR: "CHECK_DAMAGE",
+  PROPOSE_INK: "CONFIRM_STATUS",
+};
+
+/** Tiêu đề mặc định của biên bản (cùng chữ với biên bản nhập từ Excel ở backend `excel.service.ts`). */
+export const REPORT_DEFAULT_TITLE: Partial<Record<DocumentSubType, string>> = {
+  CHECK_DAMAGE: "Biên bản kiểm tra tình trạng hư hỏng",
+  CONFIRM_STATUS: "Biên bản xác nhận tình trạng thiết bị",
+};
+
+/**
+ * Giá trị điền sẵn của form "Lập biên bản": danh sách thiết bị lấy từ giấy đề xuất (sửa được), người đang đăng nhập
+ * làm người kiểm tra đầu tiên (Ông/Bà để người dùng chọn, không đoán), các ô còn lại để trống để điền.
+ * Không bịa địa điểm, kết quả kiểm tra hay hướng khắc phục — đó là dữ liệu thật của bệnh viện.
+ */
+export function reportDefaultsFromProposal(
+  proposalMeta: DocumentMeta | undefined,
+  user: { fullName: string; department?: { name: string } } | undefined,
+): MetaFormValues {
+  return {
+    location: "",
+    participants: [currentUserAsParticipant(user)],
+    inspectedDevices: getProposalRows(proposalMeta)
+      .map((r) => ({ name: r.name.trim() }))
+      .filter((d) => d.name),
+    inspectionResult: "",
+    remedy: "",
+    items: [],
+  };
+}
+
+/** Dòng trống mặc định của bảng thiết bị. */
+export const EMPTY_ITEM: MetaItemFormValue = { name: "", quantity: 1, unitPrice: 0, note: "" };
+
+const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
+const num = (v: unknown, fallback: number): number => {
+  const n = Number(v);
+  return v == null || v === "" || !Number.isFinite(n) ? fallback : n;
+};
+const price = (v: number | undefined): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+/** Một dòng bảng thiết bị của giấy đề xuất, đọc từ mọi dạng `meta` đã có. */
+export interface ProposalRowView {
+  name: string;
+  quantity: number;
+  note: string;
+  unitPrice: number;
+  totalPrice: number;
+}
+
+/** Đổi `meta` giấy đề xuất (dạng `items`, `{issue}` cũ, `{printerModel}` cũ) thành dòng bảng. */
+export function getProposalRows(meta: DocumentMeta | undefined): ProposalRowView[] {
+  const m = (meta ?? {}) as Record<string, unknown>;
+  if (Array.isArray(m.items) && m.items.length > 0) {
+    return (m.items as Record<string, unknown>[]).map((it) => {
+      const quantity = num(it.quantity, 1);
+      const unitPrice = num(it.unitPrice, 0);
+      return {
+        name: str(it.deviceName ?? it.description),
+        quantity,
+        note: str(it.note),
+        unitPrice,
+        totalPrice: num(it.totalPrice, quantity * unitPrice),
+      };
+    });
+  }
+  if (str(m.printerModel).trim()) {
+    const quantity = num(m.quantity, 1);
+    const unitPrice = num(m.unitPrice, 0);
+    return [{ name: str(m.printerModel), quantity, note: "", unitPrice, totalPrice: quantity * unitPrice }];
+  }
+  if (str(m.issue).trim()) {
+    // Tên thiết bị của bản ghi cũ không có trong `meta` (nằm ở tài sản liên quan) — người sửa phải điền.
+    return [{ name: "", quantity: 1, note: str(m.issue), unitPrice: 0, totalPrice: 0 }];
+  }
+  return [];
+}
 
 /** Chuyển `Document.meta` (đọc từ backend) thành default values cho form Edit. */
 export function metaToFormValues(subType: DocumentSubType, meta: DocumentMeta | undefined): MetaFormValues {
   const shape = getMetaShape(subType);
   const m = (meta ?? {}) as Record<string, unknown>;
 
-  if (shape === "issue") {
-    return { issue: typeof m.issue === "string" ? m.issue : "" };
-  }
-
-  if (shape === "items-procurement" || shape === "items-inspection") {
-    const rawItems = Array.isArray(m.items) ? (m.items as Record<string, unknown>[]) : [];
-    const items: MetaItemFormValue[] = rawItems.map((it) => ({
-      name: String((shape === "items-procurement" ? it.deviceName : it.description) ?? ""),
-      quantity: Number(it.quantity ?? 1),
-      unitPrice: Number(it.unitPrice ?? 0),
-      note: shape === "items-procurement" ? String(it.note ?? "") : undefined,
-    }));
+  if (shape === "proposal") {
+    const rows = getProposalRows(meta);
     return {
-      items: items.length > 0 ? items : [{ name: "", quantity: 1, unitPrice: 0, note: "" }],
-      inspectionResult: shape === "items-inspection" ? String(m.inspectionResult ?? "") : undefined,
+      reportingUnit: str(m.reportingUnit),
+      items:
+        rows.length > 0
+          ? rows.map((r) => ({ name: r.name, quantity: r.quantity, unitPrice: r.unitPrice, note: r.note }))
+          : [{ ...EMPTY_ITEM }],
     };
   }
 
-  // "raw" (MANUAL/subType không có mẫu) — hiển thị nguyên `meta` dạng JSON để không mất dữ liệu đã có.
+  if (shape === "report") {
+    const rawItems = Array.isArray(m.items) ? (m.items as Record<string, unknown>[]) : [];
+    const participants = Array.isArray(m.participants) ? (m.participants as Record<string, unknown>[]) : [];
+    const devices = Array.isArray(m.inspectedDevices) ? (m.inspectedDevices as unknown[]) : [];
+    return {
+      location: str(m.location),
+      participants: participants.map((p) => ({
+        salutation: str(p.salutation),
+        fullName: str(p.fullName),
+        position: str(p.position),
+      })),
+      inspectedDevices: devices.map((d) => ({ name: str(d) })),
+      inspectionResult: str(m.inspectionResult),
+      remedy: str(m.remedy),
+      items: rawItems.map((it) => ({
+        name: str(it.description ?? it.deviceName),
+        quantity: num(it.quantity, 1),
+        unitPrice: num(it.unitPrice, 0),
+        note: "",
+      })),
+    };
+  }
+
+  // "raw" (MANUAL) — hiển thị nguyên `meta` dạng JSON để không mất dữ liệu đã có.
   return { rawMetaJson: JSON.stringify(meta ?? {}, null, 2) };
 }
 
-/** Chuyển giá trị form thành `meta` object gửi lên backend (`CreateDocumentRequest.meta`/`UpdateDocumentRequest.meta`). */
-export function formValuesToMeta(subType: DocumentSubType, values: MetaFormValues): Record<string, unknown> {
+/** Các khoá form quản lý; khoá khác trong `meta` cũ (VD `repairResult` của biên bản) được giữ nguyên khi sửa. */
+const MANAGED_KEYS: Record<Exclude<MetaShape, "raw">, string[]> = {
+  // `issue`, `printerModel`, `quantity`, `unitPrice` (cấp ngoài) là dạng cũ — đã chuyển vào `items`.
+  proposal: ["reportingUnit", "items", "totalAmount", "issue", "printerModel", "quantity", "unitPrice"],
+  report: ["location", "participants", "inspectedDevices", "inspectionResult", "remedy", "items", "totalAmount"],
+};
+
+function withoutKeys(meta: DocumentMeta | undefined, keys: string[]): Record<string, unknown> {
+  const rest: Record<string, unknown> = { ...((meta ?? {}) as Record<string, unknown>) };
+  for (const k of keys) delete rest[k];
+  return rest;
+}
+
+/** Bỏ khoá có giá trị rỗng để `meta` gọn (không lưu chuỗi rỗng/mảng rỗng). */
+function compact(obj: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, v]) => !(v === undefined || v === "" || (Array.isArray(v) && v.length === 0))),
+  );
+}
+
+/**
+ * Chuyển giá trị form thành `meta` gửi lên backend. Backend thay CẢ `meta` khi
+ * cập nhật, nên truyền `previousMeta` (form Sửa) để giữ các khoá form không quản lý.
+ */
+export function formValuesToMeta(
+  subType: DocumentSubType,
+  values: MetaFormValues,
+  previousMeta?: DocumentMeta,
+): Record<string, unknown> {
   const shape = getMetaShape(subType);
 
-  if (shape === "issue") {
-    return { issue: values.issue?.trim() ?? "" };
+  if (shape === "proposal") {
+    const items = (values.items ?? []).map((it) => {
+      const unitPrice = price(it.unitPrice);
+      const note = it.note?.trim();
+      return {
+        deviceName: it.name.trim(),
+        quantity: it.quantity,
+        unitPrice,
+        totalPrice: it.quantity * unitPrice,
+        ...(note ? { note } : {}),
+      };
+    });
+    return {
+      ...withoutKeys(previousMeta, MANAGED_KEYS.proposal),
+      ...compact({ reportingUnit: values.reportingUnit?.trim() }),
+      items,
+      totalAmount: items.reduce((sum, it) => sum + it.totalPrice, 0),
+    };
   }
 
-  if (shape === "items-procurement" || shape === "items-inspection") {
+  if (shape === "report") {
     const items = (values.items ?? []).map((it) => {
-      const totalPrice = it.quantity * it.unitPrice;
-      return shape === "items-procurement"
-        ? { deviceName: it.name, quantity: it.quantity, unitPrice: it.unitPrice, totalPrice, note: it.note || undefined }
-        : { description: it.name, quantity: it.quantity, unitPrice: it.unitPrice, totalPrice };
+      const unitPrice = price(it.unitPrice);
+      return { description: it.name.trim(), quantity: it.quantity, unitPrice, totalPrice: it.quantity * unitPrice };
     });
-    const totalAmount = items.reduce((sum, it) => sum + it.totalPrice, 0);
-    return shape === "items-inspection"
-      ? { inspectionResult: values.inspectionResult?.trim() ?? "", items, totalAmount }
-      : { items, totalAmount };
+    const participants = (values.participants ?? [])
+      .map((p) => compact({ salutation: p.salutation?.trim(), fullName: p.fullName?.trim(), position: p.position?.trim() }))
+      .filter((p) => p.fullName);
+    const inspectedDevices = (values.inspectedDevices ?? []).map((d) => d.name?.trim() ?? "").filter(Boolean);
+    return {
+      ...withoutKeys(previousMeta, MANAGED_KEYS.report),
+      ...compact({
+        location: values.location?.trim(),
+        participants,
+        inspectedDevices,
+        remedy: values.remedy?.trim(),
+      }),
+      inspectionResult: values.inspectionResult?.trim() ?? "",
+      items,
+      totalAmount: items.reduce((sum, it) => sum + it.totalPrice, 0),
+    };
   }
 
   try {

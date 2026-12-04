@@ -10,9 +10,10 @@ import {
   deleteDocumentsByMonth,
   getDocumentVersions,
   bulkDeleteDocuments,
-  bulkRestoreDocuments
+  bulkRestoreDocuments,
+  bulkFillReports,
 } from "../../controllers/documents/document.controller";
-import { exportDocumentPdf, verifyDocumentPdfExport } from "../../controllers/documents/documentPdf.controller";
+import { exportDocumentPdf, verifyDocumentPdfExport, getDocumentPaper } from "../../controllers/documents/documentPdf.controller";
 import { authenticate } from "../../middlewares/auth.middleware";
 import { authorizePermission } from "../../middlewares/authorizePermission.middleware";
 import { loadDocument } from "../../middlewares/loadDocument.middleware";
@@ -20,7 +21,7 @@ import { loadDocument } from "../../middlewares/loadDocument.middleware";
 // `import { validateQuery } from "../middlewares/validate.middleware";`).
 // KHÔNG sửa file middleware này trong task hiện tại — chỉ dùng lại.
 import { validateBody, validateQuery, validateParams } from "../../middlewares/validate.middleware";
-import { CreateDocumentDTO, UpdateDocumentDTO, QueryDocumentDTO, DeleteDocumentsByMonthDTO } from "../../dto/documents/documents.dto";
+import { CreateDocumentDTO, UpdateDocumentDTO, QueryDocumentDTO, DeleteDocumentsByMonthDTO, BulkFillReportsDTO } from "../../dto/documents/documents.dto";
 import { IdParamDTO, makeIdParamDTO, BulkIdsDTO } from "../../dto/common.dto";
 // import {performanceMiddleware} from "../middlewares/performance.middleware";
 // import {exportDocumentsExcel,exportDocumentsPDF} from "../controllers/document.export.controller";
@@ -61,6 +62,16 @@ router.post(
   authorizePermission("DOCUMENT_DELETE"),
   validateBody(BulkIdsDTO),
   bulkDeleteDocuments,
+);
+
+// DEV-126 — điền hàng loạt thông tin biên bản. Chỉ cần DOCUMENT_UPDATE ở route; quyền theo khoa,
+// khoá "đã duyệt" và lịch sử phiên bản do `updateDocumentService` kiểm cho TỪNG biên bản.
+router.post(
+  "/bulk-fill-reports",
+  authenticate,
+  authorizePermission("DOCUMENT_UPDATE"),
+  validateBody(BulkFillReportsDTO),
+  bulkFillReports,
 );
 
 router.post(
@@ -155,6 +166,21 @@ router.get(
     action: "view_detail",
   }),
   exportDocumentPdf,
+);
+
+// DEV-126 — mô hình bản giấy để trang chi tiết xem trước (cùng nguồn với PDF). Dùng ĐÚNG guard của
+// "/:id/export-pdf" ở trên: bản giấy chỉ là cách trình bày khác của CÙNG dữ liệu chi tiết.
+router.get(
+  "/:id/paper",
+  authenticate,
+  validateParams(IdParamDTO),
+  loadDocument,
+  authorizePermission(["DOCUMENT_VIEW_DETAIL", "DOCUMENT_VIEW_ALL_DEPARTMENTS"], {
+    enablePolicies: true,
+    resource: "document",
+    action: "view_detail",
+  }),
+  getDocumentPaper,
 );
 
 // Roadmap B5 — xác minh 1 bản ghi "đã xuất PDF" (KHÔNG lộ nội dung Document,

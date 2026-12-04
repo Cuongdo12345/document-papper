@@ -40,6 +40,27 @@ export const findPendingRepairProposalForAsset = (assetId: any, session?: Client
 };
 
 /**
+ * DEV-127 (2026-12-03) — biên bản ĐANG HOẠT ĐỘNG cùng loại đã tham chiếu 1 giấy đề xuất chưa?
+ * Dùng để chặn lập biên bản thứ 2 cho cùng đề xuất (user chốt: 1 biên bản đang hoạt động / đề xuất,
+ * khớp cách nhập Excel ở `excel.service.ts`). Gọi TRONG transaction (cùng pattern với
+ * `findPendingRepairProposalForAsset`).
+ */
+export const findActiveReportForProposal = (
+  proposalId: any,
+  subType: DocumentSubType,
+  session?: ClientSession,
+) => {
+  return Document.findOne({
+    category: DocumentCategory.REPORT,
+    subType,
+    referenceTo: proposalId,
+    isActive: true,
+  })
+    .select("documentCode")
+    .session(session ?? null);
+};
+
+/**
  * Gộp pattern lặp lại giữa Update/Delete (Duplicate Logic #1):
  * findDocumentById → check `!document || !document.isActive` → throw
  * notFound. Gọi hàm này SAU khi đã `validateObjectId(id)` ở service.

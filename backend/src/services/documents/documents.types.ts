@@ -66,6 +66,12 @@ export interface UpdateDocumentPayload {
   callerDepartment?: any;
   /** Bỏ qua ràng buộc department/khoá-theo-workflow nếu là admin. */
   isAdmin?: boolean;
+  /**
+   * DEV-126 — permission `DOCUMENT_UPDATE_ALL_DEPARTMENTS`: bỏ qua CHỈ ràng buộc
+   * khoa, KHÔNG bỏ khoá "đã duyệt/hoàn tất" (khác `isAdmin`). Controller tra qua
+   * cache permission, KHÔNG đọc từ body.
+   */
+  canUpdateAllDepartments?: boolean;
   updateData: any;
 }
 

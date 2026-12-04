@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Plus, Eye, Pencil, Trash2, RotateCcw, ListX, Search, ChevronDown, ChevronRight } from "lucide-react";
+import { ClipboardPen, Plus, Eye, Pencil, Trash2, RotateCcw, ListX, Search, ChevronDown, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
@@ -22,6 +22,7 @@ import { useDeleteDocument } from "@/features/documents/hooks/useDeleteDocument"
 import { useRestoreDocument } from "@/features/documents/hooks/useRestoreDocument";
 import { useBulkDeleteDocument } from "@/features/documents/hooks/useBulkDeleteDocument";
 import { useBulkRestoreDocument } from "@/features/documents/hooks/useBulkRestoreDocument";
+import { BulkFillReportsModal } from "@/features/documents/components/BulkFillReportsModal";
 import { useDepartments } from "@/features/departments/hooks/useDepartments";
 import { useDebounce } from "@/hooks/useDebounce";
 import { parseApiError } from "@/utils/parseApiError";
@@ -166,11 +167,14 @@ export function DocumentsListPage() {
   const restoreMutation = useRestoreDocument();
   const bulkDeleteMutation = useBulkDeleteDocument();
   const bulkRestoreMutation = useBulkRestoreDocument();
+  const [batchFillOpen, setBatchFillOpen] = useState(false);
 
   const documents = query.data?.data ?? [];
   const pagination = query.data?.pagination;
   const selection = useRowSelection(documents.map((d) => d._id));
   const { activeIds, inactiveIds } = splitSelectionByActive(documents, selection.selectedIds, (r) => !!r.isActive);
+  // [DEV-126/FE-49] Điền hàng loạt chỉ áp dụng cho biên bản (REPORT) đang hoạt động trong số dòng đã chọn.
+  const selectedReportIds = documents.filter((d) => selection.selectedIds.has(d._id) && d.isActive && d.category === "REPORT").map((d) => d._id);
 
   const columns: DataTableColumn<Document>[] = [
     { key: "documentCode", header: "Mã", className: "font-mono", sortKey: "documentCode" },
@@ -247,6 +251,13 @@ export function DocumentsListPage() {
           onClear={selection.clear}
           onDelete={isAdmin && activeIds.length > 0 ? () => setBatchDeleteOpen(true) : undefined}
           onRestore={canBulkRestore && inactiveIds.length > 0 ? () => setBatchRestoreOpen(true) : undefined}
+          extraActions={
+            canBulkRestore && selectedReportIds.length > 0 ? (
+              <Button variant="secondary" size="sm" onClick={() => setBatchFillOpen(true)}>
+                <ClipboardPen /> Điền thông tin biên bản
+              </Button>
+            ) : undefined
+          }
           isLoading={bulkDeleteMutation.isPending || bulkRestoreMutation.isPending}
         />
       )}
@@ -560,6 +571,14 @@ export function DocumentsListPage() {
         title="Khôi phục tài liệu đã chọn"
         message={`Khôi phục ${inactiveIds.length} tài liệu đã chọn? Chỉ ADMIN hoặc người tạo mới khôi phục được từng mục — mục không đủ quyền sẽ bị bỏ qua kèm lý do.`}
         isLoading={bulkRestoreMutation.isPending}
+      />
+
+      <BulkFillReportsModal
+        open={batchFillOpen}
+        onClose={() => setBatchFillOpen(false)}
+        reportIds={selectedReportIds}
+        skippedCount={selection.selectedIds.size - selectedReportIds.length}
+        onDone={selection.clear}
       />
 
       <DeleteByMonthModal open={deleteByMonthOpen} onClose={() => setDeleteByMonthOpen(false)} />

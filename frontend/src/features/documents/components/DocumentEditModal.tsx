@@ -1,4 +1,4 @@
-import { useForm, type Control, type UseFormRegister } from "react-hook-form";
+import { useForm, type Control, type FieldErrors, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AppModal } from "@/components/shared/AppModal";
@@ -41,11 +41,12 @@ export function DocumentEditModal({ open, onClose, document }: DocumentEditModal
     defaultValues: { title: document.title, ...metaDefaults },
   });
 
-  const { register, handleSubmit, control, formState } = form;
+  const { register, handleSubmit, control, setValue, formState } = form;
   const apiError = updateMutation.error ? parseApiError(updateMutation.error) : null;
 
   function onSubmit(values: EditDocumentFormValues) {
-    const meta = formValuesToMeta(document.subType, values);
+    // Truyền meta cũ: backend thay CẢ `meta`, khoá form không quản lý (VD `repairResult`) phải được giữ lại.
+    const meta = formValuesToMeta(document.subType, values, document.meta);
     updateMutation.mutate(
       { id: document._id, body: { title: values.title, meta } },
       {
@@ -77,7 +78,9 @@ export function DocumentEditModal({ open, onClose, document }: DocumentEditModal
         <DocumentMetaFields
           register={register as unknown as UseFormRegister<MetaFormValues>}
           control={control as unknown as Control<MetaFormValues>}
+          setValue={setValue as unknown as UseFormSetValue<MetaFormValues>}
           subType={document.subType}
+          errors={formState.errors as FieldErrors<MetaFormValues>}
         />
 
         {apiError && (

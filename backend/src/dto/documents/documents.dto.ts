@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DocumentCategory, DocumentSubType } from "../../models/documents/document.model";
-import { objectId } from "../common.dto";
+import { objectId, BulkIdsDTO } from "../common.dto";
 
 export const CreateDocumentDTO = z.object({
   category: z.enum(Object.values(DocumentCategory) as [string, ...string[]]),
@@ -141,3 +141,27 @@ export const DeleteDocumentsByMonthDTO = z.object({
   subType: z.enum(Object.values(DocumentSubType) as [string, ...string[]]).optional(),
   department: objectId("Department ID không hợp lệ").optional(),
 });
+/**
+ * DEV-126 (2026-12-03) — điền hàng loạt thông tin biên bản (khuôn B) đã nhập từ
+ * Excel còn thiếu địa điểm/thành phần/hướng khắc phục. `ids` theo `BulkIdsDTO`
+ * chung (tối đa 100). Phải có ít nhất 1 trường để điền. `fillBlankOnly` mặc
+ * định `true`: chỉ điền chỗ còn trống, KHÔNG ghi đè dữ liệu đã nhập.
+ */
+export const BulkFillReportsDTO = BulkIdsDTO.extend({
+  location: z.string().trim().max(200).optional(),
+  participants: z
+    .array(
+      z.object({
+        salutation: z.string().trim().max(10).optional(),
+        fullName: z.string().trim().min(1, "Họ tên người tham gia không được để trống").max(120),
+        position: z.string().trim().max(200).optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
+  remedy: z.string().trim().max(1000).optional(),
+  fillBlankOnly: z.boolean().default(true),
+}).refine(
+  (d) => !!d.location || (d.participants?.length ?? 0) > 0 || !!d.remedy,
+  { message: "Cần ít nhất 1 trường để điền (địa điểm, thành phần tham gia hoặc hướng khắc phục)" },
+);

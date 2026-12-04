@@ -1,0 +1,331 @@
+// [DEV-125] Test nội dung trang 1 theo mẫu giấy thật (7 mẫu user gửi 2026-12-02).
+// Hàm thuần — không cần mock pdfmake/DB. Kiểm câu chữ in ra, không kiểm toạ độ.
+import {
+  buildFormContent,
+  buildPaperModel,
+  formatVnDateParts,
+  getInspectedDevices,
+  getProposalRows,
+  unitDisplayName,
+} from "../documentForm.template";
+import { isPrintedAsKhth } from "../../../shared/constants/documentForms";
+
+/** Gom mọi chuỗi `text` trong cây nội dung pdfmake (theo thứ tự xuất hiện). */
+function collectText(node: any): string[] {
+  if (node == null) return [];
+  if (typeof node === "string") return [node];
+  if (Array.isArray(node)) return node.flatMap(collectText);
+  if (typeof node === "object") {
+    const own = typeof node.text === "string" ? [node.text] : Array.isArray(node.text) ? collectText(node.text) : [];
+    return [
+      ...own,
+      ...collectText(node.stack),
+      ...collectText(node.columns),
+      ...(node.table ? collectText(node.table.body) : []),
+    ];
+  }
+  return [];
+}
+
+const TCKT = { name: "Phòng Tài Chính Kế Toán", code: "PTCKT", shortName: "Phòng TCKT" };
+const CNTT = { name: "Phòng Công nghệ thông tin", code: "CNTT", shortName: "Bộ phận công nghệ thông tin" };
+const KHTH = { name: "Phòng Kế Hoạch Tổng Hợp - Vật Tư Thiết Bị Y Tế", code: "PKHTH - VTTBYT", shortName: "Phòng KHTH-VTTBYT" };
+
+describe("documentForm.template", () => {
+  describe("getProposalRows — đọc mọi dạng meta đã có trong DB", () => {
+    it("dạng items (từ Excel/web)", () => {
+      expect(getProposalRows({ items: [{ deviceName: "Máy in", quantity: 2, unitPrice: 0, note: "Hết mực" }] })).toEqual([
+        { name: "Máy in", quantity: 2, note: "Hết mực" },
+      ]);
+    });
+
+    it("dạng cũ {issue} của giấy sửa chữa: tên thiết bị lấy từ tài sản liên quan", () => {
+      expect(getProposalRows({ issue: "Không lên nguồn" }, "Máy tính Dell")).toEqual([
+        { name: "Máy tính Dell", quantity: 1, note: "Không lên nguồn" },
+      ]);
+    });
+
+    it("dạng cũ {printerModel, quantity} của giấy thay mực", () => {
+      expect(getProposalRows({ printerModel: "Canon 2900", quantity: 3, unitPrice: 1 })).toEqual([
+        { name: "Canon 2900", quantity: 3, note: "" },
+      ]);
+    });
+
+    it("meta rỗng → không có dòng", () => {
+      expect(getProposalRows({})).toEqual([]);
+      expect(getProposalRows(undefined)).toEqual([]);
+    });
+  });
+
+  describe("getInspectedDevices", () => {
+    it("ưu tiên inspectedDevices của biên bản", () => {
+      expect(getInspectedDevices({ inspectedDevices: ["Máy tính", " "] }, { items: [{ deviceName: "Khác" }] })).toEqual(["Máy tính"]);
+    });
+
+    it("biên bản cũ (từ Excel) không có thì lấy từ giấy đề xuất được tham chiếu", () => {
+      expect(getInspectedDevices({ inspectionResult: "Drum" }, { items: [{ deviceName: "Máy in Canon" }] })).toEqual(["Máy in Canon"]);
+    });
+  });
+
+  describe("tiện ích", () => {
+    it("formatVnDateParts theo giờ Việt Nam (UTC 17:30 = sáng hôm sau ở VN)", () => {
+      expect(formatVnDateParts("2026-07-14T17:30:00Z")).toEqual({ day: "15", month: "07", year: "2026" });
+      expect(formatVnDateParts(null)).toBeNull();
+      expect(formatVnDateParts("không phải ngày")).toBeNull();
+    });
+
+    it("unitDisplayName: tên viết tắt, không có thì tên đầy đủ", () => {
+      expect(unitDisplayName(TCKT)).toBe("Phòng TCKT");
+      expect(unitDisplayName({ name: "Phòng Điều Dưỡng" })).toBe("Phòng Điều Dưỡng");
+    });
+
+    it("isPrintedAsKhth: KHTH-VTTBYT và CNTT (bỏ qua khoảng trắng, hoa thường)", () => {
+      expect(isPrintedAsKhth("PKHTH - VTTBYT")).toBe(true);
+      expect(isPrintedAsKhth("cntt")).toBe(true);
+      expect(isPrintedAsKhth("PTCKT")).toBe(false);
+      expect(isPrintedAsKhth(undefined)).toBe(false);
+    });
+  });
+
+  describe("buildFormContent — khuôn A (giấy đề xuất)", () => {
+    it("giấy báo sửa chữa của khoa/phòng: đầu trang tên viết tắt, câu dẫn, bảng, 3 ô ký", () => {
+      const texts = collectText(
+        buildFormContent({
+          subType: "PROPOSE_REPAIR",
+          createdAt: "2026-08-27T03:00:00Z",
+          department: TCKT,
+          meta: { items: [{ deviceName: "Máy tính", quantity: 1, note: "Hỏng nguồn" }] },
+        }),
+      );
+      expect(texts).toEqual(
+        expect.arrayContaining([
+          "BỆNH VIỆN YHCT&PHCNKH",
+          "PHÒNG TCKT",
+          "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+          "Độc lập - Tự do - Hạnh phúc",
+          "Khánh Hoà, ngày 27 tháng 08 năm 2026",
+          "GIẤY BÁO SỬA CHỮA THIẾT BỊ",
+          "Kính gửi:",
+          "- Giám đốc Bệnh viện;",
+          "- Phòng KHTH-VTTBYT.",
+          "Phòng TCKT báo phòng KHTH-VTTBYT xem xét sửa chữa thiết bị sau:",
+          "Tình trạng",
+          "Máy tính",
+          "Hỏng nguồn",
+          "P.Trưởng khoa/phòng",
+          "Người lập",
+        ]),
+      );
+    });
+
+    it("giấy của Bộ phận CNTT: đầu trang PHÒNG KHTH-VTTBYT, chỉ 2 ô ký", () => {
+      const texts = collectText(
+        buildFormContent({
+          subType: "PROPOSE_INK",
+          createdAt: "2026-07-16T03:00:00Z",
+          department: CNTT,
+          meta: { items: [{ deviceName: "Mực sạc", quantity: 1, note: "Hết mực" }] },
+        }),
+      );
+      expect(texts).toContain("PHÒNG KHTH-VTTBYT");
+      expect(texts).toContain("GIẤY ĐỀ XUẤT THAY MỰC");
+      expect(texts).toContain("Bộ phận công nghệ thông tin báo phòng KHTH-VTTBYT xem xét sạc mực thiết bị sau:");
+      expect(texts).not.toContain("P.Trưởng khoa/phòng");
+      expect(texts).toContain("Người lập");
+    });
+
+    it("giấy của chính Phòng KHTH-VTTBYT cũng chỉ 2 ô ký", () => {
+      const texts = collectText(buildFormContent({ subType: "PROPOSE_REPAIR", department: KHTH, meta: {} }));
+      expect(texts).not.toContain("P.Trưởng khoa/phòng");
+    });
+
+    it("giấy dự trù: cột 4 là 'Ghi chú', câu dẫn không có 'báo phòng'", () => {
+      const texts = collectText(
+        buildFormContent({
+          subType: "PROPOSE_PROCUREMENT",
+          department: { name: "Phòng Điều Dưỡng", code: "PĐD" },
+          meta: { items: [{ deviceName: "Switch TP-Link", quantity: 1 }] },
+        }),
+      );
+      expect(texts).toContain("GIẤY ĐỀ XUẤT DỰ TRÙ");
+      expect(texts).toContain("PHÒNG ĐIỀU DƯỠNG");
+      expect(texts).toContain("Phòng Điều Dưỡng xem xét dự trù mua thêm các thiết bị sau:");
+      expect(texts).toContain("Ghi chú");
+    });
+
+    it("reportingUnit (người lập gõ) thay cho tên khoa trong câu dẫn", () => {
+      const texts = collectText(
+        buildFormContent({ subType: "PROPOSE_REPAIR", department: TCKT, meta: { reportingUnit: "Tổ kế toán", items: [] } }),
+      );
+      expect(texts).toContain("Tổ kế toán báo phòng KHTH-VTTBYT xem xét sửa chữa thiết bị sau:");
+    });
+
+    it("không in giá tiền lên trang mẫu giấy", () => {
+      const texts = collectText(
+        buildFormContent({
+          subType: "PROPOSE_INK",
+          department: TCKT,
+          meta: { items: [{ deviceName: "Máy in", quantity: 2, unitPrice: 150000, totalPrice: 300000 }], totalAmount: 300000 },
+        }),
+      );
+      expect(texts.join(" ")).not.toMatch(/150|300\.000|Đơn giá|Thành tiền/);
+    });
+  });
+
+  describe("buildFormContent — khuôn B (biên bản)", () => {
+    const meta = {
+      location: "phòng TCKT",
+      participants: [
+        { salutation: "Bà", fullName: "Nguyễn Thị Nữ Thúy", position: "phòng TCKT" },
+        { salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên phòng KHTH - VTTBYT" },
+      ],
+      inspectedDevices: ["Máy tính"],
+      inspectionResult: "Hỏng và thay thế linh kiện Mainboard máy tính",
+      remedy: "Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị",
+    };
+
+    it("biên bản kiểm tra hư hỏng: đúng câu chữ mẫu, 2 ô ký", () => {
+      const texts = collectText(
+        buildFormContent({ subType: "CHECK_DAMAGE", createdAt: "2026-01-01T03:00:00Z", department: TCKT, meta }),
+      );
+      expect(texts).toEqual(
+        expect.arrayContaining([
+          "PHÒNG KHTH-VTTBYT",
+          "BIÊN BẢN",
+          "Kiểm tra tình trạng hư hỏng của trang thiết bị",
+          "Hôm nay, ngày 01 tháng 01 năm 2026, tại phòng TCKT gồm:",
+          "- Bà Nguyễn Thị Nữ Thúy - phòng TCKT",
+          "- Ông Đỗ Mạnh Cường - nhân viên phòng KHTH - VTTBYT tiến hành kiểm tra tình trạng hư hỏng của các thiết bị sau:",
+          "Tên thiết bị:",
+          "- Máy tính",
+          "Kết quả kiểm tra: Hỏng và thay thế linh kiện Mainboard máy tính",
+          "Hướng khắc phục: Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị",
+          "Biên bản này được lập thành 2 bản và lưu 1 bản ở phòng Kế hoạch tổng hợp - Vật tư thiết bị y tế.",
+          "NGƯỜI SỬ DỤNG",
+          "NGƯỜI KIỂM TRA",
+        ]),
+      );
+    });
+
+    it("biên bản xác nhận tình trạng: chỉ ô ký Người kiểm tra; đầu trang luôn KHTH-VTTBYT", () => {
+      const texts = collectText(buildFormContent({ subType: "CONFIRM_STATUS", department: TCKT, meta }));
+      expect(texts).toContain("Xác nhận tình trạng của thiết bị");
+      expect(texts).toContain("PHÒNG KHTH-VTTBYT");
+      expect(texts).not.toContain("PHÒNG TCKT");
+      expect(texts).not.toContain("NGƯỜI SỬ DỤNG");
+      expect(texts).toContain("NGƯỜI KIỂM TRA");
+    });
+
+    it("biên bản cũ thiếu trường: in dòng chấm để điền tay, thiết bị lấy từ giấy đề xuất", () => {
+      const texts = collectText(
+        buildFormContent({
+          subType: "CHECK_DAMAGE",
+          createdAt: null,
+          department: TCKT,
+          meta: { inspectionResult: "Drum 35A" },
+          referencedProposalMeta: { items: [{ deviceName: "Máy in Canon" }] },
+        }),
+      );
+      const joined = texts.join("\n");
+      expect(joined).toContain("Hôm nay, ngày …… tháng …… năm ……, tại …");
+      expect(joined).toContain("- Máy in Canon");
+      expect(joined).toContain("Kết quả kiểm tra: Drum 35A");
+      expect(joined).toMatch(/Hướng khắc phục: …+/);
+    });
+  });
+
+  it("MANUAL không có mẫu giấy → null", () => {
+    expect(buildFormContent({ subType: "MANUAL", meta: {} })).toBeNull();
+  });
+});
+
+describe("buildPaperModel — chú thích ô điền cho sửa trực tiếp trên giấy (DEV-128)", () => {
+  /** Câu in ra của dòng = prefix + giá trị + suffix (khi đã có giá trị): web ghép lại đúng câu của PDF. */
+  const printed = (e: any) => {
+    const v = e.field === "participant" ? [e.value.salutation, e.value.fullName].filter(Boolean).join(" ") + (e.value.position ? ` - ${e.value.position}` : "") : e.value;
+    return `${e.prefix}${v}${e.suffix ?? ""}`;
+  };
+
+  const reportMeta = {
+    location: "phòng TCKT",
+    participants: [
+      { salutation: "Bà", fullName: "Nguyễn Thị Nữ Thúy", position: "phòng TCKT" },
+      { salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên KHTH" },
+    ],
+    inspectedDevices: ["Máy tính", "Máy in"],
+    inspectionResult: "Hỏng mainboard",
+    remedy: "Liên hệ công ty",
+  };
+
+  it("biên bản đã điền: mỗi dòng có ô điền, prefix + giá trị + suffix đúng bằng câu in (text)", () => {
+    const model = buildPaperModel({ subType: "CHECK_DAMAGE", createdAt: "2026-01-01T03:00:00Z", department: TCKT, meta: reportMeta })!;
+    const lines = model.blocks.filter((b): b is Extract<typeof b, { type: "line" }> => b.type === "line" && !!b.edit);
+    expect(lines.map((l) => l.edit!.field)).toEqual([
+      "location", "participant", "participant", "device", "device", "inspectionResult", "remedy",
+    ]);
+    for (const l of lines) expect(printed(l.edit)).toBe(l.text);
+  });
+
+  it("chỉ số người/thiết bị theo thứ tự; câu 'tiến hành kiểm tra…' nằm ở suffix của người CUỐI", () => {
+    const model = buildPaperModel({ subType: "CHECK_DAMAGE", department: TCKT, meta: reportMeta })!;
+    const people = model.blocks.flatMap((b) => (b.type === "line" && b.edit?.field === "participant" ? [b.edit] : []));
+    expect(people.map((p) => p.index)).toEqual([0, 1]);
+    expect(people[0].suffix).toBe("");
+    expect(people[1].suffix).toContain("tiến hành kiểm tra tình trạng hư hỏng");
+    expect(people[1].value).toEqual({ salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên KHTH" });
+  });
+
+  it("biên bản trống: 2 dòng người + 1 dòng thiết bị trống, giá trị rỗng (dòng chấm chỉ nằm ở text)", () => {
+    const model = buildPaperModel({ subType: "CONFIRM_STATUS", department: TCKT, meta: {} })!;
+    const edits = model.blocks.flatMap((b) => (b.type === "line" && b.edit ? [b.edit] : []));
+    expect(edits.filter((e) => e.field === "participant")).toHaveLength(2);
+    expect(edits.filter((e) => e.field === "device")).toHaveLength(1);
+    expect(edits.find((e) => e.field === "location")).toMatchObject({ value: "" });
+    expect(edits.find((e) => e.field === "remedy")).toMatchObject({ value: "" });
+    const location = model.blocks.find((b) => b.type === "line" && b.edit?.field === "location") as any;
+    expect(location.text).toContain("……"); // PDF vẫn in dòng chấm
+  });
+
+  it("thiết bị lấy từ giấy đề xuất được tham chiếu cũng thành ô điền có giá trị", () => {
+    const model = buildPaperModel({
+      subType: "CONFIRM_STATUS",
+      department: TCKT,
+      meta: { inspectionResult: "Hết mực" },
+      referencedProposalMeta: { items: [{ deviceName: "Máy in Canon" }] },
+    })!;
+    const device = model.blocks.flatMap((b) => (b.type === "line" && b.edit?.field === "device" ? [b.edit] : []));
+    expect(device).toEqual([{ field: "device", index: 0, prefix: "- ", value: "Máy in Canon" }]);
+  });
+
+  it("giấy đề xuất: ô đơn vị báo tách đúng trong câu dẫn, bảng thiết bị gõ trực tiếp được", () => {
+    const model = buildPaperModel({
+      subType: "PROPOSE_REPAIR",
+      department: TCKT,
+      meta: { reportingUnit: "Phòng TCKT", items: [{ deviceName: "Máy tính", quantity: 1, note: "Hỏng nguồn" }] },
+    })!;
+    const lead = model.blocks.find((b) => b.type === "line" && b.edit?.field === "reportingUnit") as any;
+    expect(lead.edit).toEqual({
+      field: "reportingUnit",
+      prefix: "",
+      suffix: " báo phòng KHTH-VTTBYT xem xét sửa chữa thiết bị sau:",
+      value: "Phòng TCKT",
+    });
+    expect(printed(lead.edit)).toBe(lead.text);
+    const table = model.blocks.find((b) => b.type === "table") as any;
+    expect(table.editable).toBe(true);
+    expect(table.rows).toEqual([["1", "Máy tính", "1", "Hỏng nguồn"]]);
+  });
+
+  it("ký tự đánh dấu nội bộ không bao giờ lọt ra câu in", () => {
+    const model = buildPaperModel({ subType: "PROPOSE_INK", department: TCKT, meta: {} })!;
+    expect(JSON.stringify(model)).not.toContain("\u0001");
+  });
+
+  it("PDF không đổi: câu in vẫn đúng như trước khi có chú thích", () => {
+    const texts = collectText(
+      buildFormContent({ subType: "CHECK_DAMAGE", createdAt: "2026-01-01T03:00:00Z", department: TCKT, meta: reportMeta }),
+    );
+    expect(texts).toContain("Hôm nay, ngày 01 tháng 01 năm 2026, tại phòng TCKT gồm:");
+    expect(texts).toContain("Kết quả kiểm tra: Hỏng mainboard");
+  });
+});

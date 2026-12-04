@@ -35,13 +35,15 @@ jest.mock("../../../shared/utils/generateDocumentCode", () => ({
 jest.mock("../../../shared/utils/withTransaction");
 
 import { Asset, AssetStatus } from "../../../models/assets/asset.model";
-import { findPendingRepairProposalForAsset, createDocument } from "../documents.query";
+import { findPendingRepairProposalForAsset, findActiveReportForProposal, createDocument } from "../documents.query";
+import { Document } from "../../../models/documents/document.model";
 import { withTransaction } from "../../../shared/utils/withTransaction";
 import { createDocumentService } from "../document.service";
 import { DocumentCategory, DocumentSubType } from "../../../models/documents/document.model";
 
 const mockedAsset = Asset as unknown as { findOne: jest.Mock };
 const mockedFindPendingRepairProposalForAsset = findPendingRepairProposalForAsset as jest.Mock;
+const mockedFindActiveReport = findActiveReportForProposal as jest.Mock;
 const mockedCreateDocument = createDocument as jest.Mock;
 const mockedWithTransaction = withTransaction as unknown as jest.Mock;
 
@@ -137,5 +139,87 @@ describe("createDocumentService — dò trùng lặp đề xuất sửa chữa t
 
     expect(mockedFindPendingRepairProposalForAsset).not.toHaveBeenCalled();
     expect(mockedCreateDocument).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createDocumentService — lập biên bản cho giấy đề xuất (DEV-127)", () => {
+  const PROPOSAL_ID = "64b000000000000000000001";
+  const reportPayload = {
+    userId: "user-1",
+    category: DocumentCategory.REPORT,
+    subType: DocumentSubType.CHECK_DAMAGE,
+    title: "Biên bản kiểm tra tình trạng hư hỏng",
+    department: "dept-1",
+    referenceTo: PROPOSAL_ID,
+    callerDepartment: "dept-1",
+    isAdmin: false,
+    canCreateAllDepartments: false,
+  };
+
+  const mockProposal = (over: Record<string, unknown> = {}) =>
+    jest.spyOn(Document, "findById").mockReturnValue({
+      select: () => ({
+        lean: async () => ({ _id: PROPOSAL_ID, subType: DocumentSubType.PROPOSE_REPAIR, department: "dept-1", isActive: true, ...over }),
+      }),
+    } as any);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedWithTransaction.mockImplementation(async (fn: any) => fn(FAKE_SESSION));
+    mockedFindActiveReport.mockResolvedValue(null);
+    mockedCreateDocument.mockResolvedValue({ _id: "report-1", documentCode: "BB-NOI-2026-0001" });
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("chưa có biên bản: dò trùng NGAY TRONG transaction (đúng session) rồi tạo, KHÔNG lưu relatedAsset", async () => {
+    mockProposal();
+    await createDocumentService(reportPayload as any);
+
+    expect(mockedFindActiveReport).toHaveBeenCalledTimes(1);
+    expect(mockedFindActiveReport.mock.invocationCallOrder[0]).toBeGreaterThan(mockedWithTransaction.mock.invocationCallOrder[0]);
+    expect(mockedFindActiveReport.mock.calls[0][1]).toBe(DocumentSubType.CHECK_DAMAGE);
+    expect(mockedFindActiveReport.mock.calls[0][2]).toBe(FAKE_SESSION);
+    expect(mockedCreateDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ category: DocumentCategory.REPORT, relatedAsset: undefined }),
+      FAKE_SESSION,
+    );
+  });
+
+  it("🔒 đã có biên bản đang hoạt động cho đề xuất này → 409, KHÔNG tạo thêm", async () => {
+    mockProposal();
+    mockedFindActiveReport.mockResolvedValue({ _id: "r0", documentCode: "BB-NOI-2026-0000" });
+
+    await expect(createDocumentService(reportPayload as any)).rejects.toMatchObject({ status: 409 });
+    expect(mockedCreateDocument).not.toHaveBeenCalled();
+  });
+
+  it("🔒 giấy đề xuất đã bị xoá → 400, không dò trùng, không tạo", async () => {
+    mockProposal({ isActive: false });
+
+    await expect(createDocumentService(reportPayload as any)).rejects.toMatchObject({ status: 400 });
+    expect(mockedFindActiveReport).not.toHaveBeenCalled();
+    expect(mockedCreateDocument).not.toHaveBeenCalled();
+  });
+
+  it("🔒 sai cặp loại (CHECK_DAMAGE phải tham chiếu giấy sửa chữa, không phải thay mực) → 400", async () => {
+    mockProposal({ subType: DocumentSubType.PROPOSE_INK });
+
+    await expect(createDocumentService(reportPayload as any)).rejects.toMatchObject({ status: 400 });
+    expect(mockedCreateDocument).not.toHaveBeenCalled();
+  });
+
+  it("🔒 biên bản cho giấy của KHOA KHÁC (không quyền tạo mọi khoa) → 403 trước mọi truy vấn", async () => {
+    const spy = mockProposal({ department: "dept-2" });
+
+    await expect(createDocumentService({ ...reportPayload, department: "dept-2" } as any)).rejects.toMatchObject({ status: 403 });
+    expect(spy).not.toHaveBeenCalled();
+    expect(mockedCreateDocument).not.toHaveBeenCalled();
+  });
+
+  it("có DOCUMENT_CREATE_ALL_DEPARTMENTS: lập biên bản cho khoa khác được (khoa biên bản = khoa của đề xuất)", async () => {
+    mockProposal({ department: "dept-2" });
+    await createDocumentService({ ...reportPayload, department: "dept-2", canCreateAllDepartments: true } as any);
+    expect(mockedCreateDocument).toHaveBeenCalledWith(expect.objectContaining({ department: "dept-2" }), FAKE_SESSION);
   });
 });

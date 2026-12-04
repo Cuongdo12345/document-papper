@@ -10,6 +10,8 @@ export function useCreateDocument() {
     mutationFn: (body: CreateDocumentRequest) => createDocument(body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["documents", "list"] });
+      // DEV-127/FE-50: lập biên bản làm đổi danh sách "Biên bản liên quan" của giấy đề xuất (và nút "Lập biên bản").
+      queryClient.invalidateQueries({ queryKey: ["documents", "reports"] });
     },
   });
 }

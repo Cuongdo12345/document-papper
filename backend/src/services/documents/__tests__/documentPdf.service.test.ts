@@ -151,6 +151,96 @@ describe("documentPdf.service", () => {
       expect(parsed.steps).toHaveLength(1);
       expect(parsed.steps[0]).toMatchObject({ role: "TRUONG_KHOA", status: "approved", approvedBy: "u1", comment: "Đồng ý" });
     });
+
+    // [DEV-125] Trang 1 theo mẫu giấy, trang 2 phụ lục (chi phí, phê duyệt, QR).
+    it("giấy đề xuất: trang 1 theo mẫu giấy, phụ lục sang trang mới kèm chi phí", async () => {
+      const doc = {
+        _id: "507f1f77bcf86cd799439011",
+        documentCode: "PR-003",
+        title: "Đề xuất thay mực",
+        category: "PROPOSAL",
+        subType: "PROPOSE_INK",
+        meta: { items: [{ deviceName: "Máy in", quantity: 2, unitPrice: 150000, totalPrice: 300000, note: "Hết mực" }], totalAmount: 300000 },
+        workflowStatus: "pending",
+        department: { name: "Khoa Khám bệnh", code: "KKBĐK - HSCC", shortName: "Khoa KBĐK-HSCC" },
+        createdBy: { fullName: "Nguyễn Văn A" },
+        createdAt: new Date("2026-02-06T03:00:00Z"),
+      };
+      mockedDocument.findOne.mockReturnValue(docThenable(doc));
+      mockedDocumentPdfExport.create.mockResolvedValue({ _id: "exp3" });
+
+      await exportDocumentPdfService(doc._id, "user1");
+
+      const pdfMake = jest.requireMock("pdfmake").default;
+      const definition = pdfMake.createPdf.mock.calls[0][0];
+      const content = JSON.stringify(definition.content);
+      expect(content).toContain("GIẤY ĐỀ XUẤT THAY MỰC");
+      expect(content).toContain("KHOA KBĐK-HSCC");
+      expect(content).toContain("Khoa KBĐK-HSCC báo phòng KHTH-VTTBYT xem xét sạc mực thiết bị sau:");
+      const appendixIndex = definition.content.findIndex((n: any) => n.pageBreak === "before");
+      expect(appendixIndex).toBeGreaterThan(0);
+      const appendix = JSON.stringify(definition.content.slice(appendixIndex));
+      expect(appendix).toContain("PHỤ LỤC");
+      expect(appendix).toContain("Chi phí dự kiến");
+      expect(appendix).toContain("300.000");
+    });
+
+    it("biên bản: lấy tên thiết bị từ giấy đề xuất được tham chiếu khi biên bản chưa ghi", async () => {
+      const doc = {
+        _id: "507f1f77bcf86cd799439011",
+        documentCode: "RP-001",
+        title: "Biên bản kiểm tra",
+        category: "REPORT",
+        subType: "CHECK_DAMAGE",
+        referenceTo: ["507f1f77bcf86cd799439022"],
+        meta: { inspectionResult: "Drum 35A", items: [] },
+        workflowStatus: "pending",
+        department: { name: "Phòng Tài Chính Kế Toán", code: "PTCKT" },
+        createdBy: { fullName: "Nguyễn Văn A" },
+        createdAt: new Date("2026-03-10T03:00:00Z"),
+      };
+      mockedDocument.findOne
+        .mockReturnValueOnce(docThenable(doc))
+        .mockReturnValueOnce({
+          select: jest.fn().mockReturnValue({
+            lean: jest.fn().mockResolvedValue({ meta: { items: [{ deviceName: "Máy in Canon LBP2900" }] } }),
+          }),
+        });
+      mockedDocumentPdfExport.create.mockResolvedValue({ _id: "exp4" });
+
+      await exportDocumentPdfService(doc._id, "user1");
+
+      expect(mockedDocument.findOne).toHaveBeenNthCalledWith(2, { _id: "507f1f77bcf86cd799439022" });
+      const pdfMake = jest.requireMock("pdfmake").default;
+      const content = JSON.stringify(pdfMake.createPdf.mock.calls[0][0].content);
+      expect(content).toContain("- Máy in Canon LBP2900");
+      expect(content).toContain("Kết quả kiểm tra: Drum 35A");
+      expect(content).toContain("PHÒNG KHTH-VTTBYT");
+    });
+
+    it("MANUAL (không có mẫu giấy) giữ bố cục cũ: không có phụ lục", async () => {
+      const doc = {
+        _id: "507f1f77bcf86cd799439011",
+        documentCode: "RF-001",
+        title: "Hướng dẫn sử dụng",
+        category: "REFERENCE",
+        subType: "MANUAL",
+        meta: { note: "abc" },
+        workflowStatus: "pending",
+        department: { name: "Khoa Nội" },
+        createdBy: { fullName: "Nguyễn Văn A" },
+        createdAt: new Date("2026-01-01"),
+      };
+      mockedDocument.findOne.mockReturnValue(docThenable(doc));
+      mockedDocumentPdfExport.create.mockResolvedValue({ _id: "exp5" });
+
+      await exportDocumentPdfService(doc._id, "user1");
+
+      const pdfMake = jest.requireMock("pdfmake").default;
+      const definition = pdfMake.createPdf.mock.calls[0][0];
+      expect(definition.content.some((n: any) => n.pageBreak === "before")).toBe(false);
+      expect(JSON.stringify(definition.content)).toContain("Nội dung");
+    });
   });
 
   describe("verifyDocumentPdfExportService", () => {

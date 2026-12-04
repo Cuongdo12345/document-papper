@@ -10,10 +10,11 @@ import { parseApiError } from "@/utils/parseApiError";
 import { toast } from "@/stores/toastStore";
 import type { Department } from "@/types/department.types";
 
-/** Khớp `CreateDepartmentDTO`/`UpdateDepartmentDTO` — CHỈ `name`+`code` (department.model.ts không có field nào khác). */
+/** Khớp `CreateDepartmentDTO`/`UpdateDepartmentDTO` — `name`, `code`, `shortName` (FE-48, tên viết tắt in trên giấy tờ). */
 const departmentSchema = z.object({
   name: z.string().trim().min(1, "Tên phòng ban không được để trống"),
   code: z.string().trim().min(1, "Mã phòng ban không được để trống"),
+  shortName: z.string().trim().max(80, "Tối đa 80 ký tự"),
 });
 
 type DepartmentFormValues = z.infer<typeof departmentSchema>;
@@ -41,7 +42,7 @@ export function DepartmentFormModal({ open, onClose, department }: DepartmentFor
   // Reset form mỗi khi modal mở lại (tạo mới -> rỗng, sửa -> prefill đúng bản ghi đang mở).
   useEffect(() => {
     if (open) {
-      reset({ name: department?.name ?? "", code: department?.code ?? "" });
+      reset({ name: department?.name ?? "", code: department?.code ?? "", shortName: department?.shortName ?? "" });
     }
   }, [open, department, reset]);
 
@@ -111,6 +112,23 @@ export function DepartmentFormModal({ open, onClose, department }: DepartmentFor
             {...register("code")}
           />
           {errors.code && <p className="text-xs text-destructive">{errors.code.message}</p>}
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="dept-shortName" className="text-sm font-medium text-foreground">
+            Tên viết tắt (in trên giấy tờ)
+          </label>
+          <input
+            id="dept-shortName"
+            placeholder="VD: Phòng TCKT, Khoa KBĐK-HSCC"
+            aria-invalid={!!errors.shortName}
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            {...register("shortName")}
+          />
+          <p className="text-xs text-muted-foreground">
+            Đầu trang giấy in chữ hoa ("PHÒNG TCKT"), câu dẫn in nguyên văn. Để trống thì giấy in tên đầy đủ.
+          </p>
+          {errors.shortName && <p className="text-xs text-destructive">{errors.shortName.message}</p>}
         </div>
 
         {apiError && (

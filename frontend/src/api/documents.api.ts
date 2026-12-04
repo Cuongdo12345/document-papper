@@ -2,10 +2,13 @@ import type { AxiosResponse } from "axios";
 import { axiosInstance } from "@/api/axios";
 import type { Pagination, BulkDeleteResult } from "@/types/shared.types";
 import type {
+  BulkFillReportsRequest,
+  BulkFillReportsResult,
   CreateDocumentRequest,
   Document,
   DocumentVersion,
   GetDocumentsParams,
+  PaperModel,
   UpdateDocumentRequest,
 } from "@/types/document.types";
 
@@ -58,10 +61,30 @@ export function bulkRestoreDocuments(ids: string[]): Promise<AxiosResponse<{ suc
   return axiosInstance.post("/documents/bulk-restore", { ids });
 }
 
-/** Danh sách REPORT tham chiếu tới 1 PROPOSAL — dùng cho Document Detail (category=PROPOSAL). */
+/** [DEV-126/FE-49] Điền hàng loạt thông tin biên bản. Quyền theo khoa kiểm từng biên bản ở backend. */
+export function bulkFillReports(body: BulkFillReportsRequest): Promise<AxiosResponse<{ success: true; message: string; data: BulkFillReportsResult }>> {
+  return axiosInstance.post("/documents/bulk-fill-reports", body);
+}
+
+/** [DEV-126/FE-49] Bản giấy theo mẫu giấy để xem trước (`paper` null với loại không có mẫu, VD MANUAL). */
+export function getDocumentPaper(id: string): Promise<AxiosResponse<{ success: true; message: string; data: { paper: PaperModel | null } }>> {
+  return axiosInstance.get(`/documents/${id}/paper`);
+}
+
+/**
+ * Danh sách REPORT tham chiếu tới 1 PROPOSAL — dùng cho Document Detail (category=PROPOSAL).
+ * Backend trả `{ proposal, totalReports, reports }` (`getReportsByProposalService`), KHÔNG phải mảng thuần — trước
+ * DEV-127/FE-50 type ghi nhầm là `Document[]` nên mục "Biên bản liên quan" không bao giờ hiện gì.
+ */
+export interface ReportsByProposalResult {
+  proposal: Document;
+  totalReports: number;
+  reports: Document[];
+}
+
 export function getReportsByProposal(
   proposalId: string,
-): Promise<AxiosResponse<{ success: true; message: string; data: Document[] }>> {
+): Promise<AxiosResponse<{ success: true; message: string; data: ReportsByProposalResult }>> {
   return axiosInstance.get(`/documents/${proposalId}/reports`);
 }
 

@@ -105,7 +105,7 @@ Permission: `AUDIT_VIEW_DASHBOARD`. Query: `fromDate,toDate`.
 ## DEPARTMENTS 🔒
 
 ### POST /api/departments
-Permission: `DEPARTMENT_CREATE`. Body: `{name, code}` (CHỈ 2 field — model KHÔNG có `description`/`isActive`, dù tài liệu cũ từng nhầm có 2 field này).
+Permission: `DEPARTMENT_CREATE`. Body: `{name, code, shortName?}` (model KHÔNG có `description`/`isActive` trong body, dù tài liệu cũ từng nhầm có 2 field này). `shortName` (FE-48/DEV-125): tên viết tắt in trên giấy tờ, tối đa 80 ký tự.
 
 ### GET /api/departments
 Permission: `DEPARTMENT_VIEW`. Query: `page,limit,keyword`.
@@ -114,7 +114,7 @@ Permission: `DEPARTMENT_VIEW`. Query: `page,limit,keyword`.
 Permission: `DEPARTMENT_VIEW_DETAIL`.
 
 ### PUT /api/departments/:id
-Permission: `DEPARTMENT_UPDATE`. Body: `{name?,code?}`, ít nhất 1 field.
+Permission: `DEPARTMENT_UPDATE`. Body: `{name?,code?,shortName?}`, ít nhất 1 field. `shortName: ""` = bỏ tên viết tắt.
 
 ### DELETE /api/departments/:id
 Permission: `DEPARTMENT_DELETE`. Guard: chặn nếu còn `User`/`Document`/`Asset` tham chiếu tới Department này (DEV-012) — response 400 kèm message rõ loại reference còn tồn tại.
@@ -127,14 +127,16 @@ Xem đầy đủ business rule + workflow liên kết ở `DOCUMENT_DOMAIN_MAP.m
 
 | Method | Path | Permission |
 |---|---|---|
-| POST | `/api/documents/proposal` | `DOCUMENT_CREATE`. **[2026-09-29, DEV-092/BR-03]** `department` phải là khoa của người tạo, trừ ADMIN hoặc người có `DOCUMENT_CREATE_ALL_DEPARTMENTS` (403 nếu vi phạm) |
+| POST | `/api/documents/proposal` | `DOCUMENT_CREATE`. **[2026-09-29, DEV-092/BR-03]** `department` phải là khoa của người tạo, trừ ADMIN hoặc người có `DOCUMENT_CREATE_ALL_DEPARTMENTS` (403 nếu vi phạm). **[2026-12-03, DEV-127]** Nhận cả `category: REPORT` (biên bản): `CHECK_DAMAGE`←`PROPOSE_REPAIR`, `CONFIRM_STATUS`←`PROPOSE_INK`, `referenceTo` = id giấy đề xuất, `department` phải trùng khoa giấy đề xuất; giấy đề xuất đã xoá → 400; đã có biên bản đang hoạt động cùng loại → **409** |
 | GET | `/api/documents` | `DOCUMENT_VIEW` |
 | GET | `/api/documents/:id` | `DOCUMENT_VIEW_DETAIL` |
-| PUT | `/api/documents/:id` | `DOCUMENT_UPDATE` |
+| PUT | `/api/documents/:id` | `DOCUMENT_UPDATE`. **[2026-12-03, DEV-126]** Chỉ sửa tài liệu của khoa mình, trừ ADMIN hoặc người có `DOCUMENT_UPDATE_ALL_DEPARTMENTS` (403). Quyền này KHÔNG bỏ khoá "đã duyệt/hoàn tất" (400, chỉ ADMIN bỏ qua). PUT thay CẢ `meta` |
+| POST | `/api/documents/bulk-fill-reports` | `DOCUMENT_UPDATE` (**mới, DEV-126**). Body `{ids[≤100], location?, participants?[{salutation?,fullName,position?}], remedy?, fillBlankOnly=true}`, cần ≥ 1 trong 3 trường điền. Trả `{updatedIds, unchangedIds, failed[{id,message}]}`. Quyền theo khoa/khoá duyệt/lịch sử phiên bản kiểm TỪNG biên bản qua `updateDocumentService`; id không phải biên bản → `failed` |
+| GET | `/api/documents/:id/paper` | `DOCUMENT_VIEW_DETAIL` hoặc `DOCUMENT_VIEW_ALL_DEPARTMENTS` + Policy ABAC như `/:id/export-pdf` (**mới, DEV-126**). Trả `{paper: PaperModel|null}` — mô hình bản giấy theo mẫu giấy của bệnh viện, PDF và web dùng chung; `null` với MANUAL **[DEV-128]** `blocks[]` có thêm `edit` (chú thích ô điền: `field`, `prefix`, `suffix`, `value`, `index`) và bảng có `editable`; PDF không đổi. |
 | DELETE | `/api/documents/:id` | `DOCUMENT_DELETE` |
 | DELETE | `/api/documents/delete-by-month` | `DOCUMENT_DELETE` |
 | PATCH | `/api/documents/restore/:id` | `DOCUMENT_UPDATE` |
-| GET | `/api/documents/:proposalId/reports` | `DOCUMENT_VIEW` |
+| GET | `/api/documents/:proposalId/reports` | `DOCUMENT_VIEW`. Trả `{ proposal, totalReports, reports[] }` (KHÔNG phải mảng thuần; FE-50 sửa type/hook sai ở frontend) |
 
 ---
 

@@ -21,10 +21,10 @@ import { runBulkDelete } from "../../shared/utils/bulkDelete.util";
  * 📌 CREATE DEPARTMENT
  */
 export const createDepartmentService = async (
-  payload: { code: string; name: string },
+  payload: { code: string; name: string; shortName?: string },
   userId?: any
 ) => {
-  const { code, name } = payload;
+  const { code, name, shortName } = payload;
 
   if (!code || !name) {
     throw ApiError.badRequest("Thiếu code hoặc tên khoa");
@@ -35,7 +35,7 @@ export const createDepartmentService = async (
     throw ApiError.badRequest("Khoa đã tồn tại");
   }
 
-  const department = await Department.create({ code, name });
+  const department = await Department.create({ code, name, shortName });
 
   // 🧾 Audit (bật nếu cần)
   if (userId) {
@@ -160,7 +160,7 @@ export const getDepartmentByIdService = async (
  */
 export const updateDepartmentService = async (
   id: any,
-  payload: { code?: string; name?: string },
+  payload: { code?: string; name?: string; shortName?: string },
   userId?: any
 ) => {
   if (!mongoose.Types.ObjectId.isValid(id)) {

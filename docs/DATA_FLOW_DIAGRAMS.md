@@ -222,12 +222,12 @@ sequenceDiagram
 
     NV->>FE: điền form hồ sơ
     FE->>D: POST /api/documents/proposal (DOCUMENT_CREATE)
-    D->>D: kiểm quyền tạo theo khoa, rule category/subType, tham chiếu
+    D->>D: kiểm quyền tạo theo khoa, rule category/subType, tham chiếu (giấy đề xuất còn hoạt động)
     opt subType PROPOSE_REPAIR
         D->>DB: tài sản phải tồn tại, chưa DISPOSED/LOST
     end
     D->>DB: sinh documentCode (Counter)
-    D->>DB: transaction: Document + UserAudit CREATE (PROPOSE_REPAIR: chặn nếu tài sản đã có đề xuất chưa duyệt xong)
+    D->>DB: transaction: Document + UserAudit CREATE (PROPOSE_REPAIR: chặn nếu tài sản đã có đề xuất chưa duyệt xong, biên bản: chặn 409 nếu giấy đề xuất đã có biên bản đang hoạt động cùng loại)
     D-)N: báo cả khoa "Có tài liệu mới" (không chặn)
     D-->>FE: 201
 
@@ -290,7 +290,7 @@ Ghi chú:
 - **Hồ sơ không có file đính kèm.** Model `Document` không tham chiếu `Upload`; file tải lên được quản lý riêng ở luồng 3.7.
 - Khi tài sản bị thanh lý (`DISPOSED`) qua CHECK_DAMAGE, bản quyền phần mềm đang gán cho máy đó được tự trả slot (`backend/src/services/itDevices/assetLifecycle.hooks.ts#releaseAssetFromSoftwareLicenses`).
 - Sau duyệt/từ chối, FE invalidate cache workflow và hồ sơ, **không** invalidate cache tài sản. Trang tài sản vẫn có dữ liệu mới khi mở lại vì `staleTime: 0`.
-- Xuất PDF hồ sơ: `GET /api/documents/:id/export-pdf` ghi bản ghi `DocumentPdfExport` để tra cứu mã xác thực qua `GET /api/documents/pdf-exports/:exportId/verify`.
+- Xuất PDF hồ sơ: `GET /api/documents/:id/export-pdf` ghi bản ghi `DocumentPdfExport` để tra cứu mã xác thực qua `GET /api/documents/pdf-exports/:exportId/verify`. Từ DEV-125, trang 1 in đúng mẫu giấy của bệnh viện (`backend/src/services/documents/documentForm.template.ts#buildFormContent`, câu chữ ở `backend/src/shared/constants/documentForms.ts`), trang 2 là phụ lục (chi phí, phê duyệt, mã QR). Biên bản chưa ghi tên thiết bị thì đọc thêm `meta` của giấy đề xuất được tham chiếu.
 
 ### 3.3 Tài sản: tạo → cấp phát → điều chuyển → thu hồi
 

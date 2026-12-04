@@ -2,6 +2,7 @@ import {
   isSameDepartment,
   canViewAcrossDepartments,
   applyDepartmentFilter,
+  canUpdateInDepartment,
 } from "../documents.scope";
 
 // MỚI (DEV-041, 2026-09-11) — test riêng cho module vừa RÚT ra (trước đây
@@ -75,5 +76,33 @@ describe("documents.scope — applyDepartmentFilter", () => {
     const filter: Record<string, any> = { isActive: true, category: "PROPOSAL" };
     applyDepartmentFilter(filter, { isAdmin: false, callerDepartment: "dept-1" });
     expect(filter).toEqual({ isActive: true, category: "PROPOSAL", department: "dept-1" });
+  });
+});
+
+// DEV-126 (2026-12-03) — quyền SỬA tài liệu khoa khác.
+describe("documents.scope — canUpdateInDepartment", () => {
+  it("cùng khoa → true", () => {
+    expect(canUpdateInDepartment({ isAdmin: false, callerDepartment: "dept-1" }, "dept-1")).toBe(true);
+  });
+
+  it("khoa khác, không có quyền → false", () => {
+    expect(canUpdateInDepartment({ isAdmin: false, callerDepartment: "dept-1" }, "dept-2")).toBe(false);
+  });
+
+  it("khoa khác, ADMIN → true", () => {
+    expect(canUpdateInDepartment({ isAdmin: true, callerDepartment: "dept-1" }, "dept-2")).toBe(true);
+  });
+
+  it("khoa khác, có DOCUMENT_UPDATE_ALL_DEPARTMENTS → true", () => {
+    expect(canUpdateInDepartment({ isAdmin: false, canUpdateAllDepartments: true, callerDepartment: "dept-1" }, "dept-2")).toBe(true);
+  });
+
+  it("🔒 quyền XEM/TẠO khoa khác KHÔNG kéo theo quyền sửa (chỉ đọc cờ canUpdateAllDepartments)", () => {
+    const actor = { isAdmin: false, canViewAllDepartments: true, canCreateAllDepartments: true, callerDepartment: "dept-1" } as any;
+    expect(canUpdateInDepartment(actor, "dept-2")).toBe(false);
+  });
+
+  it("giữ hành vi cũ: thiếu callerDepartment thì KHÔNG chặn ở hàm này", () => {
+    expect(canUpdateInDepartment({ isAdmin: false }, "dept-2")).toBe(true);
   });
 });

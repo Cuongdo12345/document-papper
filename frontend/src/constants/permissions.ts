@@ -54,6 +54,9 @@ export const PERMISSIONS = {
   // mình (backend `createDocumentService` kiểm tra). FE dùng để mở ô chọn
   // "Khoa/Phòng" ở `DocumentCreatePage`.
   DOCUMENT_CREATE_ALL_DEPARTMENTS: "DOCUMENT_CREATE_ALL_DEPARTMENTS",
+  // MỚI (DEV-126/FE-49, 2026-12-03) — được SỬA tài liệu của khoa khác khoa mình (backend
+  // `updateDocumentService` kiểm tra; KHÔNG bỏ khoá "đã duyệt"). FE dùng để hiện nút Sửa và điền hàng loạt.
+  DOCUMENT_UPDATE_ALL_DEPARTMENTS: "DOCUMENT_UPDATE_ALL_DEPARTMENTS",
 
   // DOCUMENT — EXCEL
   DOCUMENT_EXCEL_EXPORT: "DOCUMENT_EXCEL_EXPORT",

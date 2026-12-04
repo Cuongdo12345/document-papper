@@ -71,6 +71,24 @@ export const canCreateInDepartment = (
   actor.isAdmin || !!actor.canCreateAllDepartments || isSameDepartment(department, actor.callerDepartment);
 
 /**
+ * DEV-126 (2026-12-03): có được SỬA (title/meta) document của `department` này
+ * không. ADMIN hoặc permission `DOCUMENT_UPDATE_ALL_DEPARTMENTS` → khoa bất
+ * kỳ; còn lại CHỈ khoa của chính mình. Giữ ĐÚNG hành vi cũ khi người gọi thiếu
+ * `callerDepartment` (không chặn ở đây — xem ghi chú ở `updateDocumentService`).
+ * KHÔNG đọc `canViewAllDepartments`/`canCreateAllDepartments`: quyền XEM/TẠO
+ * không kéo theo quyền SỬA. Khoá "đã duyệt/hoàn tất" nằm ở service, KHÔNG
+ * được bỏ qua bởi hàm này.
+ */
+export const canUpdateInDepartment = (
+  actor: { isAdmin: boolean; canUpdateAllDepartments?: boolean; callerDepartment?: any },
+  department: any,
+): boolean =>
+  actor.isAdmin ||
+  !!actor.canUpdateAllDepartments ||
+  !actor.callerDepartment ||
+  isSameDepartment(department, actor.callerDepartment);
+
+/**
  * Áp `filter.department` cho query danh sách Document — ép về đúng khoa
  * người gọi nếu KHÔNG được xem tất cả phòng ban. Fail-closed: thiếu
  * `callerDepartment` → `null` (KHÔNG khớp document nào), thay vì

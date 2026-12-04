@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useForm, useWatch, type Control, type UseFormRegister } from "react-hook-form";
+import { useForm, useWatch, type Control, type FieldErrors, type UseFormRegister } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -13,7 +13,7 @@ import { useDepartments } from "@/features/departments/hooks/useDepartments";
 import { usePermission } from "@/hooks/usePermission";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { PERMISSIONS } from "@/constants/permissions";
-import { formValuesToMeta, metaFieldsSchema, type MetaFormValues } from "@/features/documents/utils/documentMeta";
+import { EMPTY_ITEM, formValuesToMeta, metaFieldsSchema, type MetaFormValues } from "@/features/documents/utils/documentMeta";
 import { parseApiError } from "@/utils/parseApiError";
 import { toast } from "@/stores/toastStore";
 import { CREATABLE_SUB_TYPES, type DocumentSubType } from "@/types/document.types";
@@ -42,15 +42,12 @@ const createDocumentSchema = z
   })
   .merge(metaFieldsSchema)
   .superRefine((data, ctx) => {
-    if (data.subType === "PROPOSE_REPAIR") {
-      if (!data.relatedAsset) {
-        ctx.addIssue({ code: "custom", path: ["relatedAsset"], message: "Bắt buộc chọn tài sản liên quan" });
-      }
-      if (!data.issue || data.issue.trim() === "") {
-        ctx.addIssue({ code: "custom", path: ["issue"], message: "Vui lòng mô tả sự cố" });
-      }
-    } else if (!data.items || data.items.length === 0 || data.items.every((i) => !i.name.trim())) {
-      ctx.addIssue({ code: "custom", path: ["items"], message: "Cần ít nhất 1 hạng mục" });
+    if (data.subType === "PROPOSE_REPAIR" && !data.relatedAsset) {
+      ctx.addIssue({ code: "custom", path: ["relatedAsset"], message: "Bắt buộc chọn tài sản liên quan" });
+    }
+    // [FE-48] Cả 3 loại giấy đề xuất đều là bảng thiết bị theo mẫu giấy (trước đây sửa chữa chỉ có ô "Mô tả sự cố").
+    if (!data.items || data.items.length === 0 || data.items.every((i) => !i.name.trim())) {
+      ctx.addIssue({ code: "custom", path: ["items"], message: "Cần ít nhất 1 thiết bị" });
     }
   });
 
@@ -95,8 +92,8 @@ export function DocumentCreatePage() {
       // ở đây LUÔN đã sẵn sàng (không phải `undefined` do race condition).
       department: canBrowseDepartments ? "" : (user?.department?._id ?? ""),
       relatedAsset: undefined,
-      issue: "",
-      items: [{ name: "", quantity: 1, unitPrice: 0, note: "" }],
+      reportingUnit: "",
+      items: [{ ...EMPTY_ITEM }],
     },
   });
 
@@ -231,8 +228,8 @@ export function DocumentCreatePage() {
             register={register as unknown as UseFormRegister<MetaFormValues>}
             control={control as unknown as Control<MetaFormValues>}
             subType={subType}
+            errors={formState.errors as FieldErrors<MetaFormValues>}
           />
-          {formState.errors.issue && <p className="text-xs text-destructive">{formState.errors.issue.message}</p>}
           {formState.errors.items && <p className="text-xs text-destructive">{formState.errors.items.message as string}</p>}
 
           {apiError && (

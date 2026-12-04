@@ -90,6 +90,7 @@ export function DepartmentsListPage() {
   const columns: DataTableColumn<Department>[] = [
     { key: "code", header: "Mã", className: "font-mono" },
     { key: "name", header: "Tên phòng ban" },
+    { key: "shortName", header: "Tên in trên giấy", render: (row) => row.shortName || "—" },
     {
       key: "createdAt",
       header: "Ngày tạo",

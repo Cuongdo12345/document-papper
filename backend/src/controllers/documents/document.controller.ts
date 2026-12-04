@@ -12,6 +12,7 @@ import {
   bulkDeleteDocumentService,
   bulkRestoreDocumentService,
 } from "../../services/documents/document.service";
+import { bulkFillReportsService } from "../../services/documents/documentBulkFill.service";
 
 import { catchAsync } from "../../shared/utils/catchAsync";
 import ApiError from "../../shared/errors/ApiError";
@@ -109,12 +110,16 @@ export const updateDocuments = catchAsync(async (req: Request, res: Response) =>
   // sửa khi document đã `workflowStatus: "approved"`, đồng bộ với ràng buộc
   // "khác khoa" đã có ở Create. Trước đây bất kỳ ai có permission
   // `DOCUMENT_UPDATE` sửa được mọi document của mọi phòng ban.
+  // DEV-126: cờ quyền tra qua cache permission (KHÔNG đọc từ body).
+  const userPermissions = await getCachedPermissions(req.user!._id.toString());
+
   const document = await updateDocumentService({
     id: req.params.id,
     userId: req.user!._id,
     callerDepartment: req.user!.department,
     // 🔒 DEV-001A Phase B hoàn tất (DEV-047, 2026-09-12).
     isAdmin: req.user!.role.isSystemRole === true,
+    canUpdateAllDepartments: userPermissions.includes(PERMISSIONS.DOCUMENT_UPDATE_ALL_DEPARTMENTS),
     updateData: req.body,
   });
 
@@ -274,3 +279,27 @@ export const bulkRestoreDocuments = catchAsync(async (req: Request, res: Respons
   });
 });
 
+
+/* ===============================
+   BULK FILL REPORTS (DEV-126 — điền hàng loạt thông tin biên bản)
+=============================== */
+export const bulkFillReports = catchAsync(async (req: Request, res: Response) => {
+  const user = req.user!;
+  const { ids, fillBlankOnly, location, participants, remedy } = req.body;
+
+  // Cờ quyền tra qua cache permission (KHÔNG đọc từ body) — cùng cách `updateDocuments`.
+  const userPermissions = await getCachedPermissions(user._id.toString());
+
+  const result = await bulkFillReportsService(ids, { location, participants, remedy }, fillBlankOnly, {
+    userId: user._id,
+    callerDepartment: user.department,
+    isAdmin: user.role.isSystemRole === true,
+    canUpdateAllDepartments: userPermissions.includes(PERMISSIONS.DOCUMENT_UPDATE_ALL_DEPARTMENTS),
+  });
+
+  res.json({
+    success: true,
+    message: `Đã điền thông tin cho ${result.updatedIds.length}/${ids.length} biên bản`,
+    data: result,
+  });
+});

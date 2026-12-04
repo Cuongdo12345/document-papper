@@ -185,6 +185,7 @@ Tổng 21+10 = **31 model**, khớp đúng số file thật trong `backend/src/m
 | --- | --- | --- | --- |
 | `code` | String | ✅ | 🔑 unique, `uppercase` |
 | `name` | String | ✅ | `trim` |
+| `shortName` | String | ❌ | `trim`. [DEV-125, 2026-12-02] Tên viết tắt in trên giấy tờ ("Phòng TCKT"); thiếu thì giấy in `name`. Không cần migration. |
 
 Không có index bổ sung ngoài unique `code`. Bảng nhỏ theo bản chất nghiệp vụ (số khoa/phòng cố định) — rủi ro thiếu index thấp (INFERRED từ ngữ cảnh nghiệp vụ, không phải benchmark).
 
@@ -206,7 +207,7 @@ Không có index bổ sung ngoài unique `code`. Bảng nhỏ theo bản chất 
 | `workflowStatus` | String enum | ❌ | `"pending"` | `pending, approved, rejected, cancelled, completed` |
 | `relatedAsset` | ObjectId 🔗 `Asset` | ❌ | — | Giai đoạn 3, dùng cho `PROPOSE_REPAIR` và `MANUAL` |
 | `referenceTo` | ObjectId[] 🔗 `Document` | ❌ | `[]` | **tự tham chiếu**; validate ở tầng service chỉ cho phép 1 phần tử dù schema là mảng (Phase 03) |
-| `meta` | Mixed (`Schema.Types.Mixed`) | ✅ | — | không có schema con cố định — validate shape phụ thuộc hoàn toàn tầng service/DTO, không có ràng buộc DB |
+| `meta` | Mixed (`Schema.Types.Mixed`) | ✅ | — | không có schema con cố định — validate shape phụ thuộc hoàn toàn tầng service/DTO, không có ràng buộc DB. [DEV-125] Dạng dùng theo 2 khuôn giấy: giấy đề xuất `{reportingUnit?, items[{deviceName,quantity,note,unitPrice,totalPrice}], totalAmount}`; biên bản `{location?, participants?, inspectedDevices?, inspectionResult, remedy?, repairResult?, items[{description,...}], totalAmount}`. Dạng cũ `{issue}`, `{printerModel}` vẫn đọc được. Chi tiết: `frontend/src/features/documents/utils/documentMeta.ts` |
 | `signedBy` | Array `{role, user, signedAt}` | ❌ | — | subdocument nhúng (embedded), không phải collection riêng |
 | `createdAt`/`updatedAt` | Date | — | `Date.now()` (⚠️ gọi hàm ngay lúc định nghĩa schema, không phải factory — xem mục 8.3) + `timestamps:true` |  |
 

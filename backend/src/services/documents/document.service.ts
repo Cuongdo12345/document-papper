@@ -31,13 +31,20 @@ import {
   countReportsByProposal,
   findDocumentIncludeDeleted,
   findPendingRepairProposalForAsset,
+  findActiveReportForProposal,
   findProposalIdsWithActiveReports,
   hasPendingWorkflow,
   PENDING_WORKFLOW_FILTER,
 } from "./documents.query";
 import { DOCUMENT_UPDATE_WHITELIST } from "./documents.constants";
 import { runBulkDelete } from "../../shared/utils/bulkDelete.util";
-import { applyDepartmentFilter, canCreateInDepartment, canViewAcrossDepartments, isSameDepartment } from "./documents.scope";
+import {
+  applyDepartmentFilter,
+  canCreateInDepartment,
+  canUpdateInDepartment,
+  canViewAcrossDepartments,
+  isSameDepartment,
+} from "./documents.scope";
 import type {
   CreateDocumentPayload,
   GetAllDocumentsPayload,
@@ -187,6 +194,17 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
       if (pendingProposal) {
         throw ApiError.badRequest(
           `Tài sản này đang có 1 đề xuất sửa chữa khác chưa duyệt xong (mã: ${pendingProposal.documentCode ?? pendingProposal._id})`,
+        );
+      }
+    }
+
+    // DEV-127 (user chốt 2026-12-03): mỗi giấy đề xuất chỉ có 1 biên bản ĐANG HOẠT ĐỘNG cùng loại
+    // (khớp cách nhập Excel). Dò TRONG transaction như nhánh PROPOSE_REPAIR phía trên.
+    if (rule.requireReference && referenceArray.length === 1) {
+      const existingReport = await findActiveReportForProposal(referenceArray[0], subType, session);
+      if (existingReport) {
+        throw ApiError.conflict(
+          `Giấy đề xuất này đã có biên bản (mã: ${existingReport.documentCode ?? existingReport._id}). Mỗi giấy đề xuất chỉ lập 1 biên bản`,
         );
       }
     }
@@ -458,6 +476,7 @@ export const updateDocumentService = async ({
   userId,
   callerDepartment,
   isAdmin = false,
+  canUpdateAllDepartments = false,
   updateData,
 }: UpdateDocumentPayload) => {
   validateObjectId(id, "ID không hợp lệ");
@@ -481,11 +500,11 @@ export const updateDocumentService = async ({
   // nguyên thứ tự `callerDepartment &&` — nếu thiếu `callerDepartment`
   // (dữ liệu user thiếu field) thì KHÔNG throw ở đây (khác thiết kế
   // fail-closed của `getAllDocumentsService`) — hành vi CŨ, không đổi.
-  if (
-    !isAdmin &&
-    callerDepartment &&
-    !isSameDepartment(document.department, callerDepartment)
-  ) {
+  //
+  // DEV-126 (2026-12-03): thêm lối thoát THỨ HAI song song `isAdmin` là
+  // permission `DOCUMENT_UPDATE_ALL_DEPARTMENTS` (`canUpdateInDepartment`) —
+  // chỉ bỏ ràng buộc khoa, khoá "đã duyệt" bên dưới vẫn áp dụng.
+  if (!canUpdateInDepartment({ isAdmin, canUpdateAllDepartments, callerDepartment }, document.department)) {
     throw ApiError.forbidden("Không có quyền sửa document của phòng ban khác");
   }
 

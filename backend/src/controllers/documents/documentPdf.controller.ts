@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import contentDisposition from "content-disposition";
 import { exportDocumentPdfService, verifyDocumentPdfExportService } from "../../services/documents/documentPdf.service";
+import { getDocumentPaperService } from "../../services/documents/documentPaper.service";
 import { catchAsync } from "../../shared/utils/catchAsync";
 
 /* ===============================
@@ -37,5 +38,18 @@ export const verifyDocumentPdfExport = catchAsync(async (req: Request, res: Resp
     success: true,
     message: "Xác minh bản ghi xuất PDF thành công",
     data: result,
+  });
+});
+
+/* ===============================
+   PAPER PREVIEW (DEV-126) — mô hình bản giấy để trang web xem trước
+=============================== */
+export const getDocumentPaper = catchAsync(async (req: Request, res: Response) => {
+  const data = await getDocumentPaperService(req.params.id);
+
+  res.json({
+    success: true,
+    message: "Lấy bản giấy thành công",
+    data,
   });
 });

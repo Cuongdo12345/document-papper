@@ -5,6 +5,9 @@ const DepartmentSchema = new Schema<IDepartment>(
   {
     code: { type: String, required: true, unique: true, uppercase: true }, // CNTT, HCQT, KHTH
     name: { type: String, required: true, trim: true },
+    // [DEV-125] Tên viết tắt in trên giấy tờ ("Phòng TCKT", "Khoa KBĐK-HSCC").
+    // Không bắt buộc: thiếu thì giấy in `name`. Không cần migration.
+    shortName: { type: String, trim: true },
     createdAt: { type: Date, default: Date.now }, // Công nghệ thông tin
 
     // [DEV-086] Xoá mềm — cùng field/convention với AssetCategory

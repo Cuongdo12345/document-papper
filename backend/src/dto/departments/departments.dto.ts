@@ -17,12 +17,15 @@ import { z } from "zod";
 export const CreateDepartmentDTO = z.object({
   name: z.string().trim().min(1, "Tên phòng ban không được để trống"),
   code: z.string().trim().min(1, "Mã phòng ban không được để trống"),
+  // [DEV-125] Tên viết tắt in trên giấy tờ. Chuỗi rỗng = không đặt (giấy in `name`).
+  shortName: z.string().trim().max(80, "Tên viết tắt tối đa 80 ký tự").optional(),
 });
 
 export const UpdateDepartmentDTO = z
   .object({
     name: z.string().trim().min(1).optional(),
     code: z.string().trim().min(1).optional(),
+    shortName: z.string().trim().max(80, "Tên viết tắt tối đa 80 ký tự").optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "Cần ít nhất 1 field để cập nhật",

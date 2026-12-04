@@ -48,11 +48,16 @@ export const validateReference = async ({
     }
 
     const refDoc = await Document.findById(refId)
-      .select("_id subType department")
+      .select("_id subType department isActive")
       .lean();
 
     if (!refDoc)
       throw ApiError.notFound("Biên bản tham chiếu không tồn tại");
+
+    // DEV-127: không lập biên bản cho giấy đề xuất đã bị ẩn/xoá (trước đây không kiểm tra
+    // nên biên bản có thể trỏ vào đề xuất đã xoá mềm).
+    if (refDoc.isActive === false)
+      throw ApiError.badRequest("Giấy đề xuất tham chiếu đã bị xoá");
 
     if (
       rule.referenceSubType &&

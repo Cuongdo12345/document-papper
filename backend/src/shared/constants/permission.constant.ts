@@ -91,6 +91,15 @@ export const PERMISSIONS = {
   // mục khoa) theo quyết định của user — gán cho role nào qua UI "Phân quyền".
   DOCUMENT_CREATE_ALL_DEPARTMENTS: "DOCUMENT_CREATE_ALL_DEPARTMENTS",
 
+  // MỚI (DEV-126, 2026-12-03): CỜ RIÊNG cho phép SỬA (title/meta) tài liệu của
+  // khoa KHÁC khoa mình — vẫn cần DOCUMENT_UPDATE để vào route. Trước đây chỉ
+  // ADMIN sửa được tài liệu khoa khác, nên nhân viên Phòng KHTH-VTTBYT/CNTT
+  // không điền được biên bản do mình lập cho khoa khác. KHÔNG bỏ khoá "đã
+  // duyệt/hoàn tất" (chỉ ADMIN bỏ qua) và KHÔNG kéo theo quyền xoá/gửi duyệt.
+  // Cùng mô hình DOCUMENT_CREATE_ALL_DEPARTMENTS: không role nào có sẵn, gán
+  // qua UI "Phân quyền".
+  DOCUMENT_UPDATE_ALL_DEPARTMENTS: "DOCUMENT_UPDATE_ALL_DEPARTMENTS",
+
   // DOCUMENT — EXCEL (import/export/sync hàng loạt)
   // ⚠️ MỚI: `routes/excel/excel.route.ts` (5 route) đã có
   // `authorizePermission` gắn sẵn nhưng dùng permission CHƯA từng định

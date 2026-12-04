@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Pencil, Trash2, RotateCcw, Send, Check, X, Ban, FlagOff, FileDown } from "lucide-react";
+import { Pencil, Trash2, RotateCcw, Send, Check, X, Ban, FlagOff, FileDown, FilePlus2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -17,11 +17,16 @@ import { useRestoreDocument } from "@/features/documents/hooks/useRestoreDocumen
 import { useDocumentWorkflow } from "@/features/documents/hooks/useDocumentWorkflow";
 import { useReportsByProposal } from "@/features/documents/hooks/useReportsByProposal";
 import { useExportDocumentPdf } from "@/features/documents/hooks/useExportDocumentPdf";
+import { useDocumentPaper } from "@/features/documents/hooks/useDocumentPaper";
+import { DocumentPaperPreview } from "@/features/documents/components/DocumentPaperPreview";
+import { DocumentPaperEditor } from "@/features/documents/components/DocumentPaperEditor";
 import { useAssetLookupItem } from "@/features/assets/hooks/useAssetLookup";
 import { assetDetailPath, ASSET_MODULES } from "@/features/assets/constants/assetModule.constants";
 import { WorkflowStatusBadge } from "@/features/documents/components/WorkflowStatusBadge";
 import { DocumentMetaView } from "@/features/documents/components/DocumentMetaView";
 import { DocumentEditModal } from "@/features/documents/components/DocumentEditModal";
+import { CreateReportModal } from "@/features/documents/components/CreateReportModal";
+import { REPORT_SUBTYPE_FOR_PROPOSAL } from "@/features/documents/utils/documentMeta";
 import { SubmitWorkflowModal } from "@/features/documents/components/SubmitWorkflowModal";
 import { WorkflowStepsView } from "@/features/documents/components/WorkflowStepsView";
 import { WorkflowActionModal } from "@/features/documents/components/WorkflowActionModal";
@@ -43,6 +48,8 @@ export function DocumentDetailPage() {
   const isAdmin = useIsAdmin();
 
   const [editOpen, setEditOpen] = useState(false);
+  const [createReportOpen, setCreateReportOpen] = useState(false);
+  const [paperEditing, setPaperEditing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [submitOpen, setSubmitOpen] = useState(false);
@@ -55,6 +62,8 @@ export function DocumentDetailPage() {
   const document = documentQuery.data;
 
   const workflowQuery = useDocumentWorkflow(document?.isActive ? id : undefined);
+  // [DEV-126/FE-49] Bản giấy theo mẫu giấy (null với loại không có mẫu giấy, VD MANUAL).
+  const paperQuery = useDocumentPaper(id, document?.updatedAt, !!document?.isActive);
   const reportsQuery = useReportsByProposal(document?._id, document?.category === "PROPOSAL");
   // FE-44: tra cứu chung (backend chỉ trả tài sản thuộc loại người dùng được xem; loại khác → 404 → hiện id thô như trước).
   const assetQuery = useAssetLookupItem(
@@ -81,8 +90,25 @@ export function DocumentDetailPage() {
   }
 
   const sameDepartment = !!user?.department && document.department?._id === user.department._id;
+  // [DEV-126/FE-49] Người có `DOCUMENT_UPDATE_ALL_DEPARTMENTS` sửa được tài liệu khoa khác (backend vẫn kiểm
+  // lại; quyền này KHÔNG bỏ khoá "đã duyệt/hoàn tất" — chỉ ADMIN bỏ qua).
+  const canEditAcrossDepartments = hasPermission(PERMISSIONS.DOCUMENT_UPDATE_ALL_DEPARTMENTS);
   const canEdit =
-    isAdmin || (sameDepartment && document.workflowStatus !== "approved" && document.workflowStatus !== "completed");
+    isAdmin ||
+    ((sameDepartment || canEditAcrossDepartments) &&
+      document.workflowStatus !== "approved" &&
+      document.workflowStatus !== "completed");
+
+  // [DEV-127/FE-50] "Lập biên bản" cho giấy sửa chữa/thay mực CHƯA có biên bản. Biên bản thuộc khoa của giấy đề xuất, nên
+  // chỉ người cùng khoa, ADMIN hoặc người có `DOCUMENT_CREATE_ALL_DEPARTMENTS` mới lập được (backend kiểm lại, 403 nếu thiếu).
+  // Mỗi giấy đề xuất chỉ có 1 biên bản đang hoạt động — đã có thì ẩn nút (danh sách bên dưới dẫn tới biên bản đó).
+  const canCreateReport =
+    document.isActive &&
+    document.category === "PROPOSAL" &&
+    !!document.department &&
+    !!REPORT_SUBTYPE_FOR_PROPOSAL[document.subType] &&
+    (isAdmin || sameDepartment || hasPermission(PERMISSIONS.DOCUMENT_CREATE_ALL_DEPARTMENTS)) &&
+    reportsQuery.data?.length === 0;
 
   // FE-05 — điều kiện hiển thị action Duyệt/Từ chối/Huỷ/Hoàn tất, PHẢN CHIẾU
   // ĐÚNG business rule đã xác nhận từ source (`workflow.service.ts`):
@@ -237,13 +263,59 @@ export function DocumentDetailPage() {
         <DocumentMetaView subType={document.subType} meta={document.meta} />
       </div>
 
+      {/* [DEV-126/FE-49] Bản giấy theo mẫu giấy của bệnh viện — cùng nguồn với PDF xuất ra. */}
+      {paperQuery.data && (
+        <div className={SECTION_CLASS}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Bản giấy</h2>
+              <p className="text-xs text-muted-foreground">
+                Xem trước đúng như bản PDF xuất ra. Chỗ in dòng chấm là thông tin chưa nhập — bấm "Sửa trực tiếp trên giấy" để gõ thẳng vào đó.
+              </p>
+            </div>
+            {document.isActive && canEdit && !paperEditing && (
+              <PermissionGuard permission={PERMISSIONS.DOCUMENT_UPDATE}>
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={() => setPaperEditing(true)}>
+                    <Pencil /> Sửa trực tiếp trên giấy
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
+                    Sửa bằng biểu mẫu
+                  </Button>
+                </div>
+              </PermissionGuard>
+            )}
+          </div>
+          {paperEditing && document.isActive && canEdit ? (
+            // `key` theo updatedAt: dữ liệu đổi (đã lưu ở nơi khác) thì dựng lại trạng thái từ bản giấy mới.
+            <DocumentPaperEditor
+              key={`${document._id}-${document.updatedAt}`}
+              document={document}
+              paper={paperQuery.data}
+              onClose={() => setPaperEditing(false)}
+            />
+          ) : (
+            <DocumentPaperPreview paper={paperQuery.data} />
+          )}
+        </div>
+      )}
+
       {/* Roadmap A4 — Lịch sử chỉnh sửa nội dung (title/meta) */}
       <DocumentVersionHistory document={document} />
 
       {/* Reports liên quan (chỉ PROPOSAL) */}
       {document.category === "PROPOSAL" && (
         <div className={SECTION_CLASS}>
-          <h2 className="text-sm font-semibold text-foreground">Biên bản liên quan</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">Biên bản liên quan</h2>
+            {canCreateReport && (
+              <PermissionGuard permission={PERMISSIONS.DOCUMENT_CREATE}>
+                <Button variant="secondary" size="sm" onClick={() => setCreateReportOpen(true)}>
+                  <FilePlus2 /> Lập biên bản
+                </Button>
+              </PermissionGuard>
+            )}
+          </div>
           {reportsQuery.isLoading && <p className="text-sm text-muted-foreground">Đang tải...</p>}
           {reportsQuery.data && reportsQuery.data.length === 0 && (
             <p className="text-sm text-muted-foreground">Chưa có biên bản nào tham chiếu tới đề xuất này.</p>
@@ -318,6 +390,9 @@ export function DocumentDetailPage() {
       </div>
 
       {editOpen && <DocumentEditModal key={document._id} open={editOpen} onClose={() => setEditOpen(false)} document={document} />}
+      {createReportOpen && (
+        <CreateReportModal key={document._id} open={createReportOpen} onClose={() => setCreateReportOpen(false)} proposal={document} />
+      )}
       {submitOpen && <SubmitWorkflowModal key={document._id} open={submitOpen} onClose={() => setSubmitOpen(false)} documentId={document._id} />}
 
       {wf && (

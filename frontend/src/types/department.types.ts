@@ -12,6 +12,8 @@ export interface Department {
   _id: string;
   code: string;
   name: string;
+  /** [FE-48] Tên viết tắt in trên giấy tờ ("Phòng TCKT"). Không có thì giấy in `name`. */
+  shortName?: string;
   isActive?: boolean;
   deletedAt?: string | null;
   deletedBy?: string | null;
@@ -35,6 +37,7 @@ export interface GetDepartmentsParams {
 export interface CreateDepartmentRequest {
   name: string;
   code: string;
+  shortName?: string;
 }
 
 /** [DEV-089] 1 khoa/phòng trong kết quả "Đồng bộ từ Excel". */
@@ -67,4 +70,6 @@ export interface DepartmentSyncResult {
 export interface UpdateDepartmentRequest {
   name?: string;
   code?: string;
+  /** Chuỗi rỗng = bỏ tên viết tắt. */
+  shortName?: string;
 }

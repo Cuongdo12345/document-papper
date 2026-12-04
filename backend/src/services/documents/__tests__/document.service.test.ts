@@ -337,6 +337,64 @@ describe("document.service — deleteDocumentsByMonthService (DEV-044 — guard 
   });
 });
 
+describe("document.service — updateDocumentService: sửa tài liệu khoa khác (DEV-126)", () => {
+  const DOC_ID = "6a0000000000000000000010";
+  const USER_ID = "6a0000000000000000000020";
+  const OWN_DEPT = "6a0000000000000000000002";
+  const OTHER_DEPT = "6a0000000000000000000003";
+
+  const makeDocument = (overrides: any = {}) => ({
+    _id: DOC_ID,
+    title: "Cũ",
+    meta: {},
+    department: OTHER_DEPT,
+    workflowStatus: "pending",
+    createdBy: "creator-goc",
+    createdAt: new Date("2025-12-01T00:00:00.000Z"),
+    save: jest.fn().mockResolvedValue(undefined),
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedWithTransaction.mockImplementation(async (fn: any) => fn("fake-session"));
+    mockedDocumentVersion.countDocuments.mockReturnValue({ session: jest.fn().mockResolvedValue(0) });
+  });
+
+  it("khoa khác, không phải ADMIN, không có quyền → 403, không ghi gì", async () => {
+    mockedGetActiveDocumentOrFail.mockResolvedValue(makeDocument());
+    await expect(
+      updateDocumentService({ id: DOC_ID, userId: USER_ID, callerDepartment: OWN_DEPT, updateData: { title: "Mới" } }),
+    ).rejects.toThrow("Không có quyền sửa document của phòng ban khác");
+    expect(mockedDocumentVersion.create).not.toHaveBeenCalled();
+  });
+
+  it("khoa khác, có DOCUMENT_UPDATE_ALL_DEPARTMENTS → sửa được, vẫn lưu lịch sử phiên bản", async () => {
+    mockedGetActiveDocumentOrFail.mockResolvedValue(makeDocument());
+    await updateDocumentService({
+      id: DOC_ID,
+      userId: USER_ID,
+      callerDepartment: OWN_DEPT,
+      canUpdateAllDepartments: true,
+      updateData: { title: "Mới" },
+    });
+    expect(mockedDocumentVersion.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("🔒 có DOCUMENT_UPDATE_ALL_DEPARTMENTS nhưng tài liệu đã duyệt → vẫn bị khoá (chỉ ADMIN bỏ qua)", async () => {
+    mockedGetActiveDocumentOrFail.mockResolvedValue(makeDocument({ workflowStatus: "approved" }));
+    await expect(
+      updateDocumentService({
+        id: DOC_ID,
+        userId: USER_ID,
+        callerDepartment: OWN_DEPT,
+        canUpdateAllDepartments: true,
+        updateData: { title: "Mới" },
+      }),
+    ).rejects.toThrow("Document đã được duyệt, không thể chỉnh sửa");
+  });
+});
+
 describe("document.service — updateDocumentService: version snapshot (Roadmap A4)", () => {
   const DOC_ID = "6a0000000000000000000010";
   const USER_ID = "6a0000000000000000000020";

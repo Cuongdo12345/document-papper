@@ -40,6 +40,7 @@ export interface DocumentReferenceRef {
 }
 
 /** Meta shape THEO SUBTYPE — CONFIRMED bằng dữ liệu thật (GET /documents?subType=...), KHÔNG suy đoán. */
+/** Dạng CŨ của PROPOSE_REPAIR (trước FE-48); nay mọi giấy đề xuất dùng `ProcurementMeta` (bảng thiết bị). */
 export interface RepairMeta {
   issue?: string;
   repairResult?: "REPAIRED" | "UNREPAIRABLE";
@@ -52,7 +53,10 @@ export interface ProcurementItem {
   totalPrice: number;
   note?: string;
 }
+/** Giấy đề xuất (sửa chữa, thay mực, dự trù) — khuôn A, FE-48. `note` in ở cột "Tình trạng"/"Ghi chú". */
 export interface ProcurementMeta {
+  /** [FE-48] Đơn vị trong câu dẫn khi khác tên khoa/phòng (VD "Bộ phận công nghệ thông tin"). */
+  reportingUnit?: string;
   items: ProcurementItem[];
   totalAmount: number;
   [key: string]: unknown;
@@ -64,8 +68,15 @@ export interface InspectionItem {
   totalPrice?: number;
   [key: string]: unknown;
 }
+/** Biên bản — khuôn B, FE-48. `items` là linh kiện/vật tư thay thế kèm chi phí (không in lên biên bản). */
 export interface InspectionMeta {
+  location?: string;
+  participants?: { salutation?: string; fullName: string; position?: string }[];
+  inspectedDevices?: string[];
   inspectionResult?: string;
+  remedy?: string;
+  /** Do API đặt, form không sửa: quyết định tài sản "sửa xong" hay "thanh lý" khi biên bản kiểm tra hư hỏng được duyệt. */
+  repairResult?: "REPAIRED" | "UNREPAIRABLE";
   items?: InspectionItem[];
   [key: string]: unknown;
 }
@@ -131,14 +142,20 @@ export interface DocumentVersion {
   createdAt: string;
 }
 
-/** Khớp `CreateDocumentDTO` — route `/documents/proposal` (category luôn "PROPOSAL", xem CREATABLE_SUB_TYPES). */
+/**
+ * Khớp `CreateDocumentDTO` — route `/documents/proposal` (tên route là lịch sử, nhận cả hai loại).
+ * Trang tạo đề xuất gửi `PROPOSAL` (xem CREATABLE_SUB_TYPES); nút "Lập biên bản" (DEV-127/FE-50) gửi `REPORT`
+ * kèm `referenceTo` = id giấy đề xuất.
+ */
 export interface CreateDocumentRequest {
-  category: "PROPOSAL";
+  category: "PROPOSAL" | "REPORT";
   subType: DocumentSubType;
   title: string;
   department: string;
   meta?: Record<string, unknown>;
   relatedAsset?: string;
+  /** Chỉ biên bản: id giấy đề xuất được lập biên bản. */
+  referenceTo?: string;
 }
 
 /** Khớp `UpdateDocumentDTO` — `DOCUMENT_UPDATE_WHITELIST = ["title","meta"]`, KHÔNG field nào khác. */
@@ -175,4 +192,51 @@ export interface DocumentImportPreviewRow {
   title: string;
   deviceName: string;
   willCreateReport: boolean;
+}
+
+/**
+ * [DEV-128/FE-51] Chú thích "ô điền" của một dòng (khớp backend `PaperEdit`): câu in = `prefix` + giá trị + `suffix`.
+ * Web dùng để cho gõ thẳng lên bản giấy mà không giữ câu chữ của mẫu.
+ */
+export type PaperEdit =
+  | { field: "location"; prefix: string; suffix: string; value: string }
+  | { field: "participant"; index: number; prefix: string; suffix: string; value: { salutation: string; fullName: string; position: string } }
+  | { field: "device"; index: number; prefix: string; value: string }
+  | { field: "inspectionResult"; prefix: string; value: string }
+  | { field: "remedy"; prefix: string; value: string }
+  | { field: "reportingUnit"; prefix: string; suffix: string; value: string };
+
+/** [DEV-126/FE-49] Một khối nội dung của bản giấy (khớp backend `PaperBlock`). */
+export type PaperBlock =
+  | { type: "line"; text: string; indent: 0 | 1 | 2 | 3; spaceBefore?: boolean; edit?: PaperEdit }
+  | { type: "table"; headers: string[]; rows: string[][]; editable?: boolean };
+
+/** [DEV-126/FE-49] Mô hình bản giấy theo mẫu giấy của bệnh viện — `GET /documents/:id/paper`. */
+export interface PaperModel {
+  kind: "proposal" | "report";
+  headerLeft: { org: string; unit: string };
+  headerRight: { national: string; motto: string; placeDate?: string };
+  title: string;
+  subtitle?: string;
+  blocks: PaperBlock[];
+  /** Chuỗi rỗng = ô trống để căn ô kế tiếp sang phải. */
+  signers: string[];
+  signersBold: boolean;
+}
+
+/** Khớp `BulkFillReportsDTO` — điền hàng loạt thông tin biên bản. */
+export interface BulkFillReportsRequest {
+  ids: string[];
+  location?: string;
+  participants?: { salutation?: string; fullName: string; position?: string }[];
+  remedy?: string;
+  /** Mặc định `true` ở backend: chỉ điền chỗ còn trống. */
+  fillBlankOnly?: boolean;
+}
+
+export interface BulkFillReportsResult {
+  updatedIds: string[];
+  /** Hợp lệ nhưng không có gì để điền. */
+  unchangedIds: string[];
+  failed: { id: string; message: string }[];
 }

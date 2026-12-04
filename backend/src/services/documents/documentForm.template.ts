@@ -1,0 +1,376 @@
+// services/documents/documentForm.template.ts
+//
+// [DEV-125/126] Dựng bản giấy theo đúng mẫu giấy thật của bệnh viện (khuôn A:
+// giấy đề xuất; khuôn B: biên bản). Hàm thuần, không đọc DB, không gọi pdfmake.
+// Có 2 tầng, để PDF và trang web dùng CHUNG một nguồn câu chữ:
+//   1. `buildPaperModel` → `PaperModel`: dữ liệu trung tính (đầu trang, tiêu đề,
+//      các khối nội dung, khối ký). API `GET /documents/:id/paper` trả nguyên
+//      mô hình này, frontend chỉ việc vẽ.
+//   2. `buildFormContent`: đổi `PaperModel` thành nội dung pdfmake cho PDF.
+// Câu chữ cố định nằm ở `shared/constants/documentForms.ts`.
+//
+// Dữ liệu `meta` có nhiều dạng do lịch sử (kiểm tra trên DB dev 2026-12-02):
+//   - Giấy đề xuất: `items[{deviceName, quantity, note, unitPrice?, totalPrice?}]`
+//     (đa số), `{issue}` (PROPOSE_REPAIR cũ tạo từ web), `{printerModel, quantity}`
+//     (PROPOSE_INK cũ). Cả 3 đều được đổi về dòng bảng bằng `getProposalRows`.
+//   - Biên bản: `{inspectionResult, items[{description,...}], totalAmount}` (từ
+//     Excel) và thêm từ DEV-125: `location`, `participants`, `inspectedDevices`,
+//     `remedy`. Thiếu trường nào thì in dòng chấm để điền tay.
+import {
+  BLANK_FILL,
+  KHTH_UNIT_HEADER,
+  ORG_FORM_LOCATION,
+  ORG_FORM_NAME,
+  PROPOSAL_FORMS,
+  PROPOSAL_RECIPIENTS,
+  REPORT_COPIES_NOTE,
+  REPORT_FORMS,
+  isPrintedAsKhth,
+  isProposalFormSubType,
+  isReportFormSubType,
+  proposalSigners,
+} from "../../shared/constants/documentForms";
+
+export interface FormDepartment {
+  name?: string;
+  code?: string;
+  shortName?: string;
+}
+
+export interface FormDocumentInput {
+  subType: string;
+  createdAt?: Date | string | null;
+  meta?: Record<string, any> | null;
+  department?: FormDepartment | null;
+  /** Tên tài sản liên quan: dùng làm tên thiết bị cho giấy sửa chữa dạng cũ `{issue}`. */
+  relatedAssetName?: string | null;
+  /** `meta` của giấy đề xuất mà biên bản tham chiếu: lấy tên thiết bị khi biên bản chưa ghi. */
+  referencedProposalMeta?: Record<string, any> | null;
+}
+
+export interface ProposalRow {
+  name: string;
+  quantity: number | null;
+  note: string;
+}
+
+export interface FormParticipant {
+  salutation?: string;
+  fullName?: string;
+  position?: string;
+}
+
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim());
+
+function toQuantity(v: unknown): number | null {
+  const n = Number(v);
+  return v == null || v === "" || !Number.isFinite(n) ? null : n;
+}
+
+/** Đổi `meta` giấy đề xuất (mọi dạng đã gặp) thành các dòng bảng. */
+export function getProposalRows(meta: Record<string, any> | null | undefined, relatedAssetName?: string | null): ProposalRow[] {
+  const m = meta ?? {};
+  if (Array.isArray(m.items) && m.items.length > 0) {
+    return m.items.map((it: Record<string, any>) => ({
+      name: text(it?.deviceName ?? it?.description),
+      quantity: toQuantity(it?.quantity),
+      note: text(it?.note),
+    }));
+  }
+  if (text(m.printerModel)) {
+    return [{ name: text(m.printerModel), quantity: toQuantity(m.quantity), note: "" }];
+  }
+  if (text(m.issue)) {
+    return [{ name: text(relatedAssetName), quantity: 1, note: text(m.issue) }];
+  }
+  return [];
+}
+
+/** Tên thiết bị của biên bản: ưu tiên `inspectedDevices`, không có thì lấy từ giấy đề xuất được tham chiếu. */
+export function getInspectedDevices(
+  meta: Record<string, any> | null | undefined,
+  referencedProposalMeta?: Record<string, any> | null,
+): string[] {
+  const own = Array.isArray(meta?.inspectedDevices) ? meta!.inspectedDevices.map(text).filter(Boolean) : [];
+  if (own.length > 0) return own;
+  return getProposalRows(referencedProposalMeta).map((r) => r.name).filter(Boolean);
+}
+
+export function getParticipants(meta: Record<string, any> | null | undefined): FormParticipant[] {
+  if (!Array.isArray(meta?.participants)) return [];
+  return meta!.participants.filter((p: FormParticipant) => text(p?.fullName));
+}
+
+/** Ngày/tháng/năm theo giờ Việt Nam (server có thể chạy UTC). */
+export function formatVnDateParts(d: Date | string | null | undefined): { day: string; month: string; year: string } | null {
+  if (!d) return null;
+  const date = new Date(d);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return { day: get("day"), month: get("month"), year: get("year") };
+}
+
+/** Tên đơn vị dùng trên giấy: tên viết tắt nếu có, không thì tên đầy đủ. */
+export function unitDisplayName(dept: FormDepartment | null | undefined): string {
+  return text(dept?.shortName) || text(dept?.name) || BLANK_FILL;
+}
+
+/* ===============================
+   TẦNG 1 — MÔ HÌNH BẢN GIẤY (dùng chung PDF và web)
+=============================== */
+
+/**
+ * DEV-128 — chú thích "ô điền" của một dòng: web dùng để cho gõ thẳng lên bản giấy mà KHÔNG phải giữ câu chữ của mẫu.
+ * `text` của dòng vẫn là câu in đầy đủ (PDF chỉ đọc `text`); `prefix` + giá trị + `suffix` là cách tách câu đó quanh ô điền.
+ * `value` là giá trị đang in ("" khi còn dòng chấm). `index` là thứ tự dòng trong danh sách (người, thiết bị).
+ */
+export type PaperEdit =
+  | { field: "location"; prefix: string; suffix: string; value: string }
+  | { field: "participant"; index: number; prefix: string; suffix: string; value: { salutation: string; fullName: string; position: string } }
+  | { field: "device"; index: number; prefix: string; value: string }
+  | { field: "inspectionResult"; prefix: string; value: string }
+  | { field: "remedy"; prefix: string; value: string }
+  | { field: "reportingUnit"; prefix: string; suffix: string; value: string };
+
+/** Một khối nội dung giữa tiêu đề và khối ký. */
+export type PaperBlock =
+  /** Dòng/đoạn văn. `indent`: 0 sát lề, 1 thụt đoạn, 2 thụt mục con, 3 thụt sâu (nơi nhận). `edit`: nếu dòng có ô điền. */
+  | { type: "line"; text: string; indent: 0 | 1 | 2 | 3; spaceBefore?: boolean; edit?: PaperEdit }
+  | { type: "table"; headers: string[]; rows: string[][]; /** Bảng thiết bị gõ trực tiếp được (cột 2-4 của từng dòng). */ editable?: boolean };
+
+export interface PaperModel {
+  kind: "proposal" | "report";
+  /** Góc trên trái: tên bệnh viện + đơn vị (in đậm, gạch chân). */
+  headerLeft: { org: string; unit: string };
+  /** Góc trên phải: quốc hiệu, tiêu ngữ và (giấy đề xuất) nơi/ngày lập. */
+  headerRight: { national: string; motto: string; placeDate?: string };
+  title: string;
+  subtitle?: string;
+  blocks: PaperBlock[];
+  /** Nhãn khối ký từ trái sang phải; chuỗi rỗng = ô trống để căn ô kế tiếp sang phải. */
+  signers: string[];
+  /** Giấy đề xuất ký chữ đậm, biên bản chữ thường (đúng mẫu giấy). */
+  signersBold: boolean;
+}
+
+const NATIONAL_TITLE = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM";
+const NATIONAL_MOTTO = "Độc lập - Tự do - Hạnh phúc";
+
+/** Ký tự đánh dấu chỗ đơn vị trong câu dẫn (không bao giờ xuất hiện trên giấy). */
+const UNIT_MARK = "\u0001";
+
+function buildProposalModel(input: FormDocumentInput, subType: keyof typeof PROPOSAL_FORMS): PaperModel {
+  const spec = PROPOSAL_FORMS[subType];
+  const meta = input.meta ?? {};
+  const asKhth = isPrintedAsKhth(input.department?.code);
+  const unitHeader = asKhth ? KHTH_UNIT_HEADER : unitDisplayName(input.department).toUpperCase();
+  const reportingUnit = text(meta.reportingUnit) || unitDisplayName(input.department);
+  // Tách câu dẫn quanh tên đơn vị (ô điền) bằng ký tự đánh dấu, không lặp lại câu chữ của mẫu.
+  const [leadPrefix, leadSuffix] = spec.leadSentence(UNIT_MARK).split(UNIT_MARK);
+  const date = formatVnDateParts(input.createdAt);
+  const placeDate = date
+    ? `${ORG_FORM_LOCATION}, ngày ${date.day} tháng ${date.month} năm ${date.year}`
+    : `${ORG_FORM_LOCATION}, ngày …… tháng …… năm ……`;
+
+  const rows = getProposalRows(meta, input.relatedAssetName);
+  const tableRows = (rows.length > 0 ? rows : [{ name: "", quantity: null, note: "" }]).map((r, i) => [
+    String(i + 1),
+    r.name,
+    r.quantity == null ? "" : String(r.quantity),
+    r.note,
+  ]);
+
+  return {
+    kind: "proposal",
+    headerLeft: { org: ORG_FORM_NAME, unit: unitHeader },
+    headerRight: { national: NATIONAL_TITLE, motto: NATIONAL_MOTTO, placeDate },
+    title: spec.title,
+    blocks: [
+      { type: "line", text: "Kính gửi:", indent: 1 },
+      ...PROPOSAL_RECIPIENTS.map((r): PaperBlock => ({ type: "line", text: `- ${r}`, indent: 3 })),
+      {
+        type: "line",
+        text: spec.leadSentence(reportingUnit),
+        indent: 1,
+        spaceBefore: true,
+        edit: { field: "reportingUnit", prefix: leadPrefix, suffix: leadSuffix ?? "", value: reportingUnit },
+      },
+      { type: "table", headers: ["STT", "Tên thiết bị", "Số lượng", spec.fourthColumn], rows: tableRows, editable: true },
+    ],
+    signers: proposalSigners(asKhth),
+    signersBold: true,
+  };
+}
+
+function buildReportModel(input: FormDocumentInput, subType: keyof typeof REPORT_FORMS): PaperModel {
+  const spec = REPORT_FORMS[subType];
+  const meta = input.meta ?? {};
+  const date = formatVnDateParts(input.createdAt);
+  const dateText = date ? `ngày ${date.day} tháng ${date.month} năm ${date.year}` : "ngày …… tháng …… năm ……";
+  const location = text(meta.location) || BLANK_FILL;
+
+  const participants = getParticipants(meta);
+  const participantValues =
+    participants.length > 0
+      ? participants.map((p) => ({ salutation: text(p.salutation), fullName: text(p.fullName), position: text(p.position) }))
+      : [
+          { salutation: "", fullName: "", position: "" },
+          { salutation: "", fullName: "", position: "" },
+        ];
+  const participantLines = participants.length > 0
+    ? participantValues.map((p) => {
+        const who = [p.salutation, p.fullName].filter(Boolean).join(" ");
+        return p.position ? `- ${who} - ${p.position}` : `- ${who}`;
+      })
+    : [`- ${BLANK_FILL}`, `- ${BLANK_FILL}`];
+  participantLines[participantLines.length - 1] += ` ${spec.inspectionPhrase}`;
+  const inspectionSuffix = ` ${spec.inspectionPhrase}`;
+
+  const devices = getInspectedDevices(meta, input.referencedProposalMeta);
+  const deviceLines = devices.length > 0 ? devices : [BLANK_FILL];
+  const deviceValues = devices.length > 0 ? devices : [""];
+  const locationText = text(meta.location);
+  const dateLead = `Hôm nay, ${dateText}, tại `;
+
+  return {
+    kind: "report",
+    headerLeft: { org: ORG_FORM_NAME, unit: KHTH_UNIT_HEADER },
+    headerRight: { national: NATIONAL_TITLE, motto: NATIONAL_MOTTO },
+    title: "BIÊN BẢN",
+    subtitle: spec.subtitle,
+    blocks: [
+      {
+        type: "line",
+        text: `Hôm nay, ${dateText}, tại ${location} gồm:`,
+        indent: 1,
+        edit: { field: "location", prefix: dateLead, suffix: " gồm:", value: locationText },
+      },
+      ...participantLines.map(
+        (line, i): PaperBlock => ({
+          type: "line",
+          text: line,
+          indent: 2,
+          edit: {
+            field: "participant",
+            index: i,
+            prefix: "- ",
+            suffix: i === participantLines.length - 1 ? inspectionSuffix : "",
+            value: participantValues[i],
+          },
+        }),
+      ),
+      { type: "line", text: "Tên thiết bị:", indent: 1, spaceBefore: true },
+      ...deviceLines.map(
+        (d, i): PaperBlock => ({
+          type: "line",
+          text: `- ${d}`,
+          indent: 2,
+          edit: { field: "device", index: i, prefix: "- ", value: deviceValues[i] },
+        }),
+      ),
+      {
+        type: "line",
+        text: `Kết quả kiểm tra: ${text(meta.inspectionResult) || BLANK_FILL}`,
+        indent: 1,
+        spaceBefore: true,
+        edit: { field: "inspectionResult", prefix: "Kết quả kiểm tra: ", value: text(meta.inspectionResult) },
+      },
+      {
+        type: "line",
+        text: `Hướng khắc phục: ${text(meta.remedy) || BLANK_FILL}`,
+        indent: 1,
+        edit: { field: "remedy", prefix: "Hướng khắc phục: ", value: text(meta.remedy) },
+      },
+      { type: "line", text: REPORT_COPIES_NOTE, indent: 1 },
+    ],
+    signers: spec.signers,
+    signersBold: false,
+  };
+}
+
+/** Mô hình bản giấy; `null` khi loại tài liệu không có mẫu giấy (MANUAL). */
+export function buildPaperModel(input: FormDocumentInput): PaperModel | null {
+  if (isProposalFormSubType(input.subType)) return buildProposalModel(input, input.subType);
+  if (isReportFormSubType(input.subType)) return buildReportModel(input, input.subType);
+  return null;
+}
+
+/* ===============================
+   TẦNG 2 — ĐỔI MÔ HÌNH SANG NỘI DUNG PDFMAKE
+=============================== */
+
+const PDF_INDENT: Record<0 | 1 | 2 | 3, number> = { 0: 0, 1: 24, 2: 40, 3: 170 };
+
+function pdfHeader(model: PaperModel): any {
+  const { headerLeft, headerRight } = model;
+  return {
+    columns: [
+      {
+        width: "45%",
+        stack: [
+          { text: headerLeft.org, alignment: "center" },
+          { text: headerLeft.unit, alignment: "center", bold: true, decoration: "underline" },
+        ],
+      },
+      {
+        width: "55%",
+        stack: [
+          { text: headerRight.national, alignment: "center", bold: true },
+          { text: headerRight.motto, alignment: "center", bold: true, decoration: "underline" },
+          ...(headerRight.placeDate
+            ? [{ text: headerRight.placeDate, alignment: "center", italics: true, margin: [0, 6, 0, 0] }]
+            : []),
+        ],
+      },
+    ],
+    margin: [0, 0, 0, 24],
+  };
+}
+
+function pdfBlock(block: PaperBlock): any {
+  if (block.type === "table") {
+    return {
+      table: {
+        headerRows: 1,
+        widths: [30, "*", 60, 110],
+        body: [
+          block.headers.map((h) => ({ text: h, alignment: "center" })),
+          ...block.rows.map((row) => row.map((cell, i) => ({ text: cell, alignment: i === 0 || i === 2 ? "center" : "left" }))),
+        ],
+      },
+    };
+  }
+  const pad = PDF_INDENT[block.indent];
+  const margin = [block.indent === 3 ? pad : 0, block.spaceBefore ? 8 : 2, 0, 2];
+  return block.indent === 3 || block.indent === 0
+    ? { text: block.text, margin }
+    : { text: block.text, leadingIndent: pad, margin };
+}
+
+/** Nội dung trang 1 theo mẫu giấy cho PDF; `null` khi loại tài liệu không có mẫu giấy (MANUAL). */
+export function buildFormContent(input: FormDocumentInput): any[] | null {
+  const model = buildPaperModel(input);
+  if (!model) return null;
+  const isProposal = model.kind === "proposal";
+  return [
+    pdfHeader(model),
+    { text: model.title, alignment: "center", bold: true, fontSize: 14, margin: [0, 0, 0, model.subtitle ? 0 : 18] },
+    ...(model.subtitle ? [{ text: model.subtitle, alignment: "center", bold: true, margin: [0, 2, 0, 18] }] : []),
+    ...model.blocks.map((b, i) => {
+      const node = pdfBlock(b);
+      // "Kính gửi:" thụt vào 70pt như mẫu giấy gốc (các dòng nơi nhận đã thụt 170pt).
+      if (isProposal && i === 0 && b.type === "line") return { text: b.text, margin: [70, 0, 0, 2] };
+      return node;
+    }),
+    {
+      columns: model.signers.map((s) => ({ width: "*", text: s, alignment: "center", bold: model.signersBold })),
+      margin: [0, 36, 0, 0],
+    },
+  ];
+}
