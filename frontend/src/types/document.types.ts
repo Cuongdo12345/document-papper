@@ -159,6 +159,10 @@ export interface CreateDocumentRequest {
   relatedAsset?: string;
   /** Chỉ biên bản: id giấy đề xuất được lập biên bản. */
   referenceTo?: string;
+  /** [DEV-139] Ngày ghi trên giấy `YYYY-MM-DD` (giờ VN), quá khứ được, tương lai bị từ chối. Không gửi = hôm nay. */
+  createdAt?: string;
+  /** [DEV-139] Giấy đã ký ngoài đời, ghi nhận hoàn tất ngay — chỉ ADMIN hoặc người có quyền nhập bù Excel. */
+  markCompleted?: boolean;
 }
 
 /** Khớp `UpdateDocumentDTO` — `DOCUMENT_UPDATE_WHITELIST = ["title","meta"]`, KHÔNG field nào khác. */
@@ -222,10 +226,67 @@ export interface PaperModel {
   headerRight: { national: string; motto: string; placeDate?: string };
   title: string;
   subtitle?: string;
+  /** [DEV-141] Gạch ngắn dưới tiêu đề phụ (biên bản): từ–đến theo tỉ lệ bề ngang chữ (0–1). */
+  subtitleRule?: { from: number; to: number };
   blocks: PaperBlock[];
   /** Chuỗi rỗng = ô trống để căn ô kế tiếp sang phải. */
   signers: string[];
   signersBold: boolean;
+}
+
+/* =========================================================================
+   [DEV-139/FE-56] Tạo giấy bằng bản giấy — `POST /documents/paper-draft` (khớp backend `paperDraft.service.ts`)
+========================================================================= */
+
+/** Nhắc chọn loại giấy của backend (`proposalTypeHints.ts`): chỉ nhắc, người nhập tự quyết. */
+export interface ProposalHint {
+  code: "LOOKS_LIKE_INK" | "LOOKS_LIKE_REPAIR" | "LOOKS_LIKE_PROCUREMENT" | "PRINTER_PART" | "COMPUTER_PART";
+  level: "info" | "warning";
+  message: string;
+  /** Loại giấy nên dùng (khi nhắc đổi loại). */
+  suggestedSubType?: DocumentSubType;
+  /** Biên bản nên lập sau khi lưu giấy. */
+  suggestedReportSubType?: DocumentSubType;
+  /** Số thứ tự (từ 1) các dòng gây ra nhắc. */
+  rows: number[];
+}
+
+export interface DraftDocumentRef {
+  id: string;
+  documentCode: string;
+  title: string;
+}
+
+export interface PaperDraftRequest {
+  category: "PROPOSAL" | "REPORT";
+  subType: DocumentSubType;
+  department: string;
+  createdAt?: string;
+  referenceTo?: string;
+  /** [DEV-140] `meta` của giấy đề xuất CHƯA LƯU, dùng dựng biên bản lập cùng lúc (khi chưa có `referenceTo`). */
+  referenceMeta?: Record<string, unknown>;
+  meta?: Record<string, unknown>;
+}
+
+/** [DEV-140] Khoa/phòng của giấy nháp (điền sẵn địa điểm + người đại diện cho biên bản). */
+export interface PaperDraftDepartment {
+  name: string;
+  code: string;
+  shortName: string | null;
+  representativeSalutation: string | null;
+  representativeName: string | null;
+}
+
+export interface PaperDraftResult {
+  department: PaperDraftDepartment;
+  paper: PaperModel;
+  hints: ProposalHint[];
+  /** Giấy đã lưu cùng khoa + loại + ngày + trùng tên thiết bị. */
+  duplicates: DraftDocumentRef[];
+  /** Giấy thay mực cùng khoa + ngày (chỉ khi đang lập giấy thay mực có linh kiện máy in). */
+  sameDayInkProposals: Array<DraftDocumentRef & { hasReport: boolean }>;
+  /** Biên bản: giấy đề xuất đã có biên bản đang hoạt động. */
+  existingReport: DraftDocumentRef | null;
 }
 
 /** Khớp `BulkFillReportsDTO` — điền hàng loạt thông tin biên bản. */

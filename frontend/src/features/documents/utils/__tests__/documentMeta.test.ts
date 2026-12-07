@@ -222,7 +222,7 @@ describe("documentMeta — lập biên bản từ giấy đề xuất (DEV-127/F
     expect(defaults.participants).toEqual([
       { salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên phòng KHTH - VTTBYT" },
     ]);
-    expect(defaults.location).toBe("phòng TCKT");
+    expect(defaults.location).toBe("Phòng TCKT");
     expect(defaults.inspectionResult).toBe("");
     expect(defaults.remedy).toBe("");
     expect(defaults.items).toEqual([]);
@@ -242,11 +242,11 @@ describe("documentMeta — lập biên bản từ giấy đề xuất (DEV-127/F
     expect(reportDefaultsFromProposal({}, undefined).participants![0].fullName).toBe("Đỗ Mạnh Cường");
   });
 
-  it("reportLocationFromDepartment: giống backend — viết thường Phòng/Khoa/Bộ phận đầu câu, giữ mã viết tắt, thiếu tên → rỗng", () => {
-    expect(reportLocationFromDepartment({ name: "Phòng KHTH", shortName: "Phòng KHTH-VTTBYT" })).toBe("phòng KHTH-VTTBYT");
-    expect(reportLocationFromDepartment({ name: "Khoa Khám bệnh", shortName: "Khoa KBĐK-HSCC" })).toBe("khoa KBĐK-HSCC");
-    expect(reportLocationFromDepartment({ name: "Bộ phận công nghệ thông tin" })).toBe("bộ phận công nghệ thông tin");
-    expect(reportLocationFromDepartment({ name: "Phòng Điều Dưỡng" })).toBe("phòng Điều Dưỡng"); // không có shortName → tên đầy đủ
+  it("reportLocationFromDepartment: giống backend — giữ nguyên chữ hoa Phòng/Khoa/Bộ phận, giữ mã viết tắt, thiếu tên → rỗng", () => {
+    expect(reportLocationFromDepartment({ name: "Phòng KHTH", shortName: "Phòng KHTH-VTTBYT" })).toBe("Phòng KHTH-VTTBYT");
+    expect(reportLocationFromDepartment({ name: "Khoa Khám bệnh", shortName: "Khoa KBĐK-HSCC" })).toBe("Khoa KBĐK-HSCC");
+    expect(reportLocationFromDepartment({ name: "Bộ phận công nghệ thông tin" })).toBe("Bộ phận công nghệ thông tin");
+    expect(reportLocationFromDepartment({ name: "Phòng Điều Dưỡng" })).toBe("Phòng Điều Dưỡng"); // không có shortName → tên đầy đủ
     expect(reportLocationFromDepartment({ name: "KHTH" })).toBe("KHTH");
     expect(reportLocationFromDepartment({ name: "Phòngban" })).toBe("Phòngban");
     expect(reportLocationFromDepartment(null)).toBe("");
@@ -260,7 +260,7 @@ describe("documentMeta — lập biên bản từ giấy đề xuất (DEV-127/F
     );
     const meta = formValuesToMeta("CONFIRM_STATUS", { ...defaults, inspectionResult: "Hết mực" });
     expect(meta).toEqual({
-      location: "phòng TCKT",
+      location: "Phòng TCKT",
       participants: [{ salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên phòng KHTH - VTTBYT" }],
       inspectedDevices: ["Máy in"],
       inspectionResult: "Hết mực",
@@ -300,14 +300,14 @@ describe("documentMeta — 2 loại biên bản: của khoa/phòng và của Ph�
     expect(reportRepresentativeFromDepartment(undefined)).toBeNull();
   });
 
-  it("điền sẵn của khoa: người đại diện đứng TRƯỚC người kiểm tra, người sử dụng = người đại diện", () => {
+  it("điền sẵn của khoa: người đại diện đứng TRƯỚC người kiểm tra, KHÔNG điền người sử dụng (DEV-141)", () => {
     const d = reportDefaultsFromProposal({ items: [{ deviceName: "Máy tính", quantity: 1 }] }, PHONG_DD);
     expect(d.participants).toEqual([
       { salutation: "Bà", fullName: "Mai Nhã Uyên", position: "đại diện phòng Điều dưỡng" },
       { salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên phòng KHTH - VTTBYT" },
     ]);
-    expect(d.deviceUser).toBe("Mai Nhã Uyên");
-    expect(d.location).toBe("phòng Điều dưỡng");
+    expect(d.deviceUser).toBe("");
+    expect(d.location).toBe("Phòng Điều dưỡng");
   });
 
   it("điền sẵn: khoa chưa nhập người đại diện, hoặc là KHTH → chỉ người kiểm tra, không có người sử dụng", () => {
@@ -319,9 +319,10 @@ describe("documentMeta — 2 loại biên bản: của khoa/phòng và của Ph�
     }
   });
 
-  it("lưu: deviceUser vào meta biên bản, chuỗi rỗng bị bỏ; sửa meta cũ giữ deviceUser khi form không đổi nó", () => {
+  it("lưu: deviceUser vào meta biên bản khi có nhập, chuỗi rỗng bị bỏ; sửa meta cũ giữ deviceUser khi form không đổi nó", () => {
     const d = reportDefaultsFromProposal({}, PHONG_DD);
-    expect(formValuesToMeta("CHECK_DAMAGE", { ...d, inspectionResult: "Hỏng ổ cứng" }).deviceUser).toBe("Mai Nhã Uyên");
+    expect(formValuesToMeta("CHECK_DAMAGE", { ...d, inspectionResult: "Hỏng ổ cứng" }).deviceUser).toBeUndefined();
+    expect(formValuesToMeta("CHECK_DAMAGE", { ...d, deviceUser: "Mai Nhã Uyên", inspectionResult: "x" }).deviceUser).toBe("Mai Nhã Uyên");
     expect(formValuesToMeta("CHECK_DAMAGE", { ...reportDefaultsFromProposal({}, KHTH), inspectionResult: "x" }).deviceUser).toBeUndefined();
     const meta = { location: "phòng A", deviceUser: "Nguyễn Văn A", inspectionResult: "x" };
     expect(metaToFormValues("CHECK_DAMAGE", meta).deviceUser).toBe("Nguyễn Văn A");

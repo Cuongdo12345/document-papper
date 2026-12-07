@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { AssetPicker } from "@/features/documents/components/AssetPicker";
+import { DocumentCreatePaper } from "@/features/documents/components/DocumentCreatePaper";
 import { DocumentMetaFields } from "@/features/documents/components/DocumentMetaFields";
 import { useCreateDocument } from "@/features/documents/hooks/useCreateDocument";
 import { useDepartments } from "@/features/departments/hooks/useDepartments";
@@ -42,9 +43,7 @@ const createDocumentSchema = z
   })
   .merge(metaFieldsSchema)
   .superRefine((data, ctx) => {
-    if (data.subType === "PROPOSE_REPAIR" && !data.relatedAsset) {
-      ctx.addIssue({ code: "custom", path: ["relatedAsset"], message: "Bắt buộc chọn tài sản liên quan" });
-    }
+    // [DEV-139] Giấy sửa chữa KHÔNG còn bắt buộc chọn tài sản (user chốt 2026-12-07) — backend cũng đã bỏ ràng buộc này.
     // [FE-48] Cả 3 loại giấy đề xuất đều là bảng thiết bị theo mẫu giấy (trước đây sửa chữa chỉ có ô "Mô tả sự cố").
     if (!data.items || data.items.length === 0 || data.items.every((i) => !i.name.trim())) {
       ctx.addIssue({ code: "custom", path: ["items"], message: "Cần ít nhất 1 thiết bị" });
@@ -81,6 +80,8 @@ export function DocumentCreatePage() {
     hasPermission(PERMISSIONS.DEPARTMENT_VIEW);
   const departmentsQuery = useDepartments({ limit: 100 }, { enabled: canBrowseDepartments });
   const [assetLabel, setAssetLabel] = useState<string>();
+  // [DEV-139/FE-56] "Bản giấy" (gõ thẳng lên tờ giấy) là chế độ mặc định; "Biểu mẫu" là form cũ.
+  const [mode, setMode] = useState<"paper" | "form">("paper");
 
   const form = useForm<CreateDocumentFormValues>({
     resolver: zodResolver(createDocumentSchema),
@@ -129,8 +130,30 @@ export function DocumentCreatePage() {
     <div className="space-y-4">
       <PageHeader title="Tạo đề xuất mới" description="Đề xuất sửa chữa / thay mực / mua sắm — cần duyệt qua workflow." />
 
+      <div role="tablist" aria-label="Cách nhập" className="flex gap-1 rounded-md border border-border bg-muted p-1 w-fit">
+        {(
+          [
+            ["paper", "Bản giấy"],
+            ["form", "Biểu mẫu"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={mode === value}
+            onClick={() => setMode(value)}
+            className={`rounded px-3 py-1 text-sm ${mode === value ? "bg-background font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {departmentsQuery.isLoading ? (
         <LoadingState label="Đang tải dữ liệu tham chiếu..." />
+      ) : mode === "paper" ? (
+        <DocumentCreatePaper canBrowseDepartments={canBrowseDepartments} departments={departmentsQuery.data?.data ?? []} />
       ) : (
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="max-w-2xl space-y-4">
           <div className="space-y-1.5">
@@ -207,7 +230,7 @@ export function DocumentCreatePage() {
 
           {subType === "PROPOSE_REPAIR" && (
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Tài sản liên quan</label>
+              <label className="text-sm font-medium text-foreground">Tài sản liên quan (không bắt buộc)</label>
               <AssetPicker
                 value={relatedAsset}
                 selectedLabel={assetLabel}

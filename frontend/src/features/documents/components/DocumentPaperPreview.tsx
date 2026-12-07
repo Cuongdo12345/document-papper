@@ -67,7 +67,21 @@ export function DocumentPaperPreview({ paper, children }: { paper: PaperModel; c
       </div>
 
       <h3 className="mt-6 text-center text-[15px] font-bold">{paper.title}</h3>
-      {paper.subtitle && <p className="mt-0.5 text-center font-bold">{paper.subtitle}</p>}
+      {paper.subtitle && (
+        // Biên bản: một gạch ngắn bên dưới tiêu đề phụ, vị trí theo tỉ lệ do backend tính từ mẫu gốc — DEV-141.
+        <div className="relative mx-auto mt-0.5 w-fit text-center font-bold" data-testid="paper-subtitle">
+          <p>{paper.subtitle}</p>
+          {paper.subtitleRule && (
+            <div className="relative mt-0.5 h-0 w-full" aria-hidden="true">
+              <div
+                data-testid="paper-subtitle-rule"
+                className="absolute top-0 border-t border-black"
+                style={{ left: `${paper.subtitleRule.from * 100}%`, width: `${(paper.subtitleRule.to - paper.subtitleRule.from) * 100}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="mt-5">
         {children ?? paper.blocks.map((b, i) => <PaperBlockView key={i} block={b} />)}

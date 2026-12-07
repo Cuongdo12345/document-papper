@@ -32,6 +32,7 @@ import {
   isReportFormSubType,
   proposalSigners,
 } from "../../shared/constants/documentForms";
+import { DocumentSubType } from "../../models/documents/document.model";
 
 export interface FormDepartment {
   name?: string;
@@ -127,12 +128,16 @@ export function unitDisplayName(dept: FormDepartment | null | undefined): string
 }
 
 /**
- * [DEV-134] Địa điểm lập biên bản tự điền theo khoa/phòng của giấy đề xuất: "Phòng TCKT" → "phòng TCKT"
- * (chữ Phòng/Khoa/Bộ phận ở đầu viết thường để đọc liền sau "tại"). Không có tên khoa → "" (không bịa).
+ * [DEV-134, đổi 2026-12-07] Địa điểm lập biên bản tự điền theo khoa/phòng của giấy đề xuất, GIỮ NGUYÊN chữ hoa:
+ * "Phòng TCKT" → "Phòng TCKT" ("tại Phòng TCKT gồm:" — user chốt viết hoa). Không có tên khoa → "" (không bịa).
  * Frontend có hàm cùng tên ở `features/documents/utils/documentMeta.ts`: đổi quy tắc thì đổi cả hai.
  */
 export function reportLocationFromDepartment(dept: FormDepartment | null | undefined): string {
-  const unit = text(dept?.shortName) || text(dept?.name);
+  return text(dept?.shortName) || text(dept?.name);
+}
+
+/** Tên đơn vị đứng GIỮA câu ("đại diện phòng Điều dưỡng"): chữ Phòng/Khoa/Bộ phận ở đầu viết thường. */
+function unitMidSentence(unit: string): string {
   return unit.replace(/^(Phòng|Khoa|Bộ phận)(?=\s|$)/, (word) => word.toLowerCase());
 }
 
@@ -146,6 +151,9 @@ export function isDepartmentReport(dept: FormDepartment | null | undefined): boo
   return !isPrintedAsKhth(dept?.code);
 }
 
+/** [DEV-141] Chức danh có dạng "đại diện …" = dòng người đại diện khoa/phòng. */
+const isRepresentativePosition = (position: string): boolean => /^đại diện(\s|$)/i.test(position.trim());
+
 /** [DEV-135] Dòng người đại diện mặc định của khoa/phòng; null khi là biên bản KHTH hoặc khoa chưa nhập người đại diện. */
 export function reportRepresentativeFromDepartment(
   dept: FormDepartment | null | undefined,
@@ -153,7 +161,7 @@ export function reportRepresentativeFromDepartment(
   if (!dept || !isDepartmentReport(dept)) return null;
   const fullName = text(dept.representativeName);
   if (!fullName) return null;
-  const place = reportLocationFromDepartment(dept);
+  const place = unitMidSentence(reportLocationFromDepartment(dept));
   return { salutation: text(dept.representativeSalutation), fullName, position: place ? `đại diện ${place}` : "đại diện" };
 }
 
@@ -189,6 +197,8 @@ export interface PaperModel {
   headerRight: { national: string; motto: string; placeDate?: string };
   title: string;
   subtitle?: string;
+  /** [DEV-141] Gạch ngắn dưới tiêu đề phụ (biên bản): vị trí từ–đến theo TỈ LỆ bề ngang chữ (0–1). Web và PDF cùng dùng. */
+  subtitleRule?: { from: number; to: number };
   blocks: PaperBlock[];
   /** Nhãn khối ký từ trái sang phải; chuỗi rỗng = ô trống để căn ô kế tiếp sang phải. */
   signers: string[];
@@ -246,26 +256,28 @@ function buildProposalModel(input: FormDocumentInput, subType: keyof typeof PROP
 }
 
 function buildReportModel(input: FormDocumentInput, subType: keyof typeof REPORT_FORMS): PaperModel {
-  const spec = REPORT_FORMS[subType];
+  // [DEV-141] Biên bản của khoa/phòng chỉ có MỘT mẫu chữ: "Kiểm tra tình trạng hư hỏng của trang thiết bị" + "gồm:" (mẫu các khoa
+  // gửi 2026-12-07), kể cả khi biên bản là loại "xác nhận tình trạng". Chỉ biên bản của Phòng KHTH-VTTBYT giữ mẫu theo từng loại.
+  const spec = REPORT_FORMS[isDepartmentReport(input.department) ? DocumentSubType.CHECK_DAMAGE : subType];
   const meta = input.meta ?? {};
   const date = formatVnDateParts(input.createdAt);
   const dateText = date ? `ngày ${date.day} tháng ${date.month} năm ${date.year}` : "ngày …… tháng …… năm ……";
   const location = text(meta.location) || BLANK_FILL;
 
-  const participants = getParticipants(meta);
-  const participantValues =
-    participants.length > 0
-      ? participants.map((p) => ({ salutation: text(p.salutation), fullName: text(p.fullName), position: text(p.position) }))
-      : [
-          { salutation: "", fullName: "", position: "" },
-          { salutation: "", fullName: "", position: "" },
-        ];
-  const participantLines = participants.length > 0
-    ? participantValues.map((p) => {
-        const who = [p.salutation, p.fullName].filter(Boolean).join(" ");
-        return p.position ? `- ${who} - ${p.position}` : `- ${who}`;
-      })
-    : [`- ${BLANK_FILL}`, `- ${BLANK_FILL}`];
+  const participantValues = getParticipants(meta).map((p) => ({ salutation: text(p.salutation), fullName: text(p.fullName), position: text(p.position) }));
+  // [DEV-141] Biên bản của khoa/phòng LUÔN có dòng "- Ông/Bà … - đại diện khoa …" (đúng mẫu): chưa có người đại diện (khoa chưa
+  // nhập tên) thì in dòng chấm + chức danh để gõ/viết tay, không bỏ dòng.
+  const noParticipants = participantValues.length === 0;
+  if (isDepartmentReport(input.department) && !participantValues.some((p) => isRepresentativePosition(p.position))) {
+    const place = unitMidSentence(reportLocationFromDepartment(input.department));
+    participantValues.unshift({ salutation: "", fullName: "", position: place ? `đại diện ${place}` : "đại diện" });
+  }
+  // Chưa có ai: 2 dòng chấm (đại diện + người kiểm tra với biên bản khoa; 2 người với biên bản KHTH).
+  if (noParticipants) while (participantValues.length < 2) participantValues.push({ salutation: "", fullName: "", position: "" });
+  const participantLines = participantValues.map((p) => {
+    const who = [p.salutation, p.fullName].filter(Boolean).join(" ") || BLANK_FILL;
+    return p.position ? `- ${who} - ${p.position}` : `- ${who}`;
+  });
   participantLines[participantLines.length - 1] += ` ${spec.inspectionPhrase}`;
   const inspectionSuffix = ` ${spec.inspectionPhrase}`;
 
@@ -281,6 +293,7 @@ function buildReportModel(input: FormDocumentInput, subType: keyof typeof REPORT
     headerRight: { national: NATIONAL_TITLE, motto: NATIONAL_MOTTO },
     title: "BIÊN BẢN",
     subtitle: spec.subtitle,
+    subtitleRule: subtitleRuleFor(spec.subtitle),
     blocks: [
       {
         type: "line",
@@ -311,11 +324,13 @@ function buildReportModel(input: FormDocumentInput, subType: keyof typeof REPORT
           edit: { field: "device", index: i, prefix: "- ", value: deviceValues[i] },
         }),
       ),
-      ...(isDepartmentReport(input.department)
+      // [DEV-141] Mẫu biên bản của khoa/phòng không có dòng "Họ và tên người sử dụng" (người dùng gửi mẫu Khoa Nội TM-LH
+      // 2026-12-07): chỉ in khi biên bản ĐÃ có `deviceUser` (dữ liệu cũ), mặc định không in.
+      ...(isDepartmentReport(input.department) && text(meta.deviceUser)
         ? [
             {
               type: "line",
-              text: `Họ và tên người sử dụng: ${text(meta.deviceUser) || BLANK_FILL}`,
+              text: `Họ và tên người sử dụng: ${text(meta.deviceUser)}`,
               indent: 1,
               spaceBefore: true,
               edit: { field: "deviceUser", prefix: "Họ và tên người sử dụng: ", value: text(meta.deviceUser) },
@@ -402,6 +417,48 @@ function pdfBlock(block: PaperBlock): any {
     : { text: block.text, leadingIndent: pad, margin };
 }
 
+/**
+ * [DEV-141] Tiêu đề phụ của biên bản có một gạch ngắn bên dưới, lệch phải một chút so với tâm chữ, không phải gạch cả dòng.
+ * Hình học đo trên mẫu gốc của user (Word, tiêu đề "Kiểm tra tình trạng hư hỏng của trang thiết bị"): gạch rộng ~23% chữ,
+ * tâm lệch phải ~3,5% bề ngang chữ (nằm dưới cụm "hư hỏng của", từ 42% đến 65%). Gạch là vật có kích thước cố định nên các tiêu
+ * đề ngắn hơn ("Xác nhận tình trạng của thiết bị") giữ NGUYÊN kích thước tuyệt đối đó, quanh tâm chữ.
+ */
+const SUBTITLE_RULE_WIDTH_PT = 63.7;
+const SUBTITLE_RULE_CENTER_SHIFT_PT = 9.7;
+/** Bề ngang chữ in đậm Tinos 14pt (pt), đo bằng fontkit trên `Tinos-Bold.ttf` — có test đối chiếu (`documentFormPdfRender.test.ts`). */
+export const SUBTITLE_WIDTH_PT: Record<string, number> = {
+  "Kiểm tra tình trạng hư hỏng của trang thiết bị": 277.13,
+  "Xác nhận tình trạng của thiết bị": 191.36,
+};
+const subtitleWidthPt = (subtitle: string): number => SUBTITLE_WIDTH_PT[subtitle] ?? subtitle.length * 6;
+
+function subtitleRuleFor(subtitle: string): { from: number; to: number } {
+  const w = subtitleWidthPt(subtitle);
+  const center = w / 2 + SUBTITLE_RULE_CENTER_SHIFT_PT;
+  const round = (n: number) => Math.round(n * 1000) / 1000;
+  return { from: round(Math.max(0, center - SUBTITLE_RULE_WIDTH_PT / 2) / w), to: round(Math.min(w, center + SUBTITLE_RULE_WIDTH_PT / 2) / w) };
+}
+
+function pdfSubtitle(subtitle: string, rule: { from: number; to: number } | undefined): any {
+  if (!rule) return { text: subtitle, alignment: "center", bold: true, margin: [0, 2, 0, 18] };
+  // Cột `auto` rộng đúng bằng chữ (cùng số đo `subtitleWidthPt`) nên gạch rơi đúng dưới cụm chữ như mẫu.
+  const w = subtitleWidthPt(subtitle);
+  return {
+    columns: [
+      { width: "*", text: "" },
+      {
+        width: "auto",
+        stack: [
+          { text: subtitle, bold: true },
+          { canvas: [{ type: "line", x1: w * rule.from, y1: 1, x2: w * rule.to, y2: 1, lineWidth: 0.8 }] },
+        ],
+      },
+      { width: "*", text: "" },
+    ],
+    margin: [0, 2, 0, 18],
+  };
+}
+
 /** Nội dung trang 1 theo mẫu giấy cho PDF; `null` khi loại tài liệu không có mẫu giấy (MANUAL). */
 export function buildFormContent(input: FormDocumentInput): any[] | null {
   const model = buildPaperModel(input);
@@ -410,7 +467,7 @@ export function buildFormContent(input: FormDocumentInput): any[] | null {
   return [
     pdfHeader(model),
     { text: model.title, alignment: "center", bold: true, fontSize: 14, margin: [0, 0, 0, model.subtitle ? 0 : 18] },
-    ...(model.subtitle ? [{ text: model.subtitle, alignment: "center", bold: true, margin: [0, 2, 0, 18] }] : []),
+    ...(model.subtitle ? [pdfSubtitle(model.subtitle, model.subtitleRule)] : []),
     ...model.blocks.map((b, i) => {
       const node = pdfBlock(b);
       // "Kính gửi:" thụt vào 70pt như mẫu giấy gốc (các dòng nơi nhận đã thụt 170pt).

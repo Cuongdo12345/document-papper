@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DocumentCategory, DocumentSubType } from "../../models/documents/document.model";
 import { objectId, BulkIdsDTO } from "../common.dto";
+import { PAPER_DATE_PATTERN } from "../../shared/utils/paperDate.util";
 
 export const CreateDocumentDTO = z.object({
   category: z.enum(Object.values(DocumentCategory) as [string, ...string[]]),
@@ -25,6 +26,32 @@ export const CreateDocumentDTO = z.object({
    * subType khác.
    */
   relatedAsset: objectId("relatedAsset không hợp lệ").optional(),
+
+  /**
+   * DEV-139 — ngày ghi trên giấy (`YYYY-MM-DD`, giờ VN) khi nhập bù giấy cũ. Không gửi = hôm nay. Ngày tương lai bị
+   * từ chối ở service (`resolvePaperDate`); mã giấy cũng sinh theo năm của ngày này.
+   */
+  createdAt: z.string().regex(PAPER_DATE_PATTERN, "Ngày giấy phải có dạng YYYY-MM-DD").optional(),
+  /** DEV-139 — ghi nhận giấy đã ký ngoài đời, hoàn tất ngay (cần ADMIN hoặc permission nhập bù). */
+  markCompleted: z.boolean().optional(),
+});
+
+/**
+ * DEV-139 — xem trước bản giấy CHƯA LƯU (`POST /documents/paper-draft`). Cùng trường với `CreateDocumentDTO` trừ
+ * `title` (chưa cần) và `relatedAsset`/`markCompleted` (không ảnh hưởng bản giấy). `meta` không bắt buộc: giấy trắng.
+ */
+export const PaperDraftDTO = z.object({
+  category: z.enum(Object.values(DocumentCategory) as [string, ...string[]]),
+  subType: z.enum(Object.values(DocumentSubType) as [string, ...string[]]),
+  department: objectId("Department ID không hợp lệ"),
+  createdAt: z.string().regex(PAPER_DATE_PATTERN, "Ngày giấy phải có dạng YYYY-MM-DD").optional(),
+  referenceTo: z.string().optional(),
+  /**
+   * DEV-140 — biên bản lập CÙNG LÚC với giấy đề xuất chưa lưu: `meta` của giấy đề xuất đang gõ, dùng để dựng bản giấy
+   * biên bản (danh sách thiết bị) khi chưa có `referenceTo`. Chỉ để xem trước; lưu thật vẫn bắt buộc `referenceTo`.
+   */
+  referenceMeta: z.record(z.string(), z.unknown()).optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const UpdateDocumentDTO = z

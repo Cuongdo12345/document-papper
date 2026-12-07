@@ -18,6 +18,26 @@ export const MAX_STORED_ERRORS = 100;
 
 export const VALID_PROPOSAL_SUBTYPES = ["PROPOSE_INK", "PROPOSE_REPAIR", "PROPOSE_PROCUREMENT"];
 
+/**
+ * Tên tiếng Việt của 3 loại giấy đề xuất — dùng cho file Excel xuất ra (cột "Loại giấy" dễ đọc hơn
+ * mã tiếng Anh) và danh sách chọn trong file mẫu import. Import chấp nhận CẢ tên này lẫn mã gốc
+ * (xem `resolveProposalSubType`) nên file mẫu cũ ghi mã `PROPOSE_*` vẫn nhập được.
+ */
+export const PROPOSAL_SUBTYPE_LABELS: Record<string, string> = {
+  PROPOSE_REPAIR: "Đề xuất sửa chữa",
+  PROPOSE_INK: "Đề xuất mực in",
+  PROPOSE_PROCUREMENT: "Đề xuất mua sắm",
+};
+
+/** Ô "Loại giấy" trong file import → mã loại giấy; `undefined` nếu không nhận ra. Không phân biệt hoa/thường. */
+export const resolveProposalSubType = (raw: unknown): string | undefined => {
+  const text = (raw?.toString() ?? "").normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  if (!text) return undefined;
+  return VALID_PROPOSAL_SUBTYPES.find(
+    (code) => code.toLowerCase() === text || PROPOSAL_SUBTYPE_LABELS[code].toLowerCase() === text,
+  );
+};
+
 export const ALLOWED_WORKFLOW_STATUSES = ["pending", "approved", "rejected", "cancelled", "completed"];
 
 /**

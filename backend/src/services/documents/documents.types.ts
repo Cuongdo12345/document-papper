@@ -15,6 +15,12 @@ export interface CreateDocumentPayload {
   isAdmin: boolean;
   /** Permission `DOCUMENT_CREATE_ALL_DEPARTMENTS` — xem `canCreateInDepartment`. */
   canCreateAllDepartments: boolean;
+  /** DEV-139 — ngày giấy `YYYY-MM-DD` (giờ VN); không có = hôm nay. Ngày tương lai bị từ chối. */
+  createdAt?: string;
+  /** DEV-139 — ghi nhận giấy "đã ký, hoàn tất" (`workflowStatus: "completed"`), cần `canMarkCompleted` hoặc ADMIN. */
+  markCompleted?: boolean;
+  /** DEV-139 — người gọi có permission `DOCUMENT_EXCEL_IMPORT` (nhập bù). Controller tra qua cache permission. */
+  canMarkCompleted?: boolean;
 }
 
 /**

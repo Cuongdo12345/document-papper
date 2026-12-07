@@ -60,7 +60,7 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     await page.goto(`/app/documents/${ids[0]}`);
     const paper = page.getByTestId("document-paper");
     await expect(paper.getByText("BIÊN BẢN", { exact: true })).toBeVisible();
-    await expect(paper.getByText("Xác nhận tình trạng của thiết bị")).toBeVisible();
+    await expect(paper.getByText("Kiểm tra tình trạng hư hỏng của trang thiết bị")).toBeVisible();
     await expect(paper.getByText(`- Máy in ${tag}-1`)).toBeVisible();
     await expect(paper.getByText("Kết quả kiểm tra: Drum 35A")).toBeVisible();
     await expect(paper.getByText(/Hướng khắc phục: …+/)).toBeVisible();
@@ -77,7 +77,7 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     await expect(dialog.getByLabel("Hướng khắc phục")).toHaveValue("Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị");
     await dialog.getByRole("button", { name: "Lưu thay đổi" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText("tại khoa PW bao gồm:");
+    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText("tại khoa PW gồm:");
     await expect(paper.getByText("Hướng khắc phục: Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị")).toBeVisible();
     await paper.screenshot({ path: testInfo.outputPath("06-ban-giay-sau-khi-dien.png") });
 
@@ -104,11 +104,11 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
 
     await bulk.getByRole("button", { name: "Đóng", exact: true }).last().click(); // nút ở chân modal (nút X trên tiêu đề cũng tên "Đóng")
     await page.goto(`/app/documents/${ids[1]}`);
-    await expect(page.getByTestId("document-paper").getByText("Hôm nay,", { exact: false })).toContainText("tại phòng hàng loạt bao gồm:");
+    await expect(page.getByTestId("document-paper").getByText("Hôm nay,", { exact: false })).toContainText("tại phòng hàng loạt gồm:");
     await expect(page.getByTestId("document-paper").getByText("- Bà Hồ Thị Thu Lan - đại diện khoa PW")).toBeVisible();
     // Biên bản 1 đã nhập địa điểm "khoa PW" ở bước 2: chỉ điền chỗ trống nên địa điểm KHÔNG bị ghi đè.
     await page.goto(`/app/documents/${ids[0]}`);
-    await expect(page.getByTestId("document-paper").getByText("Hôm nay,", { exact: false })).toContainText("tại khoa PW bao gồm:");
+    await expect(page.getByTestId("document-paper").getByText("Hôm nay,", { exact: false })).toContainText("tại khoa PW gồm:");
   });
 
   test("DEV-127/FE-50: lập biên bản từ giấy đề xuất ngay trên web (điền sẵn thiết bị + người kiểm tra), chặn lập lần 2", async ({ page, request }, testInfo) => {
@@ -141,10 +141,14 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Biên bản xác nhận tình trạng thiết bị");
     await expect(dialog.getByLabel("Thiết bị kiểm tra 1")).toHaveValue(`Máy in ${tag}`);
     // DEV-134: người kiểm tra mặc định + địa điểm (tên viết tắt khoa của giấy đề xuất) điền sẵn, không phải gõ tay.
-    await expect(dialog.getByLabel("Họ tên người 1")).toHaveValue("Đỗ Mạnh Cường");
-    await expect(dialog.getByLabel("Danh xưng người 1")).toHaveValue("Ông");
-    await expect(dialog.getByLabel("Chức danh người 1")).toHaveValue("nhân viên phòng KHTH - VTTBYT");
-    await expect(dialog.getByLabel("Địa điểm lập biên bản")).toHaveValue(`khoa MG-${suffix}`);
+    // DEV-141: biên bản của khoa luôn có sẵn dòng đại diện (khoa chưa nhập tên → để trống gõ tên), rồi mới đến người kiểm tra.
+    await expect(dialog.getByLabel("Họ tên người 1")).toHaveValue("");
+    await expect(dialog.getByLabel("Chức danh người 1")).toHaveValue(`đại diện khoa MG-${suffix}`);
+    await expect(dialog.getByLabel("Họ tên người 2")).toHaveValue("Đỗ Mạnh Cường");
+    await expect(dialog.getByLabel("Danh xưng người 2")).toHaveValue("Ông");
+    await expect(dialog.getByLabel("Chức danh người 2")).toHaveValue("nhân viên phòng KHTH - VTTBYT");
+    await expect(dialog.getByTestId("paper-subtitle-rule")).toBeVisible(); // gạch ngắn dưới tiêu đề phụ, đúng mẫu
+    await expect(dialog.getByLabel("Địa điểm lập biên bản")).toHaveValue(`Khoa MG-${suffix}`);
     await dialog.getByLabel("Kết quả kiểm tra").fill("Hết mực, cần thay hộp mực mới");
     await dialog.getByRole("button", { name: "Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị" }).click();
     await page.screenshot({ path: testInfo.outputPath("09-lap-bien-ban.png"), fullPage: true });
@@ -153,8 +157,8 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     // Chuyển tới biên bản vừa lập: bản giấy đúng nội dung đã nhập.
     await page.waitForURL((url) => /\/app\/documents\/[a-f0-9]{24}$/.test(url.pathname) && !url.pathname.endsWith(inkId));
     const paper = page.getByTestId("document-paper");
-    await expect(paper.getByText("Xác nhận tình trạng của thiết bị")).toBeVisible();
-    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText(`tại khoa MG-${suffix} bao gồm:`);
+    await expect(paper.getByText("Kiểm tra tình trạng hư hỏng của trang thiết bị")).toBeVisible();
+    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText(`tại Khoa MG-${suffix} gồm:`);
     await expect(
       paper.getByText("- Ông Đỗ Mạnh Cường - nhân viên phòng KHTH - VTTBYT tiến hành kiểm tra tình trạng hư hỏng của các thiết bị sau:"),
     ).toBeVisible();
@@ -210,12 +214,12 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     const res = await request.get(`${API}/documents/${reportId}`, { headers: { Authorization: `Bearer ${token}` } });
     expect(res.ok()).toBeTruthy();
     const meta = (await res.json()).data.meta as Record<string, any>;
-    expect(meta.location).toBe(`khoa MG-${suffix}`);
+    expect(meta.location).toBe(`Khoa MG-${suffix}`);
     expect(meta.participants).toEqual([{ salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên phòng KHTH - VTTBYT" }]);
     expect(meta.inspectionResult).toBe("Drum 35A"); // dữ liệu có sẵn không bị đụng tới
   });
 
-  test("DEV-135/FE-55: 2 loại biên bản — nhập người đại diện ở trang Khoa/phòng; biên bản của khoa tự có dòng đại diện + người sử dụng, biên bản KHTH thì không", async ({ page, request }, testInfo) => {
+  test("DEV-135/FE-55: 2 loại biên bản — nhập người đại diện ở trang Khoa/phòng; biên bản của khoa tự có dòng đại diện, biên bản KHTH thì không (DEV-141: cả hai đều không có dòng người sử dụng)", async ({ page, request }, testInfo) => {
     const tag = `DD${suffix}`;
     const deptCode = `KDD${suffix}`;
     const khthCode = `PKHTH-VTTBYT`;
@@ -252,13 +256,13 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     await expect(dialog.getByLabel("Danh xưng người 1")).toHaveValue("Bà");
     await expect(dialog.getByLabel("Chức danh người 1")).toHaveValue(`đại diện phòng DD-${suffix}`);
     await expect(dialog.getByLabel("Họ tên người 2")).toHaveValue("Đỗ Mạnh Cường");
-    await expect(dialog.getByLabel("Họ và tên người sử dụng")).toHaveValue("Mai Nhã Uyên");
+    await expect(dialog.getByText("Họ và tên người sử dụng", { exact: false })).toHaveCount(0); // DEV-141: mẫu khoa không có dòng này
     await dialog.getByLabel("Kết quả kiểm tra").fill("Hỏng ổ cứng");
     await dialog.getByRole("button", { name: "Lập biên bản", exact: true }).click();
     await page.waitForURL((url) => /\/app\/documents\/[a-f0-9]{24}$/.test(url.pathname) && !url.pathname.endsWith(inkId));
     const paper = page.getByTestId("document-paper");
     await expect(paper.getByText(`- Bà Mai Nhã Uyên - đại diện phòng DD-${suffix}`)).toBeVisible();
-    await expect(paper.getByText("Họ và tên người sử dụng: Mai Nhã Uyên")).toBeVisible();
+    await expect(paper.getByText("Họ và tên người sử dụng", { exact: false })).toHaveCount(0);
     await expect(paper.getByText("PHÒNG KHTH - VTTBYT", { exact: true })).toBeVisible();
     await paper.screenshot({ path: testInfo.outputPath("11-bien-ban-khoa.png") });
 
@@ -341,7 +345,7 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
 
     const paper = page.getByTestId("document-paper");
     await expect(page.getByTestId("paper-editor")).toHaveCount(0);
-    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText("tại phòng gõ trực tiếp bao gồm:");
+    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText("tại phòng gõ trực tiếp gồm:");
     await expect(paper.getByText(`- Máy photo ${tag}`)).toBeVisible();
     await expect(paper.getByText("Kết quả kiểm tra: Hết mực, thay drum")).toBeVisible();
     await expect(paper.getByText("Hướng khắc phục: Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị")).toBeVisible();
@@ -439,6 +443,8 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     });
 
     await page.goto("/app/documents/create");
+    // DEV-139/FE-56: mặc định là "Bản giấy"; test này kiểm form cũ nên chuyển sang "Biểu mẫu".
+    await page.getByRole("tab", { name: "Biểu mẫu" }).click();
     await page.getByLabel("Loại đề xuất").selectOption("PROPOSE_INK");
     await page.getByLabel("Tiêu đề").fill(title);
     await page.locator("#doc-department").selectOption({ label: deptName });
@@ -481,5 +487,202 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     const isExpectedWorkflow404 = (r: string) => /^404 GET .*\/api\/workflows\/document\/[a-f0-9]{24}$/.test(r);
     expect(failedRequests.filter((r) => !isExpectedWorkflow404(r))).toEqual([]);
     expect(consoleErrors.filter((e) => !/Failed to load resource: .*status of 404/.test(e))).toEqual([]);
+  });
+
+  test("DEV-139/FE-56: tạo giấy đề xuất bằng cách gõ trên bản giấy — ngày giấy, nhắc loại giấy, sửa chữa không cần tài sản, đã ký hoàn tất", async ({ page, request }, testInfo) => {
+    const tag = `BG${suffix}`;
+    const getDoc = async (id: string) => {
+      const res = await request.get(`${API}/documents/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+      expect(res.ok()).toBeTruthy();
+      return (await res.json()).data as { documentCode: string; createdAt: string; workflowStatus: string; subType: string; relatedAsset?: string; meta: Record<string, any> };
+    };
+
+    await page.goto("/app/documents/create");
+    await expect(page.getByRole("tab", { name: "Bản giấy" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText("Chọn khoa/phòng để hiện tờ giấy.")).toBeVisible();
+    await page.getByLabel("Khoa/Phòng", { exact: true }).selectOption(departmentId);
+
+    // 1) Tờ giấy thay mực hiện đúng tiêu đề, đơn vị theo khoa; chọn ngày cũ → ngày trên giấy đổi theo.
+    const paper = page.getByTestId("document-paper");
+    await expect(paper.getByText("GIẤY ĐỀ XUẤT THAY MỰC", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Đơn vị báo (in trong câu dẫn)")).toHaveValue(`Khoa MG-${suffix}`);
+    await page.getByLabel("Ngày giấy").fill("2026-09-29");
+    await expect(paper.getByText("ngày 29 tháng 09 năm 2026")).toBeVisible();
+    // Ngày tương lai không chọn được (chặn ở ô ngày + không dựng giấy).
+    await page.getByLabel("Ngày giấy").fill("2999-01-01");
+    await expect(page.getByText("Chọn ngày giấy hợp lệ (không ở tương lai) để hiện tờ giấy.")).toBeVisible();
+    await page.getByLabel("Ngày giấy").fill("2026-09-29");
+    await expect(paper.getByText("ngày 29 tháng 09 năm 2026")).toBeVisible();
+
+    // 2) Gõ "Mực sạc" nhưng chọn loại giấy dự trù → nhắc (chỉ nhắc), bấm đổi → quay lại giấy thay mực.
+    await page.getByLabel("Loại giấy").selectOption("PROPOSE_PROCUREMENT");
+    await expect(paper.getByText("GIẤY ĐỀ XUẤT DỰ TRÙ", { exact: true })).toBeVisible();
+    await page.getByLabel("Tên thiết bị dòng 1").fill(`Máy in ${tag}`);
+    await page.getByLabel("Ghi chú dòng 1").fill("Mực sạc – phòng PW");
+    const hints = page.getByTestId("paper-hints");
+    await expect(hints).toContainText("Nội dung giống giấy đề xuất thay mực");
+    await page.screenshot({ path: testInfo.outputPath("12-nhac-loai-giay.png"), fullPage: true });
+    await hints.getByRole("button", { name: /Đổi sang “Giấy đề xuất thay mực”/ }).click();
+    await expect(page.getByLabel("Loại giấy")).toHaveValue("PROPOSE_INK");
+    await expect(paper.getByText("GIẤY ĐỀ XUẤT THAY MỰC", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("paper-hints")).toHaveCount(0); // sạc mực đúng loại giấy: hết nhắc
+    await page.getByLabel("Số lượng dòng 1").fill("2");
+    await page.getByLabel("Tình trạng dòng 1").fill("Mực sạc – phòng PW");
+
+    // 3) Lưu giấy → sang trang chi tiết; dữ liệu đúng ngày giấy, mã giấy theo năm của ngày, đang chờ duyệt.
+    await page.getByRole("button", { name: "Lưu giấy" }).click();
+    await page.waitForURL((url) => /\/app\/documents\/[a-f0-9]{24}$/.test(url.pathname));
+    const inkId = page.url().split("/").pop()!;
+    const ink = await getDoc(inkId);
+    expect(ink.createdAt.slice(0, 10)).toBe("2026-09-29");
+    expect(ink.documentCode).toMatch(/-2026-\d{4}$/);
+    expect(ink.workflowStatus).toBe("pending");
+    expect(ink.meta.items).toEqual([expect.objectContaining({ deviceName: `Máy in ${tag}`, quantity: 2, note: "Mực sạc – phòng PW" })]);
+    await expect(page.getByTestId("document-paper").getByText("ngày 29 tháng 09 năm 2026")).toBeVisible();
+
+    // 4) Nhập lại đúng giấy đó → nhắc trùng; linh kiện máy in → nhắc giấy thay mực cùng ngày + biên bản.
+    await page.goto("/app/documents/create");
+    await page.getByLabel("Khoa/Phòng", { exact: true }).selectOption(departmentId);
+    await page.getByLabel("Ngày giấy").fill("2026-09-29");
+    await page.getByLabel("Tên thiết bị dòng 1").fill(`Máy in ${tag}`);
+    await page.getByLabel("Tình trạng dòng 1").fill("Thay linh kiện – phòng PW");
+    await expect(page.getByTestId("paper-hints")).toContainText("Linh kiện máy in");
+    await expect(page.getByTestId("paper-hints")).toContainText("trùng tên thiết bị");
+    await expect(page.getByTestId("paper-hints")).toContainText("Khoa này đã có giấy đề xuất thay mực cùng ngày");
+
+    // 5) Giấy sửa chữa KHÔNG chọn tài sản vẫn lưu được; "Đã ký, hoàn tất" (ADMIN) → trạng thái completed.
+    await page.getByLabel("Loại giấy").selectOption("PROPOSE_REPAIR");
+    await expect(paper.getByText("GIẤY BÁO SỬA CHỮA THIẾT BỊ", { exact: true })).toBeVisible();
+    await expect(page.getByText("Tài sản liên quan (không bắt buộc)")).toBeVisible();
+    await page.getByLabel("Tên thiết bị dòng 1").fill(`Sửa điện thoại bàn ${tag}`);
+    await page.getByLabel("Tình trạng dòng 1").fill("Mất tiếng");
+    await page.getByLabel("Ngày giấy").fill("2026-08-15");
+    await page.getByLabel(/Đã ký, hoàn tất/).check();
+    await page.getByRole("button", { name: "Lưu giấy" }).click();
+    await page.waitForURL((url) => /\/app\/documents\/[a-f0-9]{24}$/.test(url.pathname) && !url.pathname.endsWith(inkId));
+    const repair = await getDoc(page.url().split("/").pop()!);
+    expect(repair.subType).toBe("PROPOSE_REPAIR");
+    expect(repair.relatedAsset).toBeUndefined();
+    expect(repair.workflowStatus).toBe("completed");
+    expect(repair.createdAt.slice(0, 10)).toBe("2026-08-15");
+
+    // 6) Lập biên bản bằng bản giấy từ giấy thay mực: thiết bị + người kiểm tra + địa điểm điền sẵn; gõ kết quả rồi lưu.
+    await page.goto(`/app/documents/${inkId}`);
+    await page.getByRole("button", { name: "Lập biên bản" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("tab", { name: "Bản giấy" })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByTestId("document-paper").getByText("BIÊN BẢN", { exact: true })).toBeVisible();
+    await expect(dialog.getByLabel("Thiết bị kiểm tra 1")).toHaveValue(`Máy in ${tag}`);
+    await expect(dialog.getByLabel("Họ tên người 2")).toHaveValue("Đỗ Mạnh Cường");
+    await expect(dialog.getByLabel("Địa điểm lập biên bản")).toHaveValue(`Khoa MG-${suffix}`);
+    await dialog.getByLabel("Ngày giấy").fill("2026-09-30");
+    await expect(dialog.getByTestId("document-paper").getByText("ngày 30 tháng 09 năm 2026")).toBeVisible();
+    await expect(dialog.getByLabel("Họ tên người 2")).toHaveValue("Đỗ Mạnh Cường"); // đổi ngày không mất chữ đã điền
+    await dialog.getByLabel("Kết quả kiểm tra").fill("Hết mực, cần thay hộp mực mới");
+    await dialog.getByRole("button", { name: "Lập biên bản", exact: true }).click();
+    await page.waitForURL((url) => /\/app\/documents\/[a-f0-9]{24}$/.test(url.pathname) && !url.pathname.endsWith(inkId));
+    const report = await getDoc(page.url().split("/").pop()!);
+    expect(report.subType).toBe("CONFIRM_STATUS");
+    expect(report.createdAt.slice(0, 10)).toBe("2026-09-30");
+    expect(report.meta.inspectionResult).toBe("Hết mực, cần thay hộp mực mới");
+    expect(report.meta.location).toBe(`Khoa MG-${suffix}`);
+    await expect(page.getByTestId("document-paper").getByText("Kết quả kiểm tra: Hết mực, cần thay hộp mực mới")).toBeVisible();
+    await page.getByTestId("document-paper").screenshot({ path: testInfo.outputPath("13-bien-ban-tu-ban-giay.png") });
+  });
+
+  test("DEV-140/FE-57: lập luôn biên bản ngay ở màn tạo giấy đề xuất (giấy + biên bản lưu cùng lúc, biên bản theo thiết bị đang gõ)", async ({ page, request }, testInfo) => {
+    const tag = `LL${suffix}`;
+    const getJson = async (path: string) => {
+      const res = await request.get(`${API}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+      expect(res.ok()).toBeTruthy();
+      return (await res.json()).data;
+    };
+
+    await page.goto("/app/documents/create");
+    await page.getByLabel("Khoa/Phòng", { exact: true }).selectOption(departmentId);
+    const proposalPaper = page.getByTestId("document-paper").first();
+    await expect(proposalPaper.getByText("GIẤY ĐỀ XUẤT THAY MỰC", { exact: true })).toBeVisible();
+
+    // Giấy dự trù: không có biên bản đi kèm → không có ô "Lập luôn".
+    await page.getByLabel("Loại giấy").selectOption("PROPOSE_PROCUREMENT");
+    await expect(page.getByTestId("inline-report-section")).toHaveCount(0);
+    await page.getByLabel("Loại giấy").selectOption("PROPOSE_INK");
+
+    // Chưa tích: chưa hiện tờ biên bản.
+    await page.getByLabel("Ngày giấy").fill("2026-09-20");
+    await page.getByLabel("Tên thiết bị dòng 1").fill(`Máy in ${tag} A`);
+    await page.getByLabel("Tình trạng dòng 1").fill("Thay linh kiện – phòng PW");
+    const section = page.getByTestId("inline-report-section");
+    await expect(section).toBeVisible();
+    await expect(page.getByTestId("inline-report-paper")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Lưu giấy", exact: true })).toBeVisible();
+
+    // Tích "Lập luôn": tờ biên bản hiện ngay bên dưới, thiết bị + người kiểm tra + địa điểm điền sẵn.
+    await section.getByLabel(/Lập luôn biên bản xác nhận tình trạng thiết bị/).check();
+    const report = page.getByTestId("inline-report-paper");
+    await expect(report.getByTestId("document-paper").getByText("BIÊN BẢN", { exact: true })).toBeVisible();
+    await expect(report.getByLabel("Thiết bị kiểm tra 1")).toHaveValue(`Máy in ${tag} A`);
+    await expect(report.getByLabel("Chức danh người 1")).toHaveValue(`đại diện khoa MG-${suffix}`); // DEV-141: dòng đại diện luôn có sẵn
+    await expect(report.getByLabel("Họ tên người 2")).toHaveValue("Đỗ Mạnh Cường");
+    await expect(report.getByLabel("Địa điểm lập biên bản")).toHaveValue(`Khoa MG-${suffix}`);
+    await expect(report.getByTestId("document-paper").getByText("ngày 20 tháng 09 năm 2026")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lưu giấy và biên bản" })).toBeVisible();
+
+    // Sửa tên thiết bị ở giấy đề xuất → biên bản đổi theo (chưa sửa tay ô thiết bị của biên bản).
+    await page.getByLabel("Tên thiết bị dòng 1").fill(`Máy in ${tag} B`);
+    await expect(report.getByLabel("Thiết bị kiểm tra 1")).toHaveValue(`Máy in ${tag} B`);
+    // Gõ kết quả kiểm tra, rồi đổi ngày: chữ đã gõ không mất.
+    await report.getByLabel("Kết quả kiểm tra").fill("Hỏng trống từ, cần thay");
+    await page.getByLabel("Ngày giấy").fill("2026-09-21");
+    await expect(report.getByTestId("document-paper").getByText("ngày 21 tháng 09 năm 2026")).toBeVisible();
+    await expect(report.getByLabel("Kết quả kiểm tra")).toHaveValue("Hỏng trống từ, cần thay");
+    await section.screenshot({ path: testInfo.outputPath("14-lap-luon-bien-ban.png") });
+
+    // Lưu: giấy đề xuất + biên bản cùng lúc, cùng ngày; biên bản trỏ đúng về giấy đề xuất.
+    await page.getByRole("button", { name: "Lưu giấy và biên bản" }).click();
+    await page.waitForURL((url) => /\/app\/documents\/[a-f0-9]{24}$/.test(url.pathname));
+    const proposalId = page.url().split("/").pop()!;
+    const proposal = await getJson(`/documents/${proposalId}`);
+    expect(proposal.createdAt.slice(0, 10)).toBe("2026-09-21");
+    expect(proposal.meta.items).toEqual([expect.objectContaining({ deviceName: `Máy in ${tag} B` })]);
+    const related = await getJson(`/documents/${proposalId}/reports`);
+    expect(related.totalReports).toBe(1);
+    const saved = related.reports[0];
+    expect(saved.subType).toBe("CONFIRM_STATUS");
+    expect(saved.title).toBe("Biên bản xác nhận tình trạng thiết bị");
+    expect(saved.createdAt.slice(0, 10)).toBe("2026-09-21");
+    expect(saved.meta.inspectionResult).toBe("Hỏng trống từ, cần thay");
+    expect(saved.meta.inspectedDevices).toEqual([`Máy in ${tag} B`]);
+    expect(saved.meta.location).toBe(`Khoa MG-${suffix}`);
+    await expect(page.getByRole("button", { name: /Biên bản xác nhận tình trạng thiết bị/ })).toBeVisible();
+
+    // Giấy sửa chữa: biên bản kiểm tra hư hỏng; thiết bị bị lỗi nhập ở biên bản → KHÔNG lưu gì (kiểm trước khi lưu giấy).
+    await page.goto("/app/documents/create");
+    await page.getByLabel("Khoa/Phòng", { exact: true }).selectOption(departmentId);
+    await page.getByLabel("Loại giấy").selectOption("PROPOSE_REPAIR");
+    await page.getByLabel("Tên thiết bị dòng 1").fill(`Máy vi tính ${tag}`);
+    await page.getByLabel("Tình trạng dòng 1").fill("Thay RAM");
+    await page.getByTestId("inline-report-section").getByLabel(/Lập luôn biên bản kiểm tra tình trạng hư hỏng/).check();
+    const repairReport = page.getByTestId("inline-report-paper");
+    await expect(repairReport.getByLabel("Thiết bị kiểm tra 1")).toHaveValue(`Máy vi tính ${tag}`);
+    await repairReport.getByLabel("Họ tên người 1").fill("");
+    await repairReport.getByLabel("Chức danh người 1").fill("nhân viên");
+    let createCalls = 0;
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith("/documents/proposal")) createCalls += 1;
+    });
+    await page.getByRole("button", { name: "Lưu giấy và biên bản" }).click();
+    await expect(page.getByRole("alert")).toContainText("Biên bản: Người 1: nhập họ tên");
+    await expect(page).toHaveURL(/\/app\/documents\/create$/);
+    expect(createCalls).toBe(0); // lỗi nhập ở biên bản chặn trước khi lưu, không lưu giấy đề xuất nửa chừng
+    // Sửa lại đủ họ tên → lưu được cả hai.
+    await repairReport.getByLabel("Họ tên người 1").fill("Đỗ Mạnh Cường");
+    await page.getByRole("button", { name: "Lưu giấy và biên bản" }).click();
+    await page.waitForURL((url) => /\/app\/documents\/[a-f0-9]{24}$/.test(url.pathname) && !url.pathname.endsWith(proposalId));
+    const repairId = page.url().split("/").pop()!;
+    const repairReports = await getJson(`/documents/${repairId}/reports`);
+    expect(repairReports.totalReports).toBe(1);
+    expect(repairReports.reports[0].subType).toBe("CHECK_DAMAGE");
+    expect(createCalls).toBe(2); // 1 lưu giấy đề xuất + 1 lưu biên bản
   });
 });

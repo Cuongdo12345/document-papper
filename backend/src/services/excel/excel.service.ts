@@ -10,7 +10,7 @@ import { Buffer } from "buffer";
 import { generateDepartmentCode } from "../../shared/helpers/generate-code";
 import { parseExcelDateStrict } from "../../shared/utils/formatDate";
 import { generateDocumentCode } from "../../shared/utils/generateDocumentCode";
-import { parseInspectionJSONLike } from "../../shared/helpers/parse-doc";
+import { parseInspectionJSONLike, itemAmount } from "../../shared/helpers/parse-doc";
 import { buildMapFromReports } from "../../shared/helpers/buildMapReports";
 import ApiError from "../../shared/errors/ApiError";
 import { ImportHistory } from "../../models/importAudit/importhistory.model";
@@ -25,8 +25,10 @@ import {
   DEPARTMENT_SYNC_HEADERS,
   VALID_PROPOSAL_SUBTYPES,
   ALLOWED_WORKFLOW_STATUSES,
+  PROPOSAL_SUBTYPE_LABELS,
+  resolveProposalSubType,
 } from "../../shared/constants/excel.constants";
-import { validateImportHeaderRow } from "../../shared/helpers/importHeaderValidator.helper";
+import { validateImportHeaderRow, IMPORT_COLUMNS } from "../../shared/helpers/importHeaderValidator.helper";
 import {
   normalizeDepartmentKey,
   findDepartmentsCaseInsensitive,
@@ -38,6 +40,132 @@ import { withTransaction } from "../../shared/utils/withTransaction";
 
 // Alias giữ nguyên tên type cũ tại chỗ dùng bên dưới.
 type RawPaginationQuery = Record<string, any>;
+
+/* =========================================================================
+   ĐỊNH DẠNG FILE EXCEL (xuất + mẫu import) — màu/viền dùng chung để 2 file trông cùng 1 bộ.
+========================================================================= */
+const MONEY_FORMAT = "#,##0";
+const DATE_FORMAT = "dd/mm/yyyy";
+// Font khai báo rõ: ô chỉ đặt `bold` mà không có tên font bị LibreOffice/Excel bản khác hiện font có chân.
+const BASE_FONT = { name: "Calibri", size: 11 };
+const LANDSCAPE_FIT_WIDTH = { orientation: "landscape" as const, paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+const THIN_GREY = { style: "thin" as const, color: { argb: "FFBFBFBF" } };
+const CELL_BORDER = { top: THIN_GREY, left: THIN_GREY, bottom: THIN_GREY, right: THIN_GREY };
+const solid = (argb: string) => ({ type: "pattern" as const, pattern: "solid" as const, fgColor: { argb } });
+const HEADER_FILL = solid("FF1F4E78"); // xanh đậm: cột bắt buộc / tiêu đề bảng
+const OPTIONAL_HEADER_FILL = solid("FF7F7F7F"); // xám: cột không bắt buộc hoặc hệ thống bỏ qua
+const SUMMARY_FILL = solid("FFDDEBF7");
+const TOTAL_FILL = solid("FFFFE699");
+
+/**
+ * Cột file xuất. Cột 1 / 11 / 12 có test e2e đọc theo VỊ TRÍ (`export-documents-reports-scope`) —
+ * đổi thứ tự hoặc chèn cột phải sửa test đó.
+ */
+const EXPORT_COLUMNS = [
+  { header: "Mã giấy", key: "documentCode", width: 22, align: "left" },
+  { header: "Loại giấy", key: "subType", width: 20, align: "left" },
+  { header: "Khoa/Phòng", key: "department", width: 26, align: "left" },
+  { header: "Tiêu đề", key: "title", width: 36, align: "left" },
+  { header: "Ngày đề xuất", key: "createdAt", width: 14, align: "center", numFmt: DATE_FORMAT },
+  { header: "Thiết bị", key: "deviceName", width: 28, align: "left" },
+  { header: "SL", key: "quantity", width: 7, align: "center", numFmt: MONEY_FORMAT },
+  { header: "Đơn giá (VND)", key: "unitPrice", width: 15, align: "right", numFmt: MONEY_FORMAT },
+  { header: "Thành tiền (VND)", key: "totalPrice", width: 17, align: "right", numFmt: MONEY_FORMAT },
+  { header: "Ghi chú", key: "note", width: 30, align: "left" },
+  { header: "Kiểm tra (biên bản)", key: "inspectionResult", width: 44, align: "left" },
+  { header: "Tiền kiểm tra (VND)", key: "reportTotal", width: 17, align: "right", numFmt: MONEY_FORMAT },
+] as const;
+
+/** Cột "Thành tiền" và "Tiền kiểm tra" (chữ cái cột) — dùng trong công thức dòng tổng. */
+const COL_SUBTYPE = "B";
+const COL_AMOUNT = "I";
+const COL_REPORT = "L";
+
+/**
+ * ExcelJS ghi `Date` thành số ngày theo UTC, nên giấy lập 03:00 sáng giờ VN (= 20:00 UTC hôm trước)
+ * sẽ hiện LÙI 1 ngày trong Excel. Lấy năm/tháng/ngày theo giờ của server (đã ép giờ VN, BR-09) rồi
+ * dựng lại ngày UTC 00:00 → Excel hiện đúng ngày VN.
+ */
+const toExcelDate = (d: Date) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+
+const styleDataRow = (row: ExcelJS.Row) => {
+  EXPORT_COLUMNS.forEach((col, i) => {
+    const cell = row.getCell(i + 1);
+    cell.border = CELL_BORDER;
+    cell.alignment = { vertical: "top", horizontal: col.align, wrapText: col.align === "left" };
+    if ("numFmt" in col) cell.numFmt = col.numFmt;
+  });
+};
+
+/**
+ * Khối tổng cuối file. Mỗi nhóm tiền là MỘT dòng riêng, tính bằng công thức Excel trên chính các dòng
+ * phía trên (sửa số liệu trong file thì tổng tự tính lại) kèm giá trị đã tính sẵn (`result`) để trình
+ * xem file không tự tính vẫn hiện đúng.
+ *
+ * Gồm 4 nhóm KHÔNG chồng nhau nên cộng được:
+ *   - sạc mực / dự trù / sửa chữa: tiền ghi trên CHÍNH giấy đề xuất (cột "Thành tiền", theo loại giấy);
+ *   - sửa chữa, thay thế: tiền ghi trên biên bản (cột "Tiền kiểm tra", mỗi biên bản 1 lần).
+ * Trước đây nhóm "sửa chữa ghi trên giấy đề xuất sửa chữa" bị bỏ sót nên TỔNG thiếu tiền (DB dev: 11,9 triệu).
+ */
+const writeExportSummary = (
+  worksheet: ExcelJS.Worksheet,
+  lastDataRow: number,
+  totals: { ink: number; procurement: number; repair: number; report: number },
+) => {
+  const range = (col: string) => `${col}2:${col}${lastDataRow}`;
+  const byType = (code: string) =>
+    `SUMIFS(${range(COL_AMOUNT)},${range(COL_SUBTYPE)},"${PROPOSAL_SUBTYPE_LABELS[code]}")`;
+
+  const lines: { label: string; formula: string; value: number }[] = [
+    { label: "Tổng sạc mực (giấy đề xuất mực in)", formula: byType("PROPOSE_INK"), value: totals.ink },
+    { label: "Tổng dự trù (giấy đề xuất mua sắm)", formula: byType("PROPOSE_PROCUREMENT"), value: totals.procurement },
+    { label: "Tổng sửa chữa (tiền ghi trên giấy đề xuất sửa chữa)", formula: byType("PROPOSE_REPAIR"), value: totals.repair },
+    { label: "Tổng sửa chữa, thay thế (tiền ghi trên biên bản)", formula: `SUM(${range(COL_REPORT)})`, value: totals.report },
+  ];
+
+  const writeLine = (label: string, formula: string, value: number, fill: typeof SUMMARY_FILL, size?: number) => {
+    const row = worksheet.addRow([]);
+    row.getCell(1).value = label;
+    row.getCell(9).value = { formula, result: value };
+    for (let c = 1; c <= 9; c++) {
+      const cell = row.getCell(c);
+      cell.fill = fill;
+      cell.border = CELL_BORDER;
+      cell.font = { ...BASE_FONT, bold: true, ...(size ? { size } : {}) };
+    }
+    row.getCell(1).alignment = { horizontal: "right", vertical: "middle" };
+    row.getCell(9).alignment = { horizontal: "right", vertical: "middle" };
+    row.getCell(9).numFmt = MONEY_FORMAT;
+    worksheet.mergeCells(`A${row.number}:H${row.number}`);
+    row.commit();
+    return row.number;
+  };
+
+  const firstLine = lines.map((l) => writeLine(l.label, l.formula, l.value, SUMMARY_FILL))[0];
+  const lastLine = firstLine + lines.length - 1;
+  const grand = lines.reduce((sum, l) => sum + l.value, 0);
+  writeLine("TỔNG CỘNG", `SUM(${COL_AMOUNT}${firstLine}:${COL_AMOUNT}${lastLine})`, grand, TOTAL_FILL, 12);
+};
+
+/** Hướng dẫn từng cột file mẫu import — khoá = số cột (khớp `IMPORT_COLUMNS`). */
+const IMPORT_COLUMN_GUIDE: Record<number, { width: number; required: boolean; numFmt?: string; help: string; example: string }> = {
+  1: { width: 16, required: false, help: "Để trống. Mã giấy do hệ thống tự sinh; giá trị điền ở cột này bị bỏ qua.", example: "(để trống)" },
+  2: { width: 22, required: true, help: "Chọn 1 trong 3 loại: Đề xuất sửa chữa / Đề xuất mực in / Đề xuất mua sắm (cũng nhận mã PROPOSE_REPAIR, PROPOSE_INK, PROPOSE_PROCUREMENT).", example: "Đề xuất sửa chữa" },
+  3: { width: 26, required: true, help: "Tên khoa/phòng đúng như sheet \"Danh mục khoa\" (không phân biệt hoa/thường). Khoa đã xoá không nhận giấy mới.", example: "Khoa Nội" },
+  4: { width: 36, required: true, help: "Tiêu đề của giấy đề xuất.", example: "Đề xuất sửa chữa máy in" },
+  5: { width: 28, required: true, help: "Tên thiết bị / vật tư — mỗi dòng 1 thiết bị.", example: "Máy in Canon LBP2900" },
+  6: { width: 15, required: true, numFmt: DATE_FORMAT, help: "Ngày đề xuất, dạng dd/mm/yyyy. Không được để trống.", example: "15/09/2026" },
+  7: { width: 11, required: true, numFmt: MONEY_FORMAT, help: "Số lượng (số nguyên).", example: "1" },
+  8: { width: 16, required: true, numFmt: MONEY_FORMAT, help: "Đơn giá 1 thiết bị (VND), nhập số thuần. Thành tiền = số lượng × giá tiền, hệ thống tự tính.", example: "500000" },
+  9: { width: 30, required: false, help: "Ghi chú tự do.", example: "Hỏng trục cuốn giấy" },
+  10: { width: 44, required: false, help: "Muốn tạo luôn biên bản kiểm tra thì điền theo mẫu \"Mô tả | SL:số lượng | đơn giá\"; nhiều hạng mục ngăn cách bằng dấu chấm phẩy (;).", example: "Drum | SL:2 | 120000; Gạt | SL:1 | 50000" },
+};
+
+/** Số trong ô Excel: ô có công thức trả về `{formula, result}` — lấy `result` (trước đây ra NaN → bị đọc thành 0 âm thầm). */
+const cellNumber = (value: ExcelJS.CellValue): number => {
+  const raw = value && typeof value === "object" && "result" in value ? (value as { result?: unknown }).result : value;
+  return Number(raw) || 0;
+};
 
 /* =========================================================================
    EXPORT DOCUMENTS TO EXCEL
@@ -81,8 +209,9 @@ export const exportDocumentsExcelPRO = async (query: any, res: any) => {
       }
 
       const start = new Date(yearNum, monthNum - 1, 1);
-      const end = new Date(yearNum, monthNum, 0, 23, 59, 59);
-      filter.createdAt = { $gte: start, $lte: end };
+      // Hết tháng = 00:00 ngày 1 tháng sau (loại trừ) — cách cũ `23:59:59` bỏ sót giấy lập trong giây cuối.
+      const end = new Date(yearNum, monthNum, 1);
+      filter.createdAt = { $gte: start, $lt: end };
     }
 
     if (department) {
@@ -122,7 +251,7 @@ export const exportDocumentsExcelPRO = async (query: any, res: any) => {
       }
     }
 
-    const fileName = `Danh-sach-vat-tu_${Date.now()}.xlsx`;
+    const fileName = `Danh-sach-de-xuat_${Date.now()}.xlsx`;
 
     res.setHeader(
       "Content-Type",
@@ -138,24 +267,21 @@ export const exportDocumentsExcelPRO = async (query: any, res: any) => {
 
     const worksheet = workbook.addWorksheet("Export", {
       views: [{ state: "frozen", ySplit: 1 }],
+      pageSetup: LANDSCAPE_FIT_WIDTH,
     });
 
-    worksheet.autoFilter = { from: "A1", to: "L1" };
+    // Cột 1 (Mã giấy), 11 (Kiểm tra), 12 (Tiền kiểm tra) có test e2e đọc theo vị trí — đổi thứ tự cột phải sửa test.
+    worksheet.columns = EXPORT_COLUMNS.map(({ header, key, width }) => ({ header, key, width }));
 
-    worksheet.columns = [
-      { header: "Mã giấy", key: "documentCode", width: 25 },
-      { header: "Loại giấy", key: "subType", width: 20 },
-      { header: "Khoa", key: "department", width: 25 },
-      { header: "Tiêu đề", key: "title", width: 35 },
-      { header: "Ngày đề xuất", key: "createdAt", width: 15 },
-      { header: "Thiết bị", key: "deviceName", width: 25 },
-      { header: "SL", key: "quantity", width: 8 },
-      { header: "Đơn giá", key: "unitPrice", width: 15 },
-      { header: "Thành tiền", key: "totalPrice", width: 18 },
-      { header: "Ghi chú", key: "note", width: 30 },
-      { header: "Kiểm tra", key: "inspectionResult", width: 40 },
-      { header: "Tiền kiểm tra", key: "reportTotal", width: 15 },
-    ];
+    const headerRow = worksheet.getRow(1);
+    headerRow.height = 32;
+    headerRow.eachCell((cell) => {
+      cell.font = { ...BASE_FONT, bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = HEADER_FILL;
+      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      cell.border = CELL_BORDER;
+    });
+    headerRow.commit();
 
     // BR-17 (DEV-105): chỉ nạp biên bản của ĐÚNG các đề xuất sẽ được xuất
     // (cùng `filter` với cursor bên dưới) thay vì mọi biên bản của hệ thống.
@@ -172,7 +298,16 @@ export const exportDocumentsExcelPRO = async (query: any, res: any) => {
       .lean()
       .cursor();
 
-    const totals = { ink: 0, procurement: 0, report: 0 };
+    // Tiền theo từng nhóm — cộng đúng 1 lần cho mỗi hạng mục / mỗi biên bản (xem `buildExportTotals`).
+    const totals = { ink: 0, procurement: 0, repair: 0, report: 0 };
+    let lastDataRow = 1;
+
+    const writeDataRow = (values: Record<string, unknown>) => {
+      const row = worksheet.addRow(values);
+      styleDataRow(row);
+      row.commit();
+      lastDataRow = row.number;
+    };
 
     for await (const doc of cursor as any) {
       const reportData =
@@ -180,115 +315,56 @@ export const exportDocumentsExcelPRO = async (query: any, res: any) => {
           ? confirmMap.get(doc._id.toString())
           : checkDamageMap.get(doc._id.toString());
 
-      const inspectionResult = reportData?.text || "";
       const reportTotal = reportData?.total || 0;
       totals.report += reportTotal;
 
+      // "Kiểm tra" + "Tiền kiểm tra" là của CẢ GIẤY, không phải của từng hạng mục: chỉ ghi ở dòng đầu của
+      // giấy. Trước đây lặp lại ở mọi dòng hạng mục nên giấy 3 hạng mục bị cộng 3 lần nếu user tự SUM cột
+      // "Tiền kiểm tra" trong Excel hoặc lọc rồi cộng.
       const base = {
         documentCode: doc.documentCode,
-        subType: doc.subType,
+        subType: PROPOSAL_SUBTYPE_LABELS[doc.subType] ?? doc.subType,
         department: doc.department?.name || "",
         title: doc.title,
-        createdAt: doc.createdAt
-          ? new Date(doc.createdAt).toLocaleDateString("vi-VN")
-          : "",
-        inspectionResult,
-        reportTotal,
+        // Ngày thật (không phải chuỗi) để sắp xếp/lọc theo ngày trong Excel; lấy theo giờ VN rồi ghi dạng UTC
+        // vì ExcelJS đổi Date → số ngày theo UTC (giấy lập 03:00 sáng giờ VN sẽ hiện lùi 1 ngày nếu không làm vậy).
+        createdAt: doc.createdAt ? toExcelDate(new Date(doc.createdAt)) : null,
       };
+      const reportCells = { inspectionResult: reportData?.text || "", reportTotal };
 
-      if (!doc.meta?.items?.length) {
-        worksheet.addRow(base).commit();
+      const items: any[] = doc.meta?.items ?? [];
+      if (!items.length) {
+        writeDataRow({ ...base, ...reportCells });
         continue;
       }
 
-      for (const item of doc.meta.items) {
-        const totalPrice = item.totalPrice || item.quantity * item.unitPrice;
+      items.forEach((item, index) => {
+        const quantity = Number(item.quantity) || 0;
+        const unitPrice = Number(item.unitPrice) || 0;
+        const totalPrice = itemAmount(item);
 
         if (doc.subType === "PROPOSE_INK") totals.ink += totalPrice;
-        if (doc.subType === "PROPOSE_PROCUREMENT")
-          totals.procurement += totalPrice;
+        else if (doc.subType === "PROPOSE_PROCUREMENT") totals.procurement += totalPrice;
+        else if (doc.subType === "PROPOSE_REPAIR") totals.repair += totalPrice;
 
-        const row = worksheet.addRow({
+        writeDataRow({
           ...base,
+          ...(index === 0 ? reportCells : { inspectionResult: "", reportTotal: null }),
           deviceName: item.deviceName,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
+          quantity,
+          unitPrice,
           totalPrice,
           note: item.note,
         });
-
-        ["unitPrice", "totalPrice", "reportTotal"].forEach((key) => {
-          row.getCell(key).numFmt = '#,##0 "VND"';
-        });
-
-        row.commit();
-      }
+      });
     }
 
-    const inkRow = worksheet.addRow([
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "Tổng sạc mực",
-      totals.ink,
-    ]);
-    inkRow.getCell(10).numFmt = '#,##0 "VND"';
-    inkRow.getCell(9).font = { bold: true };
-    inkRow.commit();
+    // Phạm vi lọc của Excel phải ôm đúng vùng dữ liệu (không ôm các dòng tổng bên dưới).
+    worksheet.autoFilter = { from: "A1", to: { row: Math.max(lastDataRow, 2), column: EXPORT_COLUMNS.length } };
 
-    const procurementRow = worksheet.addRow([
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "Tổng dự trù",
-      totals.procurement,
-    ]);
-    procurementRow.getCell(10).numFmt = '#,##0 "VND"';
-    procurementRow.getCell(9).font = { bold: true };
-    procurementRow.commit();
-
-    const reportTotalRow = worksheet.addRow([
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "Tổng sửa chữa, thay thế",
-      totals.report,
-    ]);
-    reportTotalRow.getCell(10).numFmt = '#,##0 "VND"';
-    reportTotalRow.getCell(9).font = { bold: true };
-    reportTotalRow.commit();
-
-    const grand = totals.ink + totals.procurement + totals.report;
-    const totalRow = worksheet.addRow([
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "TỔNG",
-      grand,
-    ]);
-    totalRow.getCell(10).numFmt = '#,##0 "VND"';
-    totalRow.font = { bold: true };
-    totalRow.commit();
+    // Dòng trống ngăn cách dữ liệu với phần tổng.
+    worksheet.addRow([]).commit();
+    writeExportSummary(worksheet, Math.max(lastDataRow, 2), totals);
 
     await workbook.commit();
     res.end();
@@ -329,6 +405,12 @@ export const exportDocumentsExcelPRO = async (query: any, res: any) => {
  */
 export const getImportExcelTemplate = async (res: any) => {
   try {
+    // Danh sách khoa đang hoạt động → ô "Khoa" chọn từ danh sách thay vì gõ tay (gõ sai tên khoa là lỗi
+    // import hay gặp nhất: "Không tìm thấy khoa"). Lấy TRƯỚC khi gửi header để lỗi DB còn trả được JSON.
+    const departments = (await Department.find({ isActive: { $ne: false } }, { name: 1 })
+      .sort({ name: 1 })
+      .lean()) as { name: string }[];
+
     const fileName = "mau-import-de-xuat.xlsx";
 
     res.setHeader(
@@ -338,40 +420,186 @@ export const getImportExcelTemplate = async (res: any) => {
     res.setHeader("Content-Disposition", `attachment; filename=${fileName}`);
 
     const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet("Import");
+    // Sheet ĐẦU TIÊN mới là sheet được đọc khi import (`workbook.worksheets[0]`) — luôn là "Import".
+    const worksheet = workbook.addWorksheet("Import", {
+      views: [{ state: "frozen", ySplit: 1 }],
+      properties: { tabColor: { argb: "FF1F4E78" } },
+      pageSetup: LANDSCAPE_FIT_WIDTH,
+    });
+    const guide = workbook.addWorksheet("Hướng dẫn", { properties: { tabColor: { argb: "FF70AD47" } }, pageSetup: LANDSCAPE_FIT_WIDTH });
+    const sample = workbook.addWorksheet("Ví dụ", {
+      views: [{ state: "frozen", ySplit: 1 }],
+      properties: { tabColor: { argb: "FFED7D31" } },
+      pageSetup: LANDSCAPE_FIT_WIDTH,
+    });
+    const departmentSheet = workbook.addWorksheet("Danh mục khoa", { properties: { tabColor: { argb: "FFA5A5A5" } } });
 
-    worksheet.columns = [
-      { header: "Mã giấy", key: "documentCode", width: 20 },
-      { header: "Loại giấy", key: "subType", width: 20 },
-      { header: "Khoa", key: "department", width: 25 },
-      { header: "Tiêu đề", key: "title", width: 35 },
-      { header: "Tên thiết bị", key: "deviceName", width: 25 },
-      { header: "Ngày đề xuất", key: "createdAt", width: 15 },
-      { header: "Số lượng", key: "quantity", width: 8 },
-      { header: "Giá tiền", key: "unitPrice", width: 15 },
-      { header: "Ghi chú", key: "note", width: 30 },
-      { header: "Kiểm tra", key: "inspectionResult", width: 40 },
-    ];
+    // Tên cột lấy thẳng từ `IMPORT_COLUMNS` (cùng danh sách validator dùng) → mẫu không thể lệch validator.
+    // Sheet "Ví dụ" dùng đúng cột/tiêu đề của sheet "Import" để chép dòng sang là khớp.
+    for (const ws of [worksheet, sample]) {
+      ws.columns = IMPORT_COLUMNS.map(({ index, header }) => ({
+        header,
+        key: `c${index}`,
+        width: IMPORT_COLUMN_GUIDE[index].width,
+        style: IMPORT_COLUMN_GUIDE[index].numFmt ? { numFmt: IMPORT_COLUMN_GUIDE[index].numFmt } : {},
+      }));
+      const headerRow = ws.getRow(1);
+      headerRow.height = 34;
+      IMPORT_COLUMNS.forEach(({ index }) => {
+        const info = IMPORT_COLUMN_GUIDE[index];
+        const cell = headerRow.getCell(index);
+        cell.font = { ...BASE_FONT, bold: true, color: { argb: "FFFFFFFF" } };
+        cell.fill = info.required ? HEADER_FILL : OPTIONAL_HEADER_FILL;
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        cell.border = CELL_BORDER;
+        if (ws === worksheet) cell.note = `${info.required ? "BẮT BUỘC" : "Không bắt buộc"}
+${info.help}`;
+      });
+    }
 
-    worksheet.getRow(1).font = { bold: true };
-
-    const exampleRow = worksheet.addRow({
-      // Cột "Mã giấy" do hệ thống tự sinh qua `generateDocumentCode` khi
-      // import, KHÔNG đọc từ Excel — ghi rõ ví dụ để user không nhầm tưởng
-      // phải tự điền mã giấy.
-      documentCode: "(hệ thống tự sinh, không cần điền)",
-      subType: "PROPOSE_REPAIR",
-      department: "Khoa Nội",
-      title: "Đề xuất sửa chữa máy in",
-      deviceName: "Máy in Canon LBP2900",
-      createdAt: new Date(2026, 0, 1),
-      quantity: 1,
-      unitPrice: 500000,
-      note: "Hỏng trục cuốn giấy",
-      inspectionResult: "",
+    // Ô chọn / kiểm tra dữ liệu — phủ đến dòng tối đa cho phép import. `warning`: cảnh báo nhưng vẫn cho
+    // gõ, để file cũ ghi mã `PROPOSE_*` hay tên khoa viết khác hoa/thường vẫn dùng được.
+    const lastRow = MAX_IMPORT_ROWS + 1;
+    // `dataValidations.add(range, rule)` có thật ở runtime nhưng thiếu trong kiểu của exceljs; dùng nó (thay vì
+    // gán `cell.dataValidation` từng ô) để KHÔNG tạo ~5000 dòng rỗng làm sai `rowCount` khi import đọc lại file.
+    const validations: { add: (range: string, rule: Record<string, unknown>) => void } = (worksheet as any).dataValidations;
+    validations.add(`B2:B${lastRow}`, {
+      type: "list",
+      allowBlank: true,
+      formulae: [`"${VALID_PROPOSAL_SUBTYPES.map((c) => PROPOSAL_SUBTYPE_LABELS[c]).join(",")}"`],
+      showErrorMessage: true,
+      errorStyle: "warning",
+      errorTitle: "Loại giấy",
+      error: "Nên chọn 1 trong 3 loại trong danh sách: Đề xuất sửa chữa / mực in / mua sắm.",
+    });
+    if (departments.length) {
+      validations.add(`C2:C${lastRow}`, {
+        type: "list",
+        allowBlank: true,
+        formulae: [`'Danh mục khoa'!$A$2:$A$${departments.length + 1}`],
+        showErrorMessage: true,
+        errorStyle: "warning",
+        errorTitle: "Khoa/Phòng",
+        error: "Tên này không có trong sheet \"Danh mục khoa\" — import sẽ báo \"Không tìm thấy khoa\".",
+      });
+    }
+    validations.add(`F2:F${lastRow}`, {
+      type: "date",
+      operator: "between",
+      allowBlank: true,
+      formulae: [new Date(Date.UTC(2000, 0, 1)), new Date(Date.UTC(2100, 11, 31))],
+      showErrorMessage: true,
+      errorStyle: "warning",
+      errorTitle: "Ngày đề xuất",
+      error: "Nhập ngày dạng dd/mm/yyyy, ví dụ 15/09/2026.",
+    });
+    validations.add(`G2:G${lastRow}`, {
+      type: "whole",
+      operator: "greaterThanOrEqual",
+      allowBlank: true,
+      formulae: [0],
+      showErrorMessage: true,
+      errorStyle: "warning",
+      errorTitle: "Số lượng",
+      error: "Số lượng là số nguyên không âm.",
+    });
+    validations.add(`H2:H${lastRow}`, {
+      type: "decimal",
+      operator: "greaterThanOrEqual",
+      allowBlank: true,
+      formulae: [0],
+      showErrorMessage: true,
+      errorStyle: "warning",
+      errorTitle: "Giá tiền",
+      error: "Giá tiền là số không âm, nhập số thuần (không gõ chữ VND).",
     });
 
-    exampleRow.getCell("createdAt").numFmt = "dd/mm/yyyy";
+    // ---- Sheet "Danh mục khoa" ----
+    departmentSheet.getColumn(1).width = 44;
+    const deptHeader = departmentSheet.getRow(1);
+    deptHeader.getCell(1).value = "Tên khoa/phòng (copy đúng tên này vào cột Khoa)";
+    deptHeader.getCell(1).font = { ...BASE_FONT, bold: true, color: { argb: "FFFFFFFF" } };
+    deptHeader.getCell(1).fill = HEADER_FILL;
+    deptHeader.getCell(1).alignment = { vertical: "middle", wrapText: true };
+    deptHeader.height = 32;
+    departments.forEach((d, i) => {
+      const cell = departmentSheet.getRow(i + 2).getCell(1);
+      cell.value = d.name;
+      cell.border = CELL_BORDER;
+    });
+    departmentSheet.views = [{ state: "frozen", ySplit: 1 }];
+
+    // ---- Sheet "Hướng dẫn" ----
+    [30, 16, 62, 40].forEach((w, i) => (guide.getColumn(i + 1).width = w));
+    const writeText = (text: string, opts: { bold?: boolean; size?: number; height?: number; color?: string } = {}) => {
+      const row = guide.addRow([text]);
+      guide.mergeCells(`A${row.number}:D${row.number}`);
+      const cell = row.getCell(1);
+      cell.font = { ...BASE_FONT, bold: opts.bold, size: opts.size ?? BASE_FONT.size, color: opts.color ? { argb: opts.color } : undefined };
+      cell.alignment = { vertical: "middle", wrapText: true };
+      if (opts.height) row.height = opts.height;
+      return row;
+    };
+    const writeTableHeader = (cells: string[]) => {
+      const row = guide.addRow(cells);
+      row.height = 26;
+      row.eachCell((cell) => {
+        cell.font = { ...BASE_FONT, bold: true, color: { argb: "FFFFFFFF" } };
+        cell.fill = HEADER_FILL;
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        cell.border = CELL_BORDER;
+      });
+    };
+    const writeTableRow = (cells: string[], shaded = false) => {
+      const row = guide.addRow(cells);
+      // Chiều cao dòng đặt tay theo số dòng chữ ước lượng (ExcelJS không tự co giãn; ô xuống dòng sẽ bị đè lên nhau).
+      const widths = [30, 16, 62, 40];
+      const lines = Math.max(...cells.map((c, i) => Math.ceil(String(c).length / (widths[i] * 1.05))));
+      row.height = Math.max(18, lines * 15 + 4);
+      row.eachCell((cell) => {
+        cell.border = CELL_BORDER;
+        cell.alignment = { vertical: "top", wrapText: true };
+        if (shaded) cell.fill = SUMMARY_FILL;
+      });
+      return row;
+    };
+
+    writeText("HƯỚNG DẪN NHẬP GIẤY ĐỀ XUẤT TỪ EXCEL", { bold: true, size: 15, height: 30, color: "FF1F4E78" });
+    writeText("1. Điền dữ liệu ở sheet \"Import\", từ dòng 2 trở xuống. Mỗi dòng = 1 thiết bị = 1 giấy đề xuất.", { height: 22 });
+    writeText("2. Ô có mũi tên thả xuống (Loại giấy, Khoa) thì chọn từ danh sách. Không đổi tên, thứ tự cột hay xoá dòng tiêu đề — hệ thống từ chối file lệch cột.", { height: 36 });
+    writeText("3. Tiêu đề XANH ĐẬM = bắt buộc; tiêu đề XÁM = không bắt buộc. Rê chuột vào tiêu đề cột để xem giải thích.", { height: 22 });
+    writeText("4. Nhập số thuần (1500000), không gõ chữ \"VND\" hay dấu chấm ngăn cách. Ngày nhập dạng dd/mm/yyyy.", { height: 22 });
+    writeText(`5. Tối đa ${MAX_IMPORT_ROWS} dòng mỗi lần. Nên bấm "Xem trước" trước khi nhập thật. Dòng trùng (cùng loại giấy, khoa, tiêu đề, ngày, tên thiết bị) sẽ được CẬP NHẬT thay vì tạo thêm.`, { height: 36 });
+    guide.addRow([]);
+
+    writeText("CÁC CỘT", { bold: true, size: 12, height: 22 });
+    writeTableHeader(["Cột", "Bắt buộc", "Cách điền", "Ví dụ"]);
+    IMPORT_COLUMNS.forEach(({ index, header }) => {
+      const info = IMPORT_COLUMN_GUIDE[index];
+      writeTableRow([header, info.required ? "Có" : "Không", info.help, info.example], index % 2 === 0);
+    });
+    guide.addRow([]);
+
+    writeText("CỘT \"KIỂM TRA\" (tuỳ chọn) — tạo luôn biên bản gắn với giấy", { bold: true, size: 12, height: 22 });
+    writeText("Mỗi hạng mục viết theo mẫu:  Mô tả | SL:số lượng | đơn giá   — nhiều hạng mục ngăn cách bằng dấu chấm phẩy (;).", { height: 22 });
+    writeText("Ví dụ:  Drum | SL:2 | 120000; Gạt | SL:1 | 50000     (đúng 3 phần mỗi hạng mục, đơn giá là số thuần).", { height: 22 });
+    writeText("Giấy đề xuất mực in → tạo \"Biên bản xác nhận tình trạng\"; loại khác → tạo \"Biên bản kiểm tra hư hỏng\". Giấy đã có biên bản thì không tạo thêm.", { height: 36 });
+    guide.addRow([]);
+
+    // ---- Sheet "Ví dụ" (3 dòng minh hoạ, mỗi loại giấy 1 dòng) ----
+    const examples: (string | number | Date)[][] = [
+      ["", "Đề xuất sửa chữa", "Khoa Nội", "Đề xuất sửa chữa máy in", "Máy in Canon LBP2900", new Date(Date.UTC(2026, 8, 15)), 1, 500000, "Hỏng trục cuốn giấy", ""],
+      ["", "Đề xuất mực in", "Khoa Nội", "Đề xuất sạc mực in", "Máy in HP 1020", new Date(Date.UTC(2026, 8, 15)), 1, 100000, "", "Drum | SL:1 | 220000"],
+      ["", "Đề xuất mua sắm", "Khoa Nội", "Đề xuất dự trù tháng 9", "Chuột máy tính", new Date(Date.UTC(2026, 8, 20)), 5, 150000, "Cho phòng hành chính", ""],
+    ];
+    examples.forEach((values) => {
+      const row = sample.addRow(values);
+      row.eachCell({ includeEmpty: true }, (cell) => {
+        cell.border = CELL_BORDER;
+        cell.alignment = { vertical: "top", wrapText: true };
+      });
+    });
+    writeText("Sheet \"Ví dụ\" có 3 dòng minh hoạ (mỗi loại giấy 1 dòng) — chép sang sheet \"Import\" rồi sửa lại. Sheet này KHÔNG được nhập vào hệ thống.", { height: 36 });
 
     await workbook.xlsx.write(res);
     res.end();
@@ -467,7 +695,10 @@ export const importDocumentsExcel = async (
     result.totalRows++;
 
     try {
-      const subType = row.getCell(2).value?.toString().trim();
+      // Nhận cả tên tiếng Việt ("Đề xuất mực in") lẫn mã gốc ("PROPOSE_INK"); không nhận ra thì giữ nguyên
+      // chữ user gõ để báo "Loại giấy không hợp lệ" bên dưới.
+      const subTypeText = row.getCell(2).value?.toString().trim();
+      const subType = subTypeText ? (resolveProposalSubType(subTypeText) ?? subTypeText) : subTypeText;
       const departmentName = row.getCell(3).value?.toString().trim();
       const title = row.getCell(4).value?.toString().trim();
       const deviceName = row.getCell(5).value?.toString().trim();
@@ -475,8 +706,8 @@ export const importDocumentsExcel = async (
         row.getCell(6).value,
         `Ngày đề xuất (dòng ${i})`,
       );
-      const quantity = Number(row.getCell(7).value) || 0;
-      const unitPrice = Number(row.getCell(8).value) || 0;
+      const quantity = cellNumber(row.getCell(7).value);
+      const unitPrice = cellNumber(row.getCell(8).value);
       const note = row.getCell(9).value?.toString().trim();
       const inspectionResult = row.getCell(10).value?.toString().trim();
 

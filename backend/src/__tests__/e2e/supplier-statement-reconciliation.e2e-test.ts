@@ -295,18 +295,19 @@ describe("E2E — Đối chiếu bảng kê ↔ giấy tờ (DEV-133 đợt 6)",
   });
 
   /* ---------- xuất Excel ---------- */
-  it("xuất Excel: 2 sheet, dòng tổng = tổng bảng kê / giấy", async () => {
+  it("xuất Excel: 3 sheet (tổng theo khoa, chi tiết, ghi chú), dòng tổng = tổng bảng kê / giấy", async () => {
     const res = await request(app).get(`${base()}/export`).set(as("vttb")).buffer(true).parse(binaryParser);
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toContain("spreadsheetml");
     expect(res.headers["content-disposition"]).toContain("Doi chieu bang ke 05-2026.xlsx");
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(res.body as any);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(["Tổng theo khoa", "Chi tiết"]);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Tổng theo khoa", "Chi tiết", "Ghi chú"]);
     const sum = wb.getWorksheet("Tổng theo khoa")!;
     const last = sum.getRow(sum.rowCount);
     expect(last.getCell(1).value).toBe("Tổng cộng");
-    expect(last.getCell(2).value).toBe(1_530_000);
+    // Dòng tổng là công thức SUM kèm giá trị tính sẵn (DEV-138).
+    expect((last.getCell(2).value as any).result).toBe(1_530_000);
     const detail = wb.getWorksheet("Chi tiết")!;
     const statuses = new Set<string>();
     detail.eachRow((row, i) => i > 1 && statuses.add(String(row.getCell(2).value)));

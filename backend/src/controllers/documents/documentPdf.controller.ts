@@ -2,6 +2,9 @@ import { Request, Response } from "express";
 import contentDisposition from "content-disposition";
 import { exportDocumentPdfService, verifyDocumentPdfExportService } from "../../services/documents/documentPdf.service";
 import { getDocumentPaperService } from "../../services/documents/documentPaper.service";
+import { buildPaperDraftService } from "../../services/documents/paperDraft.service";
+import { getCachedPermissions } from "../../services/rbac/permission.cache";
+import { PERMISSIONS } from "../../shared/constants/permission.constant";
 import { catchAsync } from "../../shared/utils/catchAsync";
 
 /* ===============================
@@ -50,6 +53,27 @@ export const getDocumentPaper = catchAsync(async (req: Request, res: Response) =
   res.json({
     success: true,
     message: "Lấy bản giấy thành công",
+    data,
+  });
+});
+
+/* ===============================
+   PAPER DRAFT (DEV-139) — bản giấy của giấy CHƯA LƯU + nhắc loại giấy, không ghi DB
+=============================== */
+export const getPaperDraft = catchAsync(async (req: Request, res: Response) => {
+  // Cùng cách tra quyền với `createDocuments` (không đọc `req.user.permissions`, luôn rỗng — xem DEV-040).
+  const userPermissions = await getCachedPermissions(req.user!._id.toString());
+
+  const data = await buildPaperDraftService({
+    ...req.body,
+    callerDepartment: req.user!.department,
+    isAdmin: req.user!.role.isSystemRole === true,
+    canCreateAllDepartments: userPermissions.includes(PERMISSIONS.DOCUMENT_CREATE_ALL_DEPARTMENTS),
+  });
+
+  res.json({
+    success: true,
+    message: "Dựng bản giấy nháp thành công",
     data,
   });
 });

@@ -8,7 +8,7 @@ interface AppModalProps {
   onClose: () => void;
   title: string;
   description?: string;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   footer?: ReactNode;
   children: ReactNode;
 }
@@ -17,6 +17,8 @@ const SIZE_CLASS: Record<NonNullable<AppModalProps["size"]>, string> = {
   sm: "max-w-sm",
   md: "max-w-lg",
   lg: "max-w-2xl",
+  // Đủ rộng cho một tờ giấy A4 dạng bản giấy (DEV-139/FE-56).
+  xl: "max-w-4xl",
 };
 
 /**

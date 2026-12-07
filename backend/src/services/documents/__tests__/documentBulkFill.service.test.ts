@@ -86,8 +86,8 @@ describe("bulkFillReportsService", () => {
       const result = await bulkFillReportsService(["a", "b"], onlyFlag, true, actor);
 
       expect(result.updatedIds).toEqual(["a", "b"]);
-      expect(mockedUpdate).toHaveBeenNthCalledWith(1, expect.objectContaining({ updateData: { meta: { location: "phòng TCKT" } } }));
-      expect(mockedUpdate).toHaveBeenNthCalledWith(2, expect.objectContaining({ updateData: { meta: { location: "khoa KBĐK-HSCC" } } }));
+      expect(mockedUpdate).toHaveBeenNthCalledWith(1, expect.objectContaining({ updateData: { meta: { location: "Phòng TCKT" } } }));
+      expect(mockedUpdate).toHaveBeenNthCalledWith(2, expect.objectContaining({ updateData: { meta: { location: "Khoa KBĐK-HSCC" } } }));
     });
 
     it("đã gửi location thì dùng location, không lấy theo khoa", async () => {
@@ -124,8 +124,8 @@ describe("bulkFillReportsService", () => {
     const cuong = { salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên phòng KHTH - VTTBYT" };
     const rep = { salutation: "Bà", fullName: "Mai Nhã Uyên", position: "đại diện phòng Điều dưỡng" };
 
-    it("applyRepresentative: thêm người đại diện lên đầu và điền người sử dụng, giữ người kiểm tra", () => {
-      expect(applyRepresentative({ participants: [cuong] }, rep)).toEqual({ participants: [rep, cuong], deviceUser: "Mai Nhã Uyên" });
+    it("applyRepresentative: thêm người đại diện lên đầu, giữ người kiểm tra, KHÔNG điền người sử dụng (DEV-141)", () => {
+      expect(applyRepresentative({ participants: [cuong] }, rep)).toEqual({ participants: [rep, cuong] });
     });
 
     it("applyRepresentative: đã có dòng đại diện + đã có người sử dụng → không đổi; không có người đại diện → null", () => {
@@ -133,11 +133,11 @@ describe("bulkFillReportsService", () => {
       expect(applyRepresentative({}, null)).toBeNull();
     });
 
-    it("applyRepresentative: đã có dòng đại diện nhưng thiếu người sử dụng → chỉ điền người sử dụng, không thêm trùng", () => {
-      expect(applyRepresentative({ participants: [rep] }, rep)).toEqual({ participants: [rep], deviceUser: "Mai Nhã Uyên" });
+    it("applyRepresentative: đã có dòng đại diện → không thêm trùng, không đổi gì (DEV-141)", () => {
+      expect(applyRepresentative({ participants: [rep] }, rep)).toBeNull();
     });
 
-    it("biên bản của khoa đã nhập người đại diện: thêm đại diện + người sử dụng qua updateDocumentService", async () => {
+    it("biên bản của khoa đã nhập người đại diện: thêm đại diện (không thêm người sử dụng) qua updateDocumentService", async () => {
       mockedDocument.findOne.mockReturnValueOnce(lean({ category: "REPORT", meta: { participants: [cuong] }, department: PHONG_DD }));
       mockedUpdate.mockResolvedValue({});
 
@@ -145,7 +145,7 @@ describe("bulkFillReportsService", () => {
 
       expect(result.updatedIds).toEqual(["a"]);
       expect(mockedUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ updateData: { meta: { participants: [rep, cuong], deviceUser: "Mai Nhã Uyên" } } }),
+        expect.objectContaining({ updateData: { meta: { participants: [rep, cuong] } } }),
       );
     });
 

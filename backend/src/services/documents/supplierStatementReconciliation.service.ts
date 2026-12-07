@@ -460,8 +460,12 @@ export const unlockReconciliationService = async (id: string, userId: Types.Obje
   return reconciliationView(await getStatementOrFail(id), DEFAULT_WINDOW_DAYS);
 };
 
+
 /* =========================================================================
    XUẤT EXCEL
+   Giữ NGUYÊN thứ tự cột của 2 sheet đầu (e2e `supplier-statement-reconciliation` đọc theo vị trí).
+   DEV-138 (2026-12-07): định dạng (tiêu đề xanh, viền, số có dấu phân cách nghìn, ngày thật thay vì chuỗi, tô màu
+   trạng thái, thiết lập in), sửa dòng tổng thiếu "Nhóm lệch tiền", dòng tổng dùng công thức, thêm sheet "Ghi chú".
 ========================================================================= */
 
 const STATUS_LABEL: Record<string, string> = {
@@ -470,6 +474,18 @@ const STATUS_LABEL: Record<string, string> = {
   LINE_ONLY: "Dòng không có giấy",
   DOCUMENT_ONLY: "Giấy không có dòng",
 };
+const STATUS_MEANING: Record<string, string> = {
+  MATCHED: "Dòng bảng kê đã ghép với giấy / biên bản và tổng tiền bằng nhau.",
+  AMOUNT_MISMATCH: "Đã ghép nhưng tổng tiền bảng kê khác tổng tiền giấy — cần xem lại số liệu hoặc cách ghép.",
+  LINE_ONLY: "Dòng bảng kê chưa có giấy tờ nào (chưa lập giấy, hoặc đã xác nhận \"không có giấy\").",
+  DOCUMENT_ONLY: "Giấy / biên bản lập trong tháng nhưng không có dòng bảng kê nào ứng với.",
+};
+const STATUS_FILL: Record<string, string> = {
+  MATCHED: "FFE2EFDA",
+  AMOUNT_MISMATCH: "FFF8CBAD",
+  LINE_ONLY: "FFFFE699",
+  DOCUMENT_ONLY: "FFDDEBF7",
+};
 const ORIGIN_LABEL: Record<string, string> = {
   GENERATED: "Tạo từ bảng kê",
   MANUAL: "Ghép tay",
@@ -477,36 +493,67 @@ const ORIGIN_LABEL: Record<string, string> = {
   SUGGESTED: "Máy gợi ý",
 };
 const MONEY = "#,##0";
-const fmtDate = (d: Date | string) => {
-  const date = new Date(d);
-  const vn = new Date(date.getTime() + 7 * 3_600_000);
-  return `${String(vn.getUTCDate()).padStart(2, "0")}/${String(vn.getUTCMonth() + 1).padStart(2, "0")}/${vn.getUTCFullYear()}`;
+const COUNT = "#,##0";
+const DATE_FORMAT = "dd/mm/yyyy";
+const FONT = { name: "Calibri", size: 11 };
+const solid = (argb: string) => ({ type: "pattern" as const, pattern: "solid" as const, fgColor: { argb } });
+const HEADER_FILL = solid("FF1F4E78");
+const TOTAL_FILL = solid("FFFFE699");
+const GREY = { style: "thin" as const, color: { argb: "FFBFBFBF" } };
+const BORDER = { top: GREY, left: GREY, bottom: GREY, right: GREY };
+const GROUP_TOP = { ...BORDER, top: { style: "medium" as const, color: { argb: "FF1F4E78" } } };
+
+/**
+ * Ngày theo giờ Việt Nam → ngày thật của Excel. ExcelJS đổi `Date` thành số ngày theo UTC nên dựng lại 00:00 UTC
+ * từ năm/tháng/ngày giờ VN (dòng bảng kê lưu 00:00 UTC → +7h vẫn đúng ngày đó; giấy lập sáng sớm giờ VN không
+ * bị lùi 1 ngày).
+ */
+const toExcelDay = (d: Date | string): Date => {
+  const vn = new Date(new Date(d).getTime() + 7 * 3_600_000);
+  return new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()));
 };
+const dayText = (d: Date) =>
+  `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
 
 const styleHeader = (ws: ExcelJS.Worksheet) => {
   const row = ws.getRow(1);
-  row.font = { bold: true };
-  row.alignment = { vertical: "middle", wrapText: true };
+  row.height = 34;
+  row.eachCell((cell) => {
+    cell.font = { ...FONT, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = HEADER_FILL;
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    cell.border = BORDER;
+  });
   ws.views = [{ state: "frozen", ySplit: 1 }];
 };
 
-export const buildReconciliationWorkbook = async (view: ReconciliationView): Promise<Buffer> => {
+const landscapeFit = (landscape: boolean): Partial<ExcelJS.PageSetup> => ({
+  orientation: landscape ? "landscape" : "portrait",
+  paperSize: 9,
+  fitToPage: true,
+  fitToWidth: 1,
+  fitToHeight: 0,
+  printTitlesRow: "1:1",
+});
+
+export const buildReconciliationWorkbook = async (view: ReconciliationView, windowDays = DEFAULT_WINDOW_DAYS): Promise<Buffer> => {
   const wb = new ExcelJS.Workbook();
   const deptLabel = (id: string) => {
     const d = view.departmentsInfo[id];
     return d ? `${d.code} – ${d.name}` : id;
   };
 
-  const sum = wb.addWorksheet("Tổng theo khoa");
+  /* ---------- Sheet 1: Tổng theo khoa ---------- */
+  const sum = wb.addWorksheet("Tổng theo khoa", { pageSetup: landscapeFit(true), properties: { tabColor: { argb: "FF1F4E78" } } });
   sum.columns = [
-    { header: "Khoa/phòng", key: "dept", width: 40 },
+    { header: "Khoa/phòng", key: "dept", width: 52 },
     { header: "Bảng kê", key: "stmt", width: 16, style: { numFmt: MONEY } },
     { header: "Giấy tờ", key: "doc", width: 16, style: { numFmt: MONEY } },
     { header: "Chênh (bảng kê − giấy)", key: "diff", width: 18, style: { numFmt: MONEY } },
-    { header: "Số phần dòng", key: "parts", width: 12 },
-    { header: "Dòng chưa có giấy", key: "unmatched", width: 14 },
-    { header: "Nhóm lệch tiền", key: "mismatch", width: 12 },
-    { header: "Giấy không có dòng", key: "docOnly", width: 14 },
+    { header: "Số phần dòng", key: "parts", width: 12, style: { numFmt: COUNT } },
+    { header: "Dòng chưa có giấy", key: "unmatched", width: 14, style: { numFmt: COUNT } },
+    { header: "Nhóm lệch tiền", key: "mismatch", width: 12, style: { numFmt: COUNT } },
+    { header: "Giấy không có dòng", key: "docOnly", width: 14, style: { numFmt: COUNT } },
   ];
   for (const d of view.departments) {
     sum.addRow({
@@ -520,50 +567,81 @@ export const buildReconciliationWorkbook = async (view: ReconciliationView): Pro
       docOnly: d.unmatchedDocumentCount,
     });
   }
-  const total = sum.addRow({
-    dept: "Tổng cộng",
-    stmt: view.summary.statementAmount,
-    doc: view.summary.documentAmount,
-    diff: view.summary.difference,
-    parts: view.summary.partCount,
-    unmatched: view.summary.unmatchedPartCount,
-    docOnly: view.summary.unmatchedDocumentCount,
-  });
-  total.font = { bold: true };
+  const first = 2;
+  const last = view.departments.length + 1;
+  const mismatchTotal = view.departments.reduce((a, d) => a + d.mismatchedGroupCount, 0);
+  // Dòng tổng bằng công thức trên chính các dòng khoa (kèm giá trị tính sẵn cho trình xem không tự tính).
+  const total = sum.addRow({ dept: "Tổng cộng" });
+  const totals: [string, number][] = [
+    ["B", view.summary.statementAmount],
+    ["C", view.summary.documentAmount],
+    ["D", view.summary.difference],
+    ["E", view.summary.partCount],
+    ["F", view.summary.unmatchedPartCount],
+    ["G", mismatchTotal],
+    ["H", view.summary.unmatchedDocumentCount],
+  ];
+  for (const [col, value] of totals) {
+    total.getCell(col).value = last >= first ? { formula: `SUM(${col}${first}:${col}${last})`, result: value } : value;
+  }
+  for (let r = first; r <= total.number; r++) {
+    const row = sum.getRow(r);
+    row.eachCell({ includeEmpty: true }, (cell, col) => {
+      cell.font = { ...FONT, bold: r === total.number };
+      cell.border = BORDER;
+      cell.alignment = { vertical: "middle", wrapText: col === 1, horizontal: col === 1 ? "left" : "right" };
+      if (r === total.number) cell.fill = TOTAL_FILL;
+    });
+  }
   styleHeader(sum);
+  // Chênh khác 0 → chữ đỏ (cột D, trừ dòng tổng cũng được tô để thấy ngay).
+  sum.addConditionalFormatting({
+    ref: `D${first}:D${total.number}`,
+    rules: [{ type: "expression", priority: 1, formulae: [`D${first}<>0`], style: { font: { color: { argb: "FFC00000" }, bold: true } } }],
+  });
 
-  const det = wb.addWorksheet("Chi tiết");
+  /* ---------- Sheet 2: Chi tiết ---------- */
+  const det = wb.addWorksheet("Chi tiết", { pageSetup: landscapeFit(true), properties: { tabColor: { argb: "FF70AD47" } } });
   det.columns = [
     { header: "Nhóm", key: "group", width: 7 },
-    { header: "Trạng thái", key: "status", width: 18 },
-    { header: "Khoa/phòng", key: "dept", width: 30 },
-    { header: "Ngày (bảng kê)", key: "date", width: 12 },
+    { header: "Trạng thái", key: "status", width: 19 },
+    { header: "Khoa/phòng", key: "dept", width: 34 },
+    { header: "Ngày (bảng kê)", key: "date", width: 13, style: { numFmt: DATE_FORMAT } },
     { header: "Dòng", key: "row", width: 13 },
-    { header: "Tên phòng", key: "raw", width: 16 },
-    { header: "Diễn giải", key: "desc", width: 36 },
-    { header: "Loại", key: "kind", width: 16 },
-    { header: "SL", key: "qty", width: 6 },
-    { header: "Tiền phần dòng", key: "amount", width: 14, style: { numFmt: MONEY } },
-    { header: "Giấy / biên bản", key: "docs", width: 34 },
-    { header: "Ngày giấy", key: "docDate", width: 12 },
-    { header: "Tiền giấy", key: "docAmount", width: 14, style: { numFmt: MONEY } },
-    { header: "Chênh nhóm", key: "diff", width: 14, style: { numFmt: MONEY } },
-    { header: "Cách ghép", key: "origin", width: 18 },
+    { header: "Tên phòng", key: "raw", width: 18 },
+    { header: "Diễn giải", key: "desc", width: 38 },
+    { header: "Loại", key: "kind", width: 17 },
+    { header: "SL", key: "qty", width: 7, style: { numFmt: "General" } },
+    { header: "Tiền phần dòng", key: "amount", width: 15, style: { numFmt: MONEY } },
+    { header: "Giấy / biên bản", key: "docs", width: 36 },
+    { header: "Ngày giấy", key: "docDate", width: 13, style: { numFmt: DATE_FORMAT } },
+    { header: "Tiền giấy", key: "docAmount", width: 15, style: { numFmt: MONEY } },
+    { header: "Chênh nhóm", key: "diff", width: 15, style: { numFmt: MONEY } },
+    { header: "Cách ghép", key: "origin", width: 19 },
   ];
+  const firstRowOfGroup = new Set<number>();
+  const rowStatus = new Map<number, string>();
   for (const g of view.groups) {
     const docs = g.documents.map((id) => view.documents[id]).filter(Boolean);
     const docCodes = docs.map((d) => d.documentCode).join(", ");
-    const docDates = [...new Set(docs.map((d) => fmtDate(d.date)))].join(", ");
+    // 1 ngày duy nhất → ngày thật (sắp xếp/lọc được); nhiều ngày khác nhau → chuỗi liệt kê.
+    const days = [...new Map(docs.map((d) => [toExcelDay(d.date).getTime(), toExcelDay(d.date)])).values()];
+    const docDate: Date | string = days.length === 1 ? days[0] : days.map(dayText).join(", ");
+    const add = (values: Record<string, unknown>) => {
+      const row = det.addRow(values);
+      rowStatus.set(row.number, g.status);
+      return row;
+    };
     if (!g.parts.length) {
-      det.addRow({ group: g.id, status: STATUS_LABEL[g.status], dept: deptLabel(g.department), docs: docCodes, docDate: docDates, docAmount: g.documentAmount, diff: g.difference });
+      firstRowOfGroup.add(add({ group: g.id, status: STATUS_LABEL[g.status], dept: deptLabel(g.department), docs: docCodes, docDate, docAmount: g.documentAmount, diff: g.difference }).number);
       continue;
     }
     g.parts.forEach((p, i) => {
-      det.addRow({
+      const row = add({
         group: g.id,
         status: STATUS_LABEL[g.status],
         dept: deptLabel(g.department),
-        date: fmtDate(p.date),
+        date: toExcelDay(p.date),
         row: p.rowKey,
         raw: p.rawDepartment,
         desc: p.description,
@@ -571,21 +649,83 @@ export const buildReconciliationWorkbook = async (view: ReconciliationView): Pro
         qty: p.quantity,
         amount: p.amount,
         docs: i === 0 ? docCodes : "",
-        docDate: i === 0 ? docDates : "",
+        docDate: i === 0 ? docDate : null,
         docAmount: i === 0 && docs.length ? g.documentAmount : null,
         diff: i === 0 ? g.difference : null,
         origin: p.origin ? ORIGIN_LABEL[p.origin] : "",
       });
+      if (i === 0) firstRowOfGroup.add(row.number);
     });
   }
+  const centered = new Set([1, 4, 5, 9, 12]);
+  const rightAligned = new Set([10, 13, 14]);
+  const wrapped = new Set([3, 6, 7, 11, 15]);
+  for (let r = 2; r <= det.rowCount; r++) {
+    det.getRow(r).eachCell({ includeEmpty: true }, (cell, col) => {
+      cell.font = FONT;
+      cell.border = firstRowOfGroup.has(r) ? GROUP_TOP : BORDER; // đường kẻ đậm ngăn các nhóm
+      cell.alignment = {
+        vertical: "top",
+        horizontal: rightAligned.has(col) ? "right" : centered.has(col) ? "center" : "left",
+        wrapText: wrapped.has(col),
+      };
+    });
+    const status = rowStatus.get(r);
+    if (status) det.getCell(r, 2).fill = solid(STATUS_FILL[status]);
+  }
   styleHeader(det);
+  det.autoFilter = { from: "A1", to: { row: Math.max(det.rowCount, 2), column: 15 } };
+
+  /* ---------- Sheet 3: Ghi chú (file tự mô tả — tháng nào, của ai, ngưỡng nào) ---------- */
+  const info = wb.addWorksheet("Ghi chú", {
+    pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    properties: { tabColor: { argb: "FFA5A5A5" } },
+  });
+  info.getColumn(1).width = 30;
+  info.getColumn(2).width = 100;
+  const lockedAt = view.reconciliation.lockedAt ? dayText(toExcelDay(view.reconciliation.lockedAt)) : "";
+  const meta: [string, string][] = [
+    ["Nhà cung cấp", view.statement.vendorName],
+    ["Bảng kê", `${view.statement.documentCode} — tháng ${monthLabel(view.statement.month, view.statement.year)}`],
+    ["Trạng thái bảng kê", view.statement.status === "CONFIRMED" ? "Đã xác nhận" : "Nháp"],
+    ["Trạng thái đối chiếu", view.reconciliation.status === "LOCKED" ? `Đã chốt${lockedAt ? ` ngày ${lockedAt}` : ""}` : "Đang mở (chưa chốt)"],
+    ["Ngày lệch cho phép", `${windowDays} ngày giữa ngày dòng bảng kê và ngày giấy`],
+    ["Ngày xuất file", dayText(toExcelDay(new Date()))],
+  ];
+  const writeInfoRow = (label: string, text: string, bold = false) => {
+    const row = info.addRow([label, text]);
+    row.eachCell((cell, col) => {
+      cell.font = { ...FONT, bold: bold || col === 1 };
+      cell.alignment = { vertical: "top", wrapText: true };
+      cell.border = BORDER;
+    });
+    return row;
+  };
+  const title = info.addRow(["ĐỐI CHIẾU BẢNG KÊ CÔNG NỢ ↔ GIẤY TỜ"]);
+  title.getCell(1).font = { ...FONT, bold: true, size: 14, color: { argb: "FF1F4E78" } };
+  title.height = 26;
+  info.addRow([]);
+  meta.forEach(([k, v]) => writeInfoRow(k, v));
+  info.addRow([]);
+  const legendTitle = info.addRow(["Ý nghĩa cột \"Trạng thái\" (sheet Chi tiết)"]);
+  legendTitle.getCell(1).font = { ...FONT, bold: true, color: { argb: "FF1F4E78" } };
+  for (const key of Object.keys(STATUS_LABEL)) {
+    const row = writeInfoRow(STATUS_LABEL[key], STATUS_MEANING[key]);
+    row.getCell(1).fill = solid(STATUS_FILL[key]);
+  }
+  info.addRow([]);
+  const ruleTitle = info.addRow(["Cách đọc số"]);
+  ruleTitle.getCell(1).font = { ...FONT, bold: true, color: { argb: "FF1F4E78" } };
+  writeInfoRow("Chênh", "Chênh = tiền bảng kê − tiền giấy. Dương: bảng kê nhiều hơn giấy; âm: giấy nhiều hơn bảng kê.");
+  writeInfoRow("Tiền giấy / Chênh nhóm", "Ghi MỘT lần ở dòng đầu của mỗi nhóm (nhóm = các dòng bảng kê và giấy nối với nhau). Cộng cả cột sẽ ra đúng tổng giấy, không bị đếm lặp.");
+  writeInfoRow("Cách ghép", "Tạo từ bảng kê / Ghép tay: đã lưu. Máy gợi ý: chỉ là gợi ý chưa lưu. Máy ghép (đã chốt): gợi ý được lưu khi chốt.");
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 };
 
 export const exportReconciliationService = async (id: string, windowDays = DEFAULT_WINDOW_DAYS) => {
   const view = await getReconciliationService(id, windowDays);
-  const buffer = await buildReconciliationWorkbook(view);
+  const buffer = await buildReconciliationWorkbook(view, windowDays);
   const fileName = `Doi chieu bang ke ${monthLabel(view.statement.month, view.statement.year).replace("/", "-")}.xlsx`;
   return { buffer, fileName };
 };

@@ -60,6 +60,8 @@ import {
 } from "../../models/notifications/notification.model";
 import { notifyUsersByDepartment } from "../notifications/notification.service";
 import { withTransaction } from "../../shared/utils/withTransaction";
+// DEV-139: ngày giấy khi tạo bằng bản giấy (quá khứ được, tương lai bị chặn).
+import { resolvePaperDate } from "../../shared/utils/paperDate.util";
 // BR-09 (DEV-097): "Từ ngày/Đến ngày" dạng YYYY-MM-DD hiểu theo ngày giờ VN.
 import { parseDateRangeBound } from "../../shared/utils/Queryparsing.util";
 
@@ -98,6 +100,7 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
     callerDepartment,
     isAdmin,
     canCreateAllDepartments,
+    canMarkCompleted,
   } = payload;
 
   // BR-03 (DEV-092, 2026-09-29): trước đây tin hoàn toàn `department` client
@@ -114,6 +117,16 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
     );
   }
 
+  // DEV-139: "Đã ký, hoàn tất" bỏ qua bước duyệt trong hệ thống (giấy đã ký ngoài đời, nhập bù) — chỉ người có
+  // quyền nhập bù (ADMIN hoặc DOCUMENT_EXCEL_IMPORT); nếu không, người khoa tự "hoàn tất" giấy của mình là vượt duyệt.
+  const markCompleted = payload.markCompleted === true;
+  if (markCompleted && !isAdmin && !canMarkCompleted) {
+    throw ApiError.forbidden("Không có quyền ghi nhận giấy là đã ký, hoàn tất");
+  }
+
+  // DEV-139: ngày giấy (YYYY-MM-DD, giờ VN). Không truyền = hôm nay như cũ. Ngày tương lai bị từ chối (400).
+  const paperCreatedAt = payload.createdAt ? resolvePaperDate(payload.createdAt) : undefined;
+
   const rule = validateDocumentRule(category, subType);
 
   await validateReference({
@@ -128,13 +141,10 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
   // Validate ở đây (KHÔNG chỉ ở DTO) vì đây là ràng buộc PHỤ THUỘC subType
   // — Zod schema không tiện diễn đạt "field X bắt buộc khi field Y = Z" mà
   // không làm rối toàn bộ DTO dùng chung cho mọi loại document.
-  if (subType === DocumentSubType.PROPOSE_REPAIR) {
-    if (!relatedAsset) {
-      throw ApiError.badRequest(
-        "Đề xuất sửa chữa (PROPOSE_REPAIR) bắt buộc phải chọn 1 tài sản liên quan (relatedAsset)",
-      );
-    }
-
+  // DEV-139 (user chốt 2026-12-07): giấy sửa chữa KHÔNG còn bắt buộc chọn tài sản (sửa điện thoại, mạng, kẹt giấy
+  // thường không có trong danh mục tài sản; giấy tạo từ bảng kê DEV-133 cũng không có). Có chọn tài sản thì vẫn kiểm
+  // như cũ; không chọn thì workflow chỉ không tự chuyển trạng thái tài sản (`syncAssetOnDocumentApproved` bỏ qua).
+  if (subType === DocumentSubType.PROPOSE_REPAIR && relatedAsset) {
     const asset = await Asset.findOne({ _id: relatedAsset, isActive: true });
     if (!asset) {
       throw ApiError.badRequest(
@@ -169,7 +179,7 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
     // ĐÂY (không còn check ở ngoài) để tránh double-check thừa/lệch logic.
   }
 
-  const documentCode = await generateDocumentCode(category, department);
+  const documentCode = await generateDocumentCode(category, department, paperCreatedAt);
 
   const referenceArray = buildReferenceArray(referenceTo);
 
@@ -189,7 +199,8 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
     // hệ quả PHỤ chấp nhận được (chỉ ảnh hưởng thẩm mỹ đánh số, KHÔNG ảnh
     // hưởng tính đúng đắn dữ liệu), đổi lại đóng đúng race điều kiện chính
     // (2 đề xuất trùng lặp cho cùng 1 asset).
-    if (subType === DocumentSubType.PROPOSE_REPAIR) {
+    // Giấy ghi nhận "đã ký, hoàn tất" không còn chờ duyệt nên không tranh trạng thái tài sản → không cần dò trùng.
+    if (subType === DocumentSubType.PROPOSE_REPAIR && relatedAsset && !markCompleted) {
       const pendingProposal = await findPendingRepairProposalForAsset(relatedAsset, session);
       if (pendingProposal) {
         throw ApiError.badRequest(
@@ -219,6 +230,8 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
         createdBy: userId,
         referenceTo: referenceArray,
         meta,
+        ...(paperCreatedAt ? { createdAt: paperCreatedAt } : {}),
+        ...(markCompleted ? { workflowStatus: "completed" } : {}),
         relatedAsset:
                   // ⚠️ GIAI ĐOẠN 3 (đính kèm manual) — MANUAL cũng được phép lưu
                   // relatedAsset (không bắt buộc, khác PROPOSE_REPAIR ở trên).
@@ -260,18 +273,21 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
   // CHỦ Ý đặt NGOÀI transaction: đây là side-effect ngoài DB, không thuộc
   // phạm vi transaction MongoDB, và không được phép làm rollback việc tạo
   // document nếu gửi thông báo lỗi.
-  notifyUsersByDepartment(
-    department,
-    {
-      createdBy: userId,
-      type: NotificationType.DOCUMENT_SUBMITTED,
-      title: "Có tài liệu mới",
-      message: `Tài liệu "${title}" vừa được tạo trong phòng ban của bạn`,
-      resourceType: NotificationResourceType.DOCUMENT,
-      resourceId: doc._id,
-    },
-    userId,
-  );
+  // DEV-139: giấy nhập bù đã hoàn tất không báo "có tài liệu mới" (không có việc cho ai làm).
+  if (!markCompleted) {
+    notifyUsersByDepartment(
+      department,
+      {
+        createdBy: userId,
+        type: NotificationType.DOCUMENT_SUBMITTED,
+        title: "Có tài liệu mới",
+        message: `Tài liệu "${title}" vừa được tạo trong phòng ban của bạn`,
+        resourceType: NotificationResourceType.DOCUMENT,
+        resourceId: doc._id,
+      },
+      userId,
+    );
+  }
 
   return doc;
 };

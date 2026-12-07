@@ -13,7 +13,7 @@ import {
   bulkRestoreDocuments,
   bulkFillReports,
 } from "../../controllers/documents/document.controller";
-import { exportDocumentPdf, verifyDocumentPdfExport, getDocumentPaper } from "../../controllers/documents/documentPdf.controller";
+import { exportDocumentPdf, verifyDocumentPdfExport, getDocumentPaper, getPaperDraft } from "../../controllers/documents/documentPdf.controller";
 import { authenticate } from "../../middlewares/auth.middleware";
 import { authorizePermission } from "../../middlewares/authorizePermission.middleware";
 import { loadDocument } from "../../middlewares/loadDocument.middleware";
@@ -21,7 +21,7 @@ import { loadDocument } from "../../middlewares/loadDocument.middleware";
 // `import { validateQuery } from "../middlewares/validate.middleware";`).
 // KHÔNG sửa file middleware này trong task hiện tại — chỉ dùng lại.
 import { validateBody, validateQuery, validateParams } from "../../middlewares/validate.middleware";
-import { CreateDocumentDTO, UpdateDocumentDTO, QueryDocumentDTO, DeleteDocumentsByMonthDTO, BulkFillReportsDTO } from "../../dto/documents/documents.dto";
+import { CreateDocumentDTO, PaperDraftDTO, UpdateDocumentDTO, QueryDocumentDTO, DeleteDocumentsByMonthDTO, BulkFillReportsDTO } from "../../dto/documents/documents.dto";
 import { IdParamDTO, makeIdParamDTO, BulkIdsDTO } from "../../dto/common.dto";
 // import {performanceMiddleware} from "../middlewares/performance.middleware";
 // import {exportDocumentsExcel,exportDocumentsPDF} from "../controllers/document.export.controller";
@@ -38,6 +38,17 @@ router.post(
   authorizePermission("DOCUMENT_CREATE"),
   validateBody(CreateDocumentDTO),
   createDocuments,
+);
+
+// DEV-139 — bản giấy của giấy CHƯA LƯU (gõ thẳng trên tờ giấy ở màn tạo) + nhắc loại giấy. Không ghi DB. Cùng quyền với
+// tạo giấy (`DOCUMENT_CREATE`); quyền theo khoa kiểm trong service như `POST /proposal`. Static path "/paper-draft" nằm
+// ở POST nên không đụng "/:id" (chỉ GET/PUT/DELETE).
+router.post(
+  "/paper-draft",
+  authenticate,
+  authorizePermission("DOCUMENT_CREATE"),
+  validateBody(PaperDraftDTO),
+  getPaperDraft,
 );
 
 // [P1-1a] QueryDocumentDTO đã sửa category/subType thành optional — route list

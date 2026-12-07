@@ -36,6 +36,7 @@ export const createDocuments = catchAsync(async (req: Request, res: Response) =>
     callerDepartment: req.user!.department,
     isAdmin: req.user!.role.isSystemRole === true,
     canCreateAllDepartments: userPermissions.includes(PERMISSIONS.DOCUMENT_CREATE_ALL_DEPARTMENTS),
+    canMarkCompleted: userPermissions.includes(PERMISSIONS.DOCUMENT_EXCEL_IMPORT),
   });
 
   res.status(201).json({

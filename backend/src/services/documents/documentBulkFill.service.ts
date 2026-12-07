@@ -47,8 +47,8 @@ const isBlank = (v: unknown): boolean => v == null || (typeof v === "string" && 
 const isRepresentativeLine = (p: { position?: string } | undefined): boolean => /^đại diện(\s|$)/i.test((p?.position ?? "").trim());
 
 /**
- * [DEV-135] Thêm người đại diện khoa lên đầu `participants` (nếu chưa có dòng "đại diện …") và điền `deviceUser`
- * khi còn trống. Trả `null` nếu không có gì đổi. Không bao giờ ghi đè dữ liệu đã nhập.
+ * [DEV-135] Thêm người đại diện khoa lên đầu `participants` (nếu chưa có dòng "đại diện …"). Trả `null` nếu không có
+ * gì đổi. Không bao giờ ghi đè dữ liệu đã nhập. (DEV-141: không còn điền `deviceUser`.)
  */
 export function applyRepresentative(
   meta: Record<string, any>,
@@ -62,10 +62,7 @@ export function applyRepresentative(
     next.participants = [rep, ...people];
     changed = true;
   }
-  if (isBlank(meta.deviceUser)) {
-    next.deviceUser = rep.fullName;
-    changed = true;
-  }
+  // [DEV-141] Không còn tự điền `deviceUser`: mẫu biên bản của khoa/phòng không in dòng "Họ và tên người sử dụng".
   return changed ? next : null;
 }
 

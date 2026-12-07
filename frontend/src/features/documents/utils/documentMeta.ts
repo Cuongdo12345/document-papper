@@ -121,12 +121,16 @@ export const DEFAULT_REPORT_INSPECTOR: ParticipantFormValue = {
 };
 
 /**
- * [DEV-134/FE-54] Địa điểm lập biên bản tự điền theo khoa/phòng của giấy đề xuất: "Phòng TCKT" → "phòng TCKT"
- * (chữ Phòng/Khoa/Bộ phận đầu câu viết thường để đọc liền sau "tại"). Thiếu tên khoa → "" (không bịa).
+ * [DEV-134/FE-54, đổi 2026-12-07] Địa điểm lập biên bản tự điền theo khoa/phòng của giấy đề xuất, GIỮ NGUYÊN chữ hoa:
+ * "Phòng TCKT" → "Phòng TCKT" ("tại Phòng TCKT gồm:" — user chốt viết hoa). Thiếu tên khoa → "" (không bịa).
  * Backend có hàm cùng tên ở `services/documents/documentForm.template.ts`: đổi quy tắc thì đổi cả hai.
  */
 export function reportLocationFromDepartment(dept: { name?: string | null; shortName?: string | null } | null | undefined): string {
-  const unit = (dept?.shortName ?? "").trim() || (dept?.name ?? "").trim();
+  return (dept?.shortName ?? "").trim() || (dept?.name ?? "").trim();
+}
+
+/** Tên đơn vị đứng GIỮA câu ("đại diện phòng Điều dưỡng"): chữ Phòng/Khoa/Bộ phận ở đầu viết thường. */
+function unitMidSentence(unit: string): string {
   return unit.replace(/^(Phòng|Khoa|Bộ phận)(?=\s|$)/, (word) => word.toLowerCase());
 }
 
@@ -159,7 +163,7 @@ export function reportRepresentativeFromDepartment(dept: ReportDepartmentInfo | 
   if (!dept || !isDepartmentReport(dept)) return null;
   const fullName = (dept.representativeName ?? "").trim();
   if (!fullName) return null;
-  const place = reportLocationFromDepartment(dept);
+  const place = unitMidSentence(reportLocationFromDepartment(dept));
   return { salutation: (dept.representativeSalutation ?? "").trim(), fullName, position: place ? `đại diện ${place}` : "đại diện" };
 }
 
@@ -187,12 +191,13 @@ export function reportDefaultsFromProposal(
   proposalMeta: DocumentMeta | undefined,
   proposalDepartment: ReportDepartmentInfo | null | undefined,
 ): MetaFormValues {
-  // Biên bản của khoa/phòng (DEV-135): người đại diện khoa (nếu đã nhập) đứng trước người kiểm tra, và cũng là "người sử dụng" mặc định.
+  // Biên bản của khoa/phòng (DEV-135): người đại diện khoa (nếu đã nhập) đứng trước người kiểm tra.
   const representative = reportRepresentativeFromDepartment(proposalDepartment);
   return {
     location: reportLocationFromDepartment(proposalDepartment),
     participants: [...(representative ? [representative] : []), { ...DEFAULT_REPORT_INSPECTOR }],
-    deviceUser: representative?.fullName ?? "",
+    // DEV-141: mẫu biên bản của khoa không có dòng "Họ và tên người sử dụng" → không điền sẵn.
+    deviceUser: "",
     inspectedDevices: getProposalRows(proposalMeta)
       .map((r) => ({ name: r.name.trim() }))
       .filter((d) => d.name),

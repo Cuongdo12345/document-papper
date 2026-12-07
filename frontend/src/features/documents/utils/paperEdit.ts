@@ -157,7 +157,9 @@ export function paperEditToMeta(document: Pick<Document, "subType" | "meta">, pa
   // Người chỉ có danh xưng/chức danh mà thiếu họ tên sẽ bị bỏ khi lưu (bản giấy không in họ) → báo lỗi thay vì mất chữ âm thầm.
   const errors: string[] = [];
   state.participants.forEach((p, index) => {
-    if (!p.fullName.trim() && (p.position.trim() || p.salutation.trim())) errors.push(`Người ${index + 1}: nhập họ tên`);
+    // Dòng đại diện khoa còn trống (DEV-141: bản giấy luôn có sẵn, chưa gõ gì) thì bỏ qua, không bắt buộc.
+    const blankRepresentative = !p.fullName.trim() && !p.salutation.trim() && /^đại diện(\s|$)/i.test(p.position.trim());
+    if (!p.fullName.trim() && !blankRepresentative && (p.position.trim() || p.salutation.trim())) errors.push(`Người ${index + 1}: nhập họ tên`);
   });
   if (errors.length > 0) return { ok: false, errors };
 

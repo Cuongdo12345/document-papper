@@ -241,7 +241,7 @@ describe("E2E — Sửa tài liệu mọi khoa, điền hàng loạt biên bản
         expect(res.status).toBe(200);
         expect(res.body.data.updatedIds).toEqual([reportId]);
         const meta = (await Document.findById(reportId).lean())!.meta as any;
-        expect(meta.location).toBe("phòng KB-TEST");
+        expect(meta.location).toBe("Phòng KB-TEST");
         expect(meta.inspectionResult).toBe("Hết mực");
       });
 
@@ -301,7 +301,7 @@ describe("E2E — Sửa tài liệu mọi khoa, điền hàng loạt biên bản
         expect(((await Document.findById(reportId).lean())!.meta as any).deviceUser).toBeUndefined();
       });
 
-      it("biên bản của khoa: thêm dòng đại diện lên đầu + người sử dụng; biên bản KHTH không đổi", async () => {
+      it("biên bản của khoa: thêm dòng đại diện lên đầu (không thêm người sử dụng — DEV-141); biên bản KHTH không đổi", async () => {
         const res = await send("cross_a", [reportId, khthReportId]);
         expect(res.status).toBe(200);
         expect(res.body.data.updatedIds).toEqual([reportId]);
@@ -309,7 +309,7 @@ describe("E2E — Sửa tài liệu mọi khoa, điền hàng loạt biên bản
 
         const meta = (await Document.findById(reportId).lean())!.meta as any;
         expect(meta.participants).toEqual([{ salutation: "Bà", fullName: "Mai Nhã Uyên", position: "đại diện phòng KB-TEST" }, cuong]);
-        expect(meta.deviceUser).toBe("Mai Nhã Uyên");
+        expect(meta.deviceUser).toBeUndefined();
         expect(meta.inspectionResult).toBe("Hỏng");
 
         const khthMeta = (await Document.findById(khthReportId).lean())!.meta as any;
@@ -324,10 +324,10 @@ describe("E2E — Sửa tài liệu mọi khoa, điền hàng loạt biên bản
         expect(((await Document.findById(reportId).lean())!.meta as any).participants).toHaveLength(2);
       });
 
-      it("bản giấy: có dòng 'Họ và tên người sử dụng' với biên bản khoa, không có với biên bản KHTH", async () => {
+      it("bản giấy: có dòng đại diện, KHÔNG có dòng 'Họ và tên người sử dụng' (mẫu khoa DEV-141) — cả biên bản khoa lẫn KHTH", async () => {
         const dept = await request(app).get(`/api/documents/${reportId}/paper`).set(as("admin_a"));
         const lines = dept.body.data.paper.blocks.map((b: any) => b.text ?? "");
-        expect(lines).toContain("Họ và tên người sử dụng: Mai Nhã Uyên");
+        expect(lines.some((l: string) => l.startsWith("Họ và tên người sử dụng"))).toBe(false);
         expect(lines).toContain("- Bà Mai Nhã Uyên - đại diện phòng KB-TEST");
 
         const khth = await request(app).get(`/api/documents/${khthReportId}/paper`).set(as("admin_a"));
@@ -358,7 +358,8 @@ describe("E2E — Sửa tài liệu mọi khoa, điền hàng loạt biên bản
       expect(paper.title).toBe("BIÊN BẢN");
       expect(paper.signers).toEqual(["NGƯỜI SỬ DỤNG", "NGƯỜI KIỂM TRA"]);
       const lines = paper.blocks.map((b: any) => b.text ?? "").join("\n");
-      expect(lines).toContain("tại khoa B bao gồm:");
+      expect(lines).toContain("tại khoa B gồm:"); // DEV-141: biên bản của khoa luôn dùng mẫu "gồm:"
+      expect(paper.subtitle).toBe("Kiểm tra tình trạng hư hỏng của trang thiết bị");
       expect(lines).toContain("- Máy in Canon");
       expect(lines).toContain("Hướng khắc phục: Đề xuất liên hệ công ty");
     });

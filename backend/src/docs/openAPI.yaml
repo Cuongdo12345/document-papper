@@ -1539,6 +1539,17 @@ paths:
         → 400. Mỗi giấy đề xuất chỉ có **1 biên bản đang hoạt động cùng loại**:
         lập thêm → **409** (kiểm tra trong transaction). Biên bản tạo ra ở dạng
         bản nháp (chưa gửi workflow).
+
+        [DEV-139, 2026-12-07] Tạo bằng bản giấy: `createdAt` (ngày giấy
+        `YYYY-MM-DD`, giờ VN) cho nhập bù giấy cũ — quá khứ được, không giới hạn
+        lùi; ngày tương lai hoặc sai định dạng → 400; mã giấy sinh theo năm của
+        ngày này. Không gửi = hôm nay như cũ. `markCompleted: true` ghi nhận giấy
+        "đã ký, hoàn tất" (`workflowStatus: completed`, không báo "có tài liệu
+        mới") — chỉ ADMIN hoặc người có `DOCUMENT_EXCEL_IMPORT`, nếu không → 403.
+        Giấy sửa chữa (`PROPOSE_REPAIR`) KHÔNG còn bắt buộc `relatedAsset`: có chọn
+        thì kiểm như cũ (tài sản tồn tại, chưa thanh lý/mất, không có giấy sửa chữa
+        khác đang chờ duyệt), không chọn thì khi duyệt xong hệ thống không đổi
+        trạng thái tài sản nào.
       requestBody:
         required: true
         content:
@@ -1567,6 +1578,36 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/documents/paper-draft:
+    post:
+      tags: [Documents]
+      summary: >-
+        Bản giấy của giấy CHƯA LƯU + nhắc loại giấy (DEV-139, 2026-12-07) — permission
+        DOCUMENT_CREATE, quyền theo khoa như tạo giấy
+      description: >
+        Dựng bản giấy (`PaperModel`, đúng `buildPaperModel` của `GET /documents/{id}/paper` và PDF) cho giấy đề
+        xuất/biên bản đang gõ ở màn tạo mới. KHÔNG ghi DB. Trả thêm: `hints` (nhắc chọn loại giấy theo DEV-133 mục
+        4.2bis, chỉ nhắc), `duplicates` (giấy đã lưu cùng khoa + loại + ngày + trùng tên thiết bị),
+        `sameDayInkProposals` (giấy thay mực cùng khoa + ngày, chỉ khi đang lập giấy thay mực có linh kiện máy in),
+        `existingReport` (biên bản: giấy đề xuất đã có biên bản đang hoạt động). Khoa khác khoa của người gọi cần
+        ADMIN hoặc `DOCUMENT_CREATE_ALL_DEPARTMENTS` (403). Biên bản kiểm `referenceTo` như lúc tạo (sai loại, khác khoa,
+        đã xoá → 400). `createdAt` ngày tương lai → 400. `category: REFERENCE` (MANUAL) không có bản giấy → 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaperDraftRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaperDraftResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /api/documents:
     get:
@@ -6403,7 +6444,7 @@ paths:
   /api/supplier-statements/{id}/reconciliation/export:
     get:
       tags: [Supplier Statements]
-      summary: Xuất Excel đối chiếu — sheet "Tổng theo khoa" + "Chi tiết" (permission SUPPLIER_STATEMENT_RECONCILE)
+      summary: Xuất Excel đối chiếu — sheet "Tổng theo khoa" + "Chi tiết" + "Ghi chú" (permission SUPPLIER_STATEMENT_RECONCILE)
       parameters:
         - $ref: "#/components/parameters/IdParam"
         - name: windowDays
@@ -7683,6 +7724,11 @@ paths:
       description: >
         User không phải ADMIN bị ép cứng filter theo `department` của chính
         mình (không đổi được qua query string).
+        [DEV-137] Cuối file có 5 dòng tổng (công thức Excel): sạc mực, dự trù,
+        sửa chữa ghi trên giấy đề xuất, sửa chữa/thay thế ghi trên biên bản, và
+        TỔNG CỘNG = cộng 4 nhóm. "Kiểm tra" + "Tiền kiểm tra" chỉ ghi ở dòng đầu
+        của mỗi giấy. Lọc `month`/`year` tính theo giờ VN, hết tháng = 00:00
+        ngày 1 tháng sau (loại trừ).
       parameters:
         - name: department
           in: query
@@ -9513,7 +9559,98 @@ components:
           additionalProperties: true
         relatedAsset:
           type: string
-          description: Bắt buộc khi subType = PROPOSE_REPAIR
+          description: >
+            Không bắt buộc (DEV-139; trước đây bắt buộc khi subType = PROPOSE_REPAIR). Có thì phải là tài sản
+            tồn tại, chưa thanh lý/mất.
+        createdAt:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          example: "2026-09-29"
+          description: >
+            (DEV-139) Ngày ghi trên giấy, giờ VN. Quá khứ được, tương lai → 400. Không gửi = hôm nay.
+        markCompleted:
+          type: boolean
+          description: >
+            (DEV-139) Ghi nhận giấy đã ký ngoài đời, hoàn tất ngay. Chỉ ADMIN hoặc người có DOCUMENT_EXCEL_IMPORT (403 nếu không).
+
+    PaperDraftRequest:
+      type: object
+      required: [category, subType, department]
+      properties:
+        category: { type: string, enum: [PROPOSAL, REPORT] }
+        subType:
+          type: string
+          enum: [PROPOSE_REPAIR, PROPOSE_INK, PROPOSE_PROCUREMENT, CHECK_DAMAGE, CONFIRM_STATUS]
+        department: { $ref: "#/components/schemas/ObjectIdRef" }
+        createdAt:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          description: Ngày giấy (giờ VN); không gửi = hôm nay; tương lai → 400
+        referenceTo:
+          type: string
+          description: Biên bản — id giấy đề xuất
+        referenceMeta:
+          type: object
+          additionalProperties: true
+          description: |
+            DEV-140 — biên bản lập CÙNG LÚC với giấy đề xuất chưa lưu: `meta` của giấy đề xuất đang gõ, dùng khi chưa có `referenceTo`
+            (thiết bị trên biên bản lấy từ đây). Chỉ để xem trước; lưu thật biên bản (`POST /documents/proposal`) vẫn bắt buộc `referenceTo`.
+        meta:
+          type: object
+          additionalProperties: true
+          description: Nội dung đang gõ (giấy đề xuất dùng `items[{deviceName, quantity, note}]` để nhắc loại giấy và dò trùng)
+
+    PaperDraftResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            paper: { $ref: "#/components/schemas/PaperModel" }
+            hints:
+              type: array
+              items:
+                type: object
+                properties:
+                  code: { type: string, enum: [LOOKS_LIKE_INK, LOOKS_LIKE_REPAIR, LOOKS_LIKE_PROCUREMENT, PRINTER_PART, COMPUTER_PART] }
+                  level: { type: string, enum: [info, warning] }
+                  message: { type: string }
+                  suggestedSubType: { type: string, description: Loại giấy nên dùng (khi nhắc đổi loại) }
+                  suggestedReportSubType: { type: string, description: Biên bản nên lập sau khi lưu giấy }
+                  rows: { type: array, items: { type: integer }, description: Số thứ tự (từ 1) các dòng gây ra nhắc }
+            duplicates:
+              type: array
+              items: { $ref: "#/components/schemas/DraftDocumentRef" }
+            sameDayInkProposals:
+              type: array
+              items:
+                allOf:
+                  - { $ref: "#/components/schemas/DraftDocumentRef" }
+                  - type: object
+                    properties:
+                      hasReport: { type: boolean }
+            existingReport:
+              nullable: true
+              allOf:
+                - { $ref: "#/components/schemas/DraftDocumentRef" }
+            department:
+              type: object
+              description: DEV-140 — khoa/phòng của giấy (điền sẵn địa điểm + người đại diện cho biên bản lập cùng lúc)
+              properties:
+                name: { type: string }
+                code: { type: string }
+                shortName: { type: string, nullable: true }
+                representativeSalutation: { type: string, nullable: true }
+                representativeName: { type: string, nullable: true }
+
+    DraftDocumentRef:
+      type: object
+      properties:
+        id: { type: string }
+        documentCode: { type: string }
+        title: { type: string }
 
     UpdateDocumentRequest:
       type: object

@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useForm, type Control, type FieldErrors, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AppModal } from "@/components/shared/AppModal";
 import { Button } from "@/components/ui/button";
+import { CreateReportPaper } from "@/features/documents/components/CreateReportPaper";
 import { DocumentMetaFields } from "@/features/documents/components/DocumentMetaFields";
 import { useCreateDocument } from "@/features/documents/hooks/useCreateDocument";
 import {
@@ -41,10 +43,12 @@ interface CreateReportModalProps {
  * Gọi `POST /documents/proposal` với `category: "REPORT"` + `referenceTo`. Biên bản thuộc cùng khoa với giấy đề xuất
  * (backend bắt buộc); người khoa khác cần `DOCUMENT_CREATE_ALL_DEPARTMENTS`, thiếu quyền thì backend trả 403.
  * Biên bản tạo ra là bản nháp, chưa gửi workflow. `key={proposal._id}` ở nơi gọi để remount khi đổi tài liệu.
+ * [DEV-139/FE-56] Mặc định gõ thẳng lên tờ biên bản ("Bản giấy", `CreateReportPaper`); form cũ giữ làm "Biểu mẫu".
  */
 export function CreateReportModal({ open, onClose, proposal }: CreateReportModalProps) {
   const navigate = useNavigate();
   const createMutation = useCreateDocument();
+  const [mode, setMode] = useState<"paper" | "form">("paper");
 
   const reportSubType = REPORT_SUBTYPE_FOR_PROPOSAL[proposal.subType];
 
@@ -82,7 +86,44 @@ export function CreateReportModal({ open, onClose, proposal }: CreateReportModal
   }
 
   return (
-    <AppModal open={open} onClose={onClose} title="Lập biên bản" size="lg">
+    <AppModal open={open} onClose={onClose} title="Lập biên bản" size={mode === "paper" ? "xl" : "lg"}>
+      <div role="tablist" aria-label="Cách nhập" className="mb-3 flex w-fit gap-1 rounded-md border border-border bg-muted p-1">
+        {(
+          [
+            ["paper", "Bản giấy"],
+            ["form", "Biểu mẫu"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={mode === value}
+            onClick={() => setMode(value)}
+            className={`rounded px-3 py-1 text-sm ${mode === value ? "bg-background font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {mode === "paper" ? (
+        <>
+          <p className="mb-3 text-sm text-muted-foreground">
+            Lập biên bản cho giấy đề xuất <strong className="text-foreground">{proposal.documentCode}</strong> của {proposal.department?.name}. Gõ thẳng lên tờ biên bản:
+            thiết bị, người kiểm tra và địa điểm đã điền sẵn (sửa được); điền kết quả kiểm tra và hướng khắc phục.
+          </p>
+          <CreateReportPaper
+            proposal={proposal}
+            reportSubType={reportSubType}
+            onCancel={onClose}
+            onCreated={(reportId) => {
+              onClose();
+              navigate(`/app/documents/${reportId}`);
+            }}
+          />
+        </>
+      ) : (
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <p className="text-sm text-muted-foreground">
           Lập biên bản cho giấy đề xuất <strong className="text-foreground">{proposal.documentCode}</strong> của{" "}
@@ -126,6 +167,7 @@ export function CreateReportModal({ open, onClose, proposal }: CreateReportModal
           </Button>
         </div>
       </form>
+      )}
     </AppModal>
   );
 }

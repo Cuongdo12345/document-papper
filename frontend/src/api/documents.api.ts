@@ -8,6 +8,8 @@ import type {
   Document,
   DocumentVersion,
   GetDocumentsParams,
+  PaperDraftRequest,
+  PaperDraftResult,
   PaperModel,
   UpdateDocumentRequest,
 } from "@/types/document.types";
@@ -64,6 +66,13 @@ export function bulkRestoreDocuments(ids: string[]): Promise<AxiosResponse<{ suc
 /** [DEV-126/FE-49] Điền hàng loạt thông tin biên bản. Quyền theo khoa kiểm từng biên bản ở backend. */
 export function bulkFillReports(body: BulkFillReportsRequest): Promise<AxiosResponse<{ success: true; message: string; data: BulkFillReportsResult }>> {
   return axiosInstance.post("/documents/bulk-fill-reports", body);
+}
+
+/** [DEV-139/FE-56] Bản giấy của giấy CHƯA LƯU + nhắc loại giấy (không ghi DB). */
+export function getPaperDraft(
+  body: PaperDraftRequest,
+): Promise<AxiosResponse<{ success: true; message: string; data: PaperDraftResult }>> {
+  return axiosInstance.post("/documents/paper-draft", body);
 }
 
 /** [DEV-126/FE-49] Bản giấy theo mẫu giấy để xem trước (`paper` null với loại không có mẫu, VD MANUAL). */

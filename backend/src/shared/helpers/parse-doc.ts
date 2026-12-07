@@ -88,6 +88,25 @@ export const parseInspectionJSONLike = (text?: string) => {
 };
 
 /**
+ * Thành tiền của 1 hạng mục đã lưu — DÙNG CHUNG cho mọi chỗ cộng tiền khi export.
+ * Ưu tiên `totalPrice` đã lưu (đúng số in trên giấy/PDF và số đối chiếu bảng kê — vd 3 × 66.667 lưu
+ * 200.000 chứ không phải 200.001) — KỂ CẢ khi bằng 0. Chỉ khi hạng mục KHÔNG có `totalPrice` (hoặc không phải số)
+ * mới lấy `quantity × unitPrice`. (DEV-138: bản trước coi 0 là "thiếu" nên giấy PR-PTCHC-2026-0050, đơn giá 500.000
+ * nhưng tiền lưu 0, bị cộng 500.000 — chính là khoản lệch tháng 9 với bảng kê.)
+ * Luôn trả số hữu hạn: thiếu số lượng/đơn giá → 0, KHÔNG trả NaN (1 hạng mục thiếu trường từng làm
+ * NaN lan sang toàn bộ dòng tổng).
+ */
+export const itemAmount = (item: any): number => {
+  const raw = item?.totalPrice;
+  if (raw !== null && raw !== undefined && raw !== "") {
+    const stored = Number(raw);
+    if (Number.isFinite(stored)) return stored; // kể cả 0 (DEV-138): dòng bảng kê 0 đồng lưu totalPrice 0 dù có đơn giá
+  }
+  const computed = (Number(item?.quantity) || 0) * (Number(item?.unitPrice) || 0);
+  return Number.isFinite(computed) ? computed : 0;
+};
+
+/**
  * Kiểm tra chuỗi để export phần excel theo format.
  *
  * KHÁC với `parseInspectionJSONLike` (điểm NHẬP dữ liệu từ người dùng), hàm
@@ -119,7 +138,7 @@ export const buildInspectionText = (items: any[]) => {
         );
       }
 
-      const itemTotal = quantity * unitPrice;
+      const itemTotal = itemAmount(item);
       total += itemTotal;
 
       return `${item.description || ""} | SL:${quantity} | ${unitPrice}`;
