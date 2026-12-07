@@ -532,10 +532,6 @@ describe("document.service — getDocumentVersionsService (Roadmap A4)", () => {
     const populateMock = jest.fn().mockResolvedValue([{ versionNumber: 2 }, { versionNumber: 1 }]);
     mockedDocumentVersion.find.mockReturnValue({ sort: sortMock, populate: populateMock });
     sortMock.mockReturnValue({ populate: populateMock });
-    // DEV-130: hàm kiểm category của tài liệu trước khi đọc lịch sử bản.
-    (findDocumentById as jest.Mock).mockReturnValue({
-      select: () => ({ lean: () => Promise.resolve({ category: "PROPOSAL" }) }),
-    });
 
     const DOC_ID = "6a0000000000000000000010";
     const result = await getDocumentVersionsService(DOC_ID);
@@ -545,34 +541,14 @@ describe("document.service — getDocumentVersionsService (Roadmap A4)", () => {
     expect(populateMock).toHaveBeenCalledWith("editedBy", "fullName username");
     expect(result).toEqual([{ versionNumber: 2 }, { versionNumber: 1 }]);
   });
-
-  it("DEV-130: tài liệu là bảng kê công nợ (STATEMENT) → 400, không đọc lịch sử bản", async () => {
-    (findDocumentById as jest.Mock).mockReturnValue({
-      select: () => ({ lean: () => Promise.resolve({ category: "STATEMENT" }) }),
-    });
-
-    await expect(getDocumentVersionsService("6a0000000000000000000010")).rejects.toMatchObject({
-      status: 400,
-    });
-    expect(mockedDocumentVersion.find).not.toHaveBeenCalled();
-  });
 });
 
-// DEV-130 (đợt 1) — route tài liệu CHUNG không được trả/sửa bảng kê công nợ.
-describe("document.service — chặn STATEMENT ở route chung (DEV-130 đợt 1)", () => {
+// DEV-130 (đợt 1) — danh sách tài liệu mặc định chỉ lấy giấy tờ nghiệp vụ.
+// [DEV-133 đợt 5] Bỏ các ca "chặn STATEMENT" (chi tiết/sửa/lịch sử bản → 400): bảng kê không còn trong `documents`,
+// chốt chặn đã gỡ; `category=STATEMENT` nay bị DTO chặn (e2e `document-statement-guard`).
+describe("document.service — danh sách mặc định chỉ giấy tờ nghiệp vụ (DEV-130 đợt 1)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-  });
-
-  it("danh sách: client truyền category=STATEMENT → 400, không query DB", async () => {
-    await expect(
-      getAllDocumentsService({
-        query: { page: 1, limit: 10, category: "STATEMENT" } as any,
-        callerDepartment: undefined,
-        isAdmin: true,
-      } as any),
-    ).rejects.toMatchObject({ status: 400 });
-    expect(mockedFindDocuments).not.toHaveBeenCalled();
   });
 
   it("danh sách: không truyền category → filter chỉ gồm giấy tờ nghiệp vụ (PROPOSAL/REPORT/REFERENCE)", async () => {
@@ -587,37 +563,6 @@ describe("document.service — chặn STATEMENT ở route chung (DEV-130 đợt 
 
     const filter = mockedFindDocuments.mock.calls[0][0];
     expect(filter.category).toEqual({ $in: ["PROPOSAL", "REPORT", "REFERENCE"] });
-  });
-
-  it("chi tiết: tài liệu là bảng kê → 400", async () => {
-    // `findActiveDocument(id).populate(...)...` rồi `await` — giả lập chuỗi có `then`.
-    const chain: any = {
-      populate: jest.fn().mockReturnThis(),
-      then: (resolve: any) => resolve({ category: "STATEMENT" }),
-    };
-    (findActiveDocument as jest.Mock).mockReturnValue(chain);
-
-    await expect(getDocumentDetailService("6a0000000000000000000010")).rejects.toMatchObject({
-      status: 400,
-    });
-  });
-
-  it("sửa: tài liệu là bảng kê → 400, không ghi gì", async () => {
-    mockedGetActiveDocumentOrFail.mockResolvedValue({
-      _id: "6a0000000000000000000010",
-      category: "STATEMENT",
-      isActive: true,
-    });
-
-    await expect(
-      updateDocumentService({
-        id: "6a0000000000000000000010",
-        userId: "6a0000000000000000000099",
-        isAdmin: true,
-        updateData: { title: "x" },
-      } as any),
-    ).rejects.toMatchObject({ status: 400 });
-    expect(mockedWithTransaction).not.toHaveBeenCalled();
   });
 });
 

@@ -4,18 +4,15 @@ import {
   DocumentSubType,
 } from "../../models/documents/document.model";
 
-// DEV-130 (đợt 1): `Partial` — `SUPPLIER_STATEMENT` (bảng kê công nợ) CỐ Ý không có luật
-// ở đây, nên không tạo được qua `POST /documents/proposal` (`validateDocumentRule` trả
-// 400 "Loại giấy không hợp lệ"); bảng kê chỉ tạo qua route nhập riêng (đợt 4).
-export const DOCUMENT_RULES: Partial<
-  Record<
-    DocumentSubType,
-    {
-      category: DocumentCategory;
-      requireReference?: boolean;
-      referenceSubType?: DocumentSubType;
-    }
-  >
+// [DEV-133 đợt 5] Trở lại `Record` đầy đủ (DEV-130 từng đổi sang `Partial` vì `SUPPLIER_STATEMENT` cố ý không có
+// luật; loại đó đã bỏ khỏi enum) — thêm loại giấy mới mà quên luật sẽ báo lỗi biên dịch.
+export const DOCUMENT_RULES: Record<
+  DocumentSubType,
+  {
+    category: DocumentCategory;
+    requireReference?: boolean;
+    referenceSubType?: DocumentSubType;
+  }
 > = {
   // ===== BIÊN BẢN =====
   CHECK_DAMAGE: {

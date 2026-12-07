@@ -7,6 +7,7 @@ import cookieParser from "cookie-parser";
 import { randomUUID } from "crypto";
 
 import documentRoutes from "./routes/documents/document.route";
+import supplierStatementRoutes from "./routes/documents/supplierStatement.routes";
 import departmentRoutes from "./routes/departments/department.routes";
 import authRoutes from "./routes/auth/auth.routes";
 import userRoutes from "./routes/users/user.routes";
@@ -118,6 +119,8 @@ setupSwagger(app);
    🚀 ROUTES
 ================================= */
 app.use("/api/documents", documentRoutes);
+// DEV-130 đợt 4: bảng kê công nợ nhà cung cấp (quyền SUPPLIER_STATEMENT_*; DEV-133: lưu ở SupplierStatement/Line).
+app.use("/api/supplier-statements", supplierStatementRoutes);
 app.use("/api/departments", departmentRoutes);
 app.use("/api/auths", authRoutes);
 app.use("/api/users", userRoutes);

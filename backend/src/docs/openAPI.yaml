@@ -82,6 +82,12 @@ tags:
     description: >
       Roadmap B4 (2026-09-16) — Hợp đồng bảo trì/bảo hành ký với 1 Vendor,
       áp dụng cho nhiều Asset cùng lúc. Cảnh báo tự động khi sắp hết hạn.
+  - name: Supplier Statements
+    description: >
+      DEV-130 (2026-12-04) — Bảng kê công nợ nhà cung cấp hằng tháng. [DEV-133, 2026-12-05] lưu ở bảng riêng
+      SupplierStatement + SupplierStatementLine (trước: Document category STATEMENT); hợp đồng API không đổi.
+      Quyền riêng SUPPLIER_STATEMENT_VIEW / IMPORT / UPDATE. [DEV-133 đợt 6] Đối chiếu bảng kê ↔ giấy tờ:
+      /{id}/reconciliation…, quyền SUPPLIER_STATEMENT_RECONCILE (huỷ chốt: phải là ADMIN).
   - name: System Design
     description: >
       DEV-073 (2026-09-21) — bản đồ module/model/quan hệ dữ liệu nội bộ,
@@ -6105,6 +6111,393 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
 
   # ================= VENDORS (Roadmap B4, 2026-09-16) =================
+  # [DEV-130 đợt 4, 2026-12-04] Bảng kê công nợ nhà cung cấp. [DEV-133 đợt 3, 2026-12-05] lưu ở bảng riêng
+  # SupplierStatement (đầu) + SupplierStatementLine (dòng) — trước nằm trong Document (category STATEMENT, meta).
+  # Quyền RIÊNG SUPPLIER_STATEMENT_*. Mặc định có ở ADMIN, IT, PHONG_VAT_TU_TTB.
+  /api/supplier-statements/template:
+    get:
+      tags: [Supplier Statements]
+      summary: Tải file Excel mẫu trống (permission SUPPLIER_STATEMENT_VIEW)
+      description: 2 sheet dữ liệu ("Bảng kê VPP và sửa chữa", "Bảng kê linh kiện") + sheet "Hướng dẫn".
+      responses:
+        "200":
+          description: File .xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/supplier-statements/import/preview:
+    post:
+      tags: [Supplier Statements]
+      summary: Xem trước file bảng kê, KHÔNG ghi DB (permission SUPPLIER_STATEMENT_IMPORT)
+      description: >
+        Đọc 2 sheet, đối chiếu tổng với "Tổng cộng ghi trên PDF", gán khoa theo tên gọi khác (Department.aliases),
+        chia đều tiền dòng nhiều phòng, phân nhóm, trả lỗi (chặn lưu) và cảnh báo từng dòng. Có `vendorId` thì
+        thêm cảnh báo đơn giá lệch lần trước và báo `existing` (bảng kê cùng tháng đang có: DRAFT sẽ bị ghi đè,
+        CONFIRMED sẽ bị chặn).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: ".xlsx, tối đa 5MB" }
+                vendorId: { type: string, description: ObjectId nhà cung cấp (không bắt buộc) }
+      responses:
+        "200":
+          description: Kết quả xem trước
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/SupplierStatementPreview" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/supplier-statements/import:
+    post:
+      tags: [Supplier Statements]
+      summary: Lưu NHÁP bảng kê từ file (permission SUPPLIER_STATEMENT_IMPORT)
+      description: >
+        Máy chủ đọc lại file (không nhận dòng dữ liệu từ trình duyệt). Còn lỗi → 400 kèm `details` (tối đa 20 lỗi).
+        Chưa có tháng này → 201 tạo mới; đang là nháp → 200 ghi đè (thay toàn bộ dòng; từ DEV-133 KHÔNG còn lưu bản cũ
+        vào lịch sử phiên bản); đã xác nhận → 409. File gốc lưu thành bản ghi Upload, trỏ từ `SupplierStatement.sourceFile`.
+        Bảng kê thuộc Phòng KHTH-VTTBYT, mã tiền tố BK.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, vendorId]
+              properties:
+                file: { type: string, format: binary }
+                vendorId: { type: string }
+      responses:
+        "200":
+          description: Đã ghi đè bản nháp cùng tháng
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/SupplierStatementSummary" }
+        "201":
+          description: Đã tạo bản nháp
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/SupplierStatementSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/supplier-statements:
+    get:
+      tags: [Supplier Statements]
+      summary: Danh sách bảng kê, mới nhất trước, không kèm dòng chi tiết (permission SUPPLIER_STATEMENT_VIEW)
+      parameters:
+        - { name: year, in: query, schema: { type: integer, minimum: 2000, maximum: 2100 } }
+        - { name: vendor, in: query, schema: { type: string }, description: ObjectId nhà cung cấp }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/SupplierStatementSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/supplier-statements/{id}:
+    get:
+      tags: [Supplier Statements]
+      summary: Chi tiết bảng kê + dòng (lọc phần/khoa/nhóm) + tổng theo khoa/nhóm (permission SUPPLIER_STATEMENT_VIEW)
+      description: Tổng theo khoa/nhóm luôn tính trên CẢ bảng kê; bộ lọc chỉ áp cho `lines`.
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+        - { name: section, in: query, schema: { type: string, enum: [VPP, LINH_KIEN] } }
+        - { name: department, in: query, schema: { type: string } }
+        - { name: group, in: query, schema: { type: string, enum: [PRINT_SUPPLIES, REPAIR, NETWORK_ELECTRICAL, CAMERA_PHONE, PC_COMPONENTS, PERIPHERALS, OTHER] } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/SupplierStatementDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Supplier Statements]
+      summary: Xoá mềm bản NHÁP (permission SUPPLIER_STATEMENT_UPDATE)
+      description: Đã xác nhận → 409. File gốc giữ lại.
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200": { description: Đã xoá }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/supplier-statements/{id}/source-file:
+    get:
+      tags: [Supplier Statements]
+      summary: Tải file Excel gốc đã nhập lần cuối (permission SUPPLIER_STATEMENT_VIEW)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: File gốc
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/supplier-statements/{id}/confirm:
+    post:
+      tags: [Supplier Statements]
+      summary: Xác nhận bảng kê DRAFT → CONFIRMED (permission SUPPLIER_STATEMENT_IMPORT)
+      description: Còn dòng chưa gán khoa → 400; đã xác nhận → 409.
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/SupplierStatementSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/supplier-statements/{id}/unconfirm:
+    post:
+      tags: [Supplier Statements]
+      summary: Huỷ xác nhận CONFIRMED → DRAFT (permission SUPPLIER_STATEMENT_UPDATE + phải là ADMIN)
+      description: Người có SUPPLIER_STATEMENT_UPDATE nhưng không phải ADMIN → 403 (DEV-130 mục 12.3). Chưa xác nhận → 409.
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200": { description: OK }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/supplier-statements/{id}/lines/{rowKey}:
+    patch:
+      tags: [Supplier Statements]
+      summary: Sửa khoa / nhóm / ghi chú 1 dòng khi còn nháp (permission SUPPLIER_STATEMENT_UPDATE)
+      description: >
+        `departmentIds` thay toàn bộ phần chia (chia đều theo thứ tự, phần lẻ vào khoa đầu; `[]` = bỏ gán).
+        `rememberAlias: true` (chỉ khi chọn đúng 1 khoa) thêm các phần tên phòng chưa thuộc khoa nào vào tên gọi khác
+        của khoa đó (chặn tên đã thuộc khoa khác → 400) và tự gán các dòng chưa gán khác có tên nay nhận ra được.
+        Đã xác nhận → 409; người khác vừa sửa → 409.
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+        - name: rowKey
+          in: path
+          required: true
+          schema: { type: string, pattern: "^(VPP|LINH_KIEN)-\\d{1,6}$", example: VPP-12 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                departmentIds: { type: array, maxItems: 20, items: { type: string } }
+                group: { type: string, enum: [PRINT_SUPPLIES, REPAIR, NETWORK_ELECTRICAL, CAMERA_PHONE, PC_COMPONENTS, PERIPHERALS, OTHER] }
+                note: { type: string, maxLength: 500 }
+                rememberAlias: { type: boolean }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data:
+                    type: object
+                    properties:
+                      line: { $ref: "#/components/schemas/SupplierStatementLine" }
+                      rememberedAliases: { type: array, items: { type: string } }
+                      autoAssignedRowKeys: { type: array, items: { type: string } }
+                      summary: { $ref: "#/components/schemas/SupplierStatementSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  # ===== DEV-133 đợt 6 (2026-12-05) — ĐỐI CHIẾU bảng kê ↔ giấy tờ. Quyền SUPPLIER_STATEMENT_RECONCILE (ADMIN, IT,
+  # PHONG_VAT_TU_TTB). Trả TÓM TẮT giấy mọi khoa trong phạm vi đối chiếu, không mở rộng quyền module Tài liệu. =====
+  /api/supplier-statements/{id}/reconciliation:
+    get:
+      tags: [Supplier Statements]
+      summary: Kết quả đối chiếu tháng — tổng theo khoa + nhóm phần dòng ↔ giấy (permission SUPPLIER_STATEMENT_RECONCILE)
+      description: >
+        Phần = dòng × khoa. Loại giấy cần: sạc mực ↔ PROPOSE_INK, linh kiện máy in ↔ CONFIRM_STATUS, "Sửa…" ↔
+        PROPOSE_REPAIR, linh kiện máy tính/ngoại vi ↔ CHECK_DAMAGE, còn lại ↔ PROPOSE_PROCUREMENT. Liên kết đã lưu
+        (GENERATED / MANUAL / AUTO) giữ nguyên; khi chưa chốt, phần còn lại được máy gợi ý (origin SUGGESTED, không ghi
+        DB) — bắt buộc cùng khoa, đúng loại, ngày lệch ≤ windowDays. Nhóm: MATCHED, AMOUNT_MISMATCH, LINE_ONLY,
+        DOCUMENT_ONLY (giấy trong tháng không ghép dòng nào). Giấy sửa chữa giá 0 chỉ xét có/không. Không ghi DB.
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+        - name: windowDays
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 15, default: 3 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/SupplierStatementReconciliation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/supplier-statements/{id}/reconciliation/export:
+    get:
+      tags: [Supplier Statements]
+      summary: Xuất Excel đối chiếu — sheet "Tổng theo khoa" + "Chi tiết" (permission SUPPLIER_STATEMENT_RECONCILE)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+        - name: windowDays
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 15, default: 3 }
+      responses:
+        "200":
+          description: File .xlsx (Doi chieu bang ke MM-YYYY.xlsx)
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/supplier-statements/{id}/reconciliation/matches:
+    put:
+      tags: [Supplier Statements]
+      summary: Sửa tay cặp ghép (permission SUPPLIER_STATEMENT_RECONCILE)
+      description: >
+        Mỗi phần tử: `documents: [id…]` = ghép tay (origin MANUAL); `[]` = xác nhận phần dòng không có giấy (không
+        gợi ý nữa); `null` = bỏ liên kết đã lưu để máy gợi ý lại. Giấy phải còn hoạt động, là giấy đề xuất / biên bản
+        thuộc đối chiếu, CÙNG KHOA với phần dòng (400), chưa ghép ở bảng kê khác còn hoạt động (409). Bảng kê chưa xác
+        nhận hoặc đối chiếu đã chốt → 409. Trả kết quả đối chiếu mới.
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [matches]
+              properties:
+                windowDays: { type: integer, minimum: 0, maximum: 15 }
+                matches:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [rowKey, department, documents]
+                    properties:
+                      rowKey: { type: string, pattern: "^(VPP|LINH_KIEN)-\\d{1,6}$", example: VPP-12 }
+                      department: { type: string }
+                      documents: { type: array, nullable: true, maxItems: 20, items: { type: string } }
+      responses:
+        "200": { description: OK — data là SupplierStatementReconciliation }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/supplier-statements/{id}/reconciliation/lock:
+    post:
+      tags: [Supplier Statements]
+      summary: Chốt đối chiếu tháng — lưu gợi ý đang hiện thành AUTO + khoá sửa (permission SUPPLIER_STATEMENT_RECONCILE)
+      description: Bảng kê chưa xác nhận / đã chốt → 409. Đã chốt thì không huỷ xác nhận bảng kê được (409).
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                windowDays: { type: integer, minimum: 0, maximum: 15 }
+      responses:
+        "200": { description: OK — data là SupplierStatementReconciliation }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/supplier-statements/{id}/reconciliation/unlock:
+    post:
+      tags: [Supplier Statements]
+      summary: Huỷ chốt đối chiếu (permission SUPPLIER_STATEMENT_RECONCILE + phải là ADMIN)
+      description: Có RECONCILE nhưng không phải ADMIN → 403. Chưa chốt → 409. Liên kết đã lưu giữ nguyên.
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200": { description: OK — data là SupplierStatementReconciliation }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /api/vendors:
     post:
       tags: [Vendors]
@@ -8609,6 +9002,12 @@ components:
         code: { type: string }
         name: { type: string }
         shortName: { type: string, description: "[DEV-125] Tên viết tắt in trên giấy tờ (VD \"Phòng TCKT\"). Không có thì giấy in `name`." }
+        representativeSalutation: { type: string, description: "[DEV-135] Danh xưng người đại diện khoa/phòng (Ông/Bà)." }
+        representativeName: { type: string, description: "[DEV-135] Họ tên người đại diện khoa/phòng; in thành dòng đại diện trên biên bản của khoa/phòng." }
+        aliases:
+          type: array
+          items: { type: string }
+          description: "[DEV-130] Tên gọi khác của khoa trên bảng kê công nợ nhà cung cấp (VD [\"BNCT\", \"Lão Học\"]). Đã chuẩn hoá khoảng trắng; không trùng (không phân biệt hoa/thường) với khoa đang hoạt động khác."
         # [SỬA DEV-086] Bỏ `description` khỏi doc — field này CHƯA BAO GIỜ tồn
         # tại thật trong `department.model.ts`/DTO (phát hiện khi thêm xoá mềm,
         # xem `departments.dto.ts` comment gốc DEV-021/SEC-11 — DTO cũ từng khai
@@ -8641,6 +9040,9 @@ components:
         name: { type: string, minLength: 1 }
         code: { type: string, minLength: 1 }
         shortName: { type: string, maxLength: 80, description: "[DEV-125] Tên viết tắt in trên giấy tờ." }
+        representativeSalutation: { type: string, maxLength: 10, description: "[DEV-135] Danh xưng người đại diện (Ông/Bà)." }
+        representativeName: { type: string, maxLength: 80, description: "[DEV-135] Họ tên người đại diện khoa/phòng." }
+        aliases: { $ref: "#/components/schemas/DepartmentAliases" }
 
     UpdateDepartmentRequest:
       type: object
@@ -8648,14 +9050,38 @@ components:
         name: { type: string, minLength: 1 }
         code: { type: string }
         shortName: { type: string, maxLength: 80, description: "[DEV-125] Chuỗi rỗng = bỏ tên viết tắt." }
+        representativeSalutation: { type: string, maxLength: 10, description: "[DEV-135] Chuỗi rỗng = bỏ." }
+        representativeName: { type: string, maxLength: 80, description: "[DEV-135] Chuỗi rỗng = bỏ người đại diện." }
+        aliases: { $ref: "#/components/schemas/DepartmentAliases" }
+
+    DepartmentAliases:
+      type: array
+      maxItems: 100
+      items: { type: string, minLength: 1, maxLength: 100, pattern: "^[^,]*$" }
+      description: >-
+        [DEV-130] Tên gọi khác trên bảng kê công nợ. Gửi lên = danh sách MỚI thay toàn bộ ([] = xoá hết;
+        không gửi = giữ nguyên). Server gộp khoảng trắng, bỏ trùng không phân biệt hoa/thường. Không chứa dấu
+        phẩy. 400 nếu một tên đã thuộc khoa ĐANG HOẠT ĐỘNG khác (thông báo nêu mã khoa đang giữ); khôi phục
+        khoa đã xoá (`PATCH /departments/{id}/restore`) cũng 400 nếu tên của nó nay thuộc khoa khác.
 
     BulkFillReportsRequest:
       type: object
       required: [ids]
-      description: "[DEV-126] Cần ít nhất 1 trong location / participants / remedy."
+      description: "[DEV-126] Cần ít nhất 1 trong location / locationFromDepartment / participants / remedy."
       properties:
         ids: { type: array, minItems: 1, maxItems: 100, items: { $ref: "#/components/schemas/ObjectIdRef" } }
         location: { type: string, maxLength: 200, description: "Địa điểm lập biên bản." }
+        locationFromDepartment:
+          type: boolean
+          description: >-
+            [DEV-134] true và không gửi `location`: địa điểm của TỪNG biên bản tự lấy theo khoa/phòng của biên bản
+            (tên viết tắt nếu có, VD "Phòng TCKT" → "phòng TCKT"). Có `location` thì dùng `location`.
+        representativeFromDepartment:
+          type: boolean
+          description: >-
+            [DEV-135] true: biên bản của khoa/phòng (không phải Phòng KHTH-VTTBYT) mà khoa đã nhập người đại diện thì
+            thêm dòng "- Bà X - đại diện phòng Y" lên đầu thành phần (nếu chưa có dòng đại diện) và điền "người sử dụng"
+            (`meta.deviceUser`) = người đại diện khi còn trống. Khoa chưa nhập người đại diện → bỏ qua, không bịa tên.
         participants:
           type: array
           maxItems: 20
@@ -8744,6 +9170,230 @@ components:
     # ============================================================
     # DOCUMENT
     # ============================================================
+    # [DEV-130 đợt 4] Bảng kê công nợ nhà cung cấp.
+    SupplierStatementLine:
+      type: object
+      properties:
+        rowKey: { type: string, example: VPP-12 }
+        section: { type: string, enum: [VPP, LINH_KIEN] }
+        rowNumber: { type: integer, description: Số hàng trong file Excel }
+        date: { type: string, format: date-time }
+        rawDepartment: { type: string, description: Tên phòng ghi trên bảng kê gốc }
+        allocations:
+          type: array
+          description: 1 phần tử = 1 khoa; nhiều = chia đều; rỗng = chưa gán khoa
+          items:
+            type: object
+            properties:
+              department: { type: string }
+              amount: { type: integer }
+        description: { type: string }
+        unit: { type: string }
+        quantity: { type: number, nullable: true }
+        unitPrice: { type: number, nullable: true }
+        amount: { type: integer }
+        note: { type: string }
+        group: { type: string, enum: [PRINT_SUPPLIES, REPAIR, NETWORK_ELECTRICAL, CAMERA_PHONE, PC_COMPONENTS, PERIPHERALS, OTHER] }
+        warnings: { type: array, items: { type: string } }
+    SupplierStatementSection:
+      type: object
+      properties:
+        key: { type: string, enum: [VPP, LINH_KIEN] }
+        sheetName: { type: string }
+        lineCount: { type: integer }
+        totalComputed: { type: integer }
+        totalOriginal: { type: integer, description: Tổng cộng ghi trên PDF }
+    SupplierStatementSummary:
+      type: object
+      properties:
+        id: { type: string }
+        documentCode: { type: string, example: BK-PKHTH - VTTBYT-2026-0001 }
+        title: { type: string }
+        vendor: { type: string }
+        vendorName: { type: string }
+        year: { type: integer }
+        month: { type: integer }
+        status: { type: string, enum: [DRAFT, CONFIRMED] }
+        confirmedBy: { type: string, nullable: true }
+        confirmedAt: { type: string, format: date-time, nullable: true }
+        sourceFileName: { type: string }
+        hasSourceFile: { type: boolean }
+        sections: { type: array, items: { $ref: "#/components/schemas/SupplierStatementSection" } }
+        totalAmount: { type: integer }
+        lineCount: { type: integer }
+        warningCount: { type: integer }
+        unassignedCount: { type: integer }
+        reconciliationStatus: { type: string, enum: [OPEN, LOCKED], description: "DEV-133 đợt 6 — trạng thái đối chiếu tháng" }
+        createdBy: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        replaced: { type: boolean, description: Chỉ có ở POST /import — true khi ghi đè bản nháp cùng tháng }
+    SupplierStatementReconciliation:
+      type: object
+      description: DEV-133 đợt 6 — kết quả đối chiếu bảng kê ↔ giấy tờ của 1 tháng.
+      properties:
+        statement:
+          type: object
+          properties:
+            id: { type: string }
+            documentCode: { type: string }
+            vendorName: { type: string }
+            year: { type: integer }
+            month: { type: integer }
+            status: { type: string, enum: [DRAFT, CONFIRMED] }
+            totalAmount: { type: integer }
+        reconciliation:
+          type: object
+          properties:
+            status: { type: string, enum: [OPEN, LOCKED] }
+            lockedBy: { type: string, nullable: true }
+            lockedAt: { type: string, format: date-time, nullable: true }
+            canEdit: { type: boolean, description: Bảng kê đã xác nhận và chưa chốt }
+        windowDays: { type: integer }
+        summary:
+          type: object
+          properties:
+            statementAmount: { type: integer }
+            documentAmount: { type: integer }
+            difference: { type: integer, description: bảng kê − giấy }
+            partCount: { type: integer }
+            matchedPartCount: { type: integer }
+            mismatchedPartCount: { type: integer }
+            unmatchedPartCount: { type: integer }
+            unmatchedDocumentCount: { type: integer }
+            suggestedPartCount: { type: integer }
+        departments:
+          type: array
+          description: Tổng theo khoa, lệch nhiều nhất trước
+          items:
+            type: object
+            properties:
+              department: { type: string }
+              statementAmount: { type: integer }
+              documentAmount: { type: integer }
+              difference: { type: integer }
+              partCount: { type: integer }
+              unmatchedPartCount: { type: integer }
+              mismatchedGroupCount: { type: integer }
+              unmatchedDocumentCount: { type: integer }
+        groups:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, example: G1 }
+              department: { type: string }
+              status: { type: string, enum: [MATCHED, AMOUNT_MISMATCH, LINE_ONLY, DOCUMENT_ONLY] }
+              statementAmount: { type: integer }
+              documentAmount: { type: integer }
+              difference: { type: integer }
+              documents: { type: array, items: { type: string } }
+              parts:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    key: { type: string, description: "<lineId>|<departmentId>" }
+                    lineId: { type: string }
+                    rowKey: { type: string, example: VPP-12 }
+                    department: { type: string }
+                    date: { type: string, format: date-time }
+                    rawDepartment: { type: string }
+                    description: { type: string }
+                    unit: { type: string }
+                    quantity: { type: number, nullable: true }
+                    unitPrice: { type: number, nullable: true }
+                    lineAmount: { type: integer }
+                    amount: { type: integer, description: Tiền phần của khoa này }
+                    splitCount: { type: integer }
+                    group: { type: string }
+                    kind: { type: string, enum: [INK_REFILL, INK_PART, REPAIR_SERVICE, REPAIR_PART, PROCUREMENT] }
+                    kindLabel: { type: string }
+                    expectedSubType: { type: string }
+                    documents: { type: array, items: { type: string } }
+                    origin: { type: string, nullable: true, enum: [GENERATED, MANUAL, AUTO, SUGGESTED] }
+        documents:
+          type: object
+          description: Map id giấy → tóm tắt { id, documentCode, category, subType, title, department, date, content, amount, workflowStatus, referenceTo }
+          additionalProperties: { type: object }
+        departmentsInfo:
+          type: object
+          description: Map id khoa → { code, name, shortName }
+          additionalProperties: { type: object }
+        users:
+          type: object
+          description: Map id người dùng → { fullName, username }
+          additionalProperties: { type: object }
+    SupplierStatementDetail:
+      allOf:
+        - $ref: "#/components/schemas/SupplierStatementSummary"
+        - type: object
+          properties:
+            updatedBy: { type: string, nullable: true }
+            lines: { type: array, items: { $ref: "#/components/schemas/SupplierStatementLine" } }
+            departmentTotals:
+              type: array
+              items: { type: object, properties: { department: { type: string }, amount: { type: integer } } }
+            groupTotals:
+              type: array
+              items: { type: object, properties: { group: { type: string }, amount: { type: integer } } }
+            unassignedAmount: { type: integer }
+            departments:
+              type: object
+              description: Map id khoa → { code, name, shortName, isActive }
+              additionalProperties: { type: object }
+            users:
+              type: object
+              description: Map id người dùng → { fullName, username }
+              additionalProperties: { type: object }
+    SupplierStatementPreview:
+      type: object
+      properties:
+        fileName: { type: string }
+        year: { type: integer, nullable: true }
+        month: { type: integer, nullable: true }
+        sections:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/SupplierStatementSection"
+              - type: object
+                properties:
+                  difference: { type: integer, nullable: true }
+                  matched: { type: boolean }
+        lines:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/SupplierStatementLine"
+              - type: object
+                properties:
+                  errors: { type: array, items: { type: string } }
+        totalAmount: { type: integer }
+        issues:
+          type: array
+          items:
+            type: object
+            properties:
+              level: { type: string, enum: [error, warning] }
+              section: { type: string }
+              message: { type: string }
+        errorCount: { type: integer }
+        warningCount: { type: integer }
+        unassignedCount: { type: integer }
+        canSave: { type: boolean }
+        canConfirm: { type: boolean }
+        vendor:
+          type: object
+          nullable: true
+          properties: { id: { type: string }, name: { type: string } }
+        existing:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string }
+            documentCode: { type: string }
+            status: { type: string, enum: [DRAFT, CONFIRMED] }
     Document:
       type: object
       properties:

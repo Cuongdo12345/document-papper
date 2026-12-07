@@ -150,6 +150,12 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     // thống. ADMIN có sẵn qua wildcard `Object.values(PERMISSIONS)` ở đầu
     // file, không cần liệt kê lại.
     PERMISSIONS.SYSTEM_DESIGN_VIEW,
+    // DEV-130 (đợt 2) — bảng kê công nợ nhà cung cấp (user chốt: ADMIN + IT + PHONG_VAT_TU_TTB).
+    PERMISSIONS.SUPPLIER_STATEMENT_VIEW,
+    PERMISSIONS.SUPPLIER_STATEMENT_IMPORT,
+    PERMISSIONS.SUPPLIER_STATEMENT_UPDATE,
+    // DEV-133 đợt 6 — đối chiếu bảng kê ↔ giấy tờ (user chốt 2026-12-05).
+    PERMISSIONS.SUPPLIER_STATEMENT_RECONCILE,
     // Tách module Tài sản (DEV-114, Giai đoạn 8 — DEV-120 đã gỡ ASSET_* / ASSET_CATEGORY_* cũ): quyền tài sản/danh mục/bản quyền lấy từ assetSplitPermissions.ts.
     ...ASSET_SPLIT_ROLE_PERMISSIONS.IT,
   ],
@@ -421,6 +427,12 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     // `importedBy: req.user._id` cho user không phải ADMIN — chỉ lộ đúng
     // lịch sử của chính role này, không xem được của người khác.
     PERMISSIONS.DOCUMENT_EXCEL_HISTORY,
+    // DEV-130 (đợt 2) — bảng kê công nợ nhà cung cấp: phòng KHTH-VTTBYT là đơn vị quản lý bảng kê.
+    PERMISSIONS.SUPPLIER_STATEMENT_VIEW,
+    PERMISSIONS.SUPPLIER_STATEMENT_IMPORT,
+    PERMISSIONS.SUPPLIER_STATEMENT_UPDATE,
+    // DEV-133 đợt 6 — đối chiếu bảng kê ↔ giấy tờ (user chốt 2026-12-05).
+    PERMISSIONS.SUPPLIER_STATEMENT_RECONCILE,
     // Tách module Tài sản (DEV-114, Giai đoạn 8 — DEV-120 đã gỡ ASSET_* / ASSET_CATEGORY_* cũ): quyền tài sản/danh mục/bản quyền lấy từ assetSplitPermissions.ts.
     ...ASSET_SPLIT_ROLE_PERMISSIONS.PHONG_VAT_TU_TTB,
   ],

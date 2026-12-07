@@ -8,7 +8,6 @@ import mongoose from "mongoose";
 import { Document } from "../../models/documents/document.model";
 import ApiError from "../../shared/errors/ApiError";
 import { isReportFormSubType } from "../../shared/constants/documentForms";
-import { assertNotStatementDocument } from "./documents.validator";
 import { buildPaperModel, type FormDocumentInput, type PaperModel } from "./documentForm.template";
 
 /** Nạp document (đã populate khoa/người tạo/tài sản) + `meta` của giấy đề xuất được biên bản tham chiếu. */
@@ -22,7 +21,6 @@ export async function loadDocumentForPaper(documentId: any) {
     .populate("createdBy", "fullName username")
     .populate("relatedAsset", "name");
   if (!doc) throw ApiError.notFound("Không tìm thấy document");
-  assertNotStatementDocument(doc); // DEV-130: bảng kê không có bản giấy / PDF
 
   // Biên bản chưa ghi tên thiết bị thì lấy từ giấy đề xuất được tham chiếu.
   let referencedProposalMeta: Record<string, any> | null = null;

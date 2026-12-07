@@ -1,0 +1,1092 @@
+{
+  "task": "DEV-133",
+  "hiddenAt": "2026-12-05T05:06:06.878Z",
+  "hiddenBy": "698313689ce9dc3ab3821d1b",
+  "count": 271,
+  "documents": [
+    {
+      "_id": "6aa2bef25da150697f4bd4a8",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0174"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d29",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0186"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d2e",
+      "documentCode": "RP-KKBĐK - HSCC-2026-0106"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d33",
+      "documentCode": "PR-KVLTL - PHCN-2026-0163"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d38",
+      "documentCode": "PR-PĐD-2026-0017"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d3d",
+      "documentCode": "RP-PĐD-2026-0015"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d1a",
+      "documentCode": "PR-PTCKT-2026-0309"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d1f",
+      "documentCode": "PR-KNTH-2026-0316"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d24",
+      "documentCode": "PR-KNTM - LH-2026-0279"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d06",
+      "documentCode": "PR-KCC - DS-2026-0209"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d0b",
+      "documentCode": "PR-PTCKT-2026-0308"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d10",
+      "documentCode": "PR-NGTH-2026-0115"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d15",
+      "documentCode": "PR-KVLTL - PHCN-2026-0162"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912ce3",
+      "documentCode": "PR-KVLTL - PHCN-2026-0161"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912ce8",
+      "documentCode": "PR-PTCKT-2026-0307"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912ced",
+      "documentCode": "PR-KNTH-2026-0315"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912cf2",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0168"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912cf7",
+      "documentCode": "RP-PKHTH - VTTBYT-2026-0020"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912cfc",
+      "documentCode": "PR-KD-2026-0216"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d01",
+      "documentCode": "RP-KD-2026-0078"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912ccf",
+      "documentCode": "PR-KCC - DS-2026-0208"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912cd4",
+      "documentCode": "PR-KNCXK-2026-0195"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912cd9",
+      "documentCode": "PR-NGTH-2026-0114"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912cde",
+      "documentCode": "RP-NGTH-2026-0083"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912cbb",
+      "documentCode": "PR-NGTH-2026-0113"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912cc0",
+      "documentCode": "RP-NGTH-2026-0082"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912cc5",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0185"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912cca",
+      "documentCode": "RP-KKBĐK - HSCC-2026-0105"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c8e",
+      "documentCode": "PR-NGTH-2026-0112"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c93",
+      "documentCode": "RP-NGTH-2026-0081"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c98",
+      "documentCode": "PR-KNTH-2026-0313"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c9d",
+      "documentCode": "PR-KNTH-2026-0314"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912ca2",
+      "documentCode": "RP-KNTH-2026-0114"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912ca7",
+      "documentCode": "PR-KCC - DS-2026-0207"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912cac",
+      "documentCode": "RP-KCC - DS-2026-0128"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912cb1",
+      "documentCode": "PR-PĐD-2026-0016"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912cb6",
+      "documentCode": "RP-PĐD-2026-0014"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c7a",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0184"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c6b",
+      "documentCode": "PR-PTCKT-2026-0305"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c70",
+      "documentCode": "PR-KNTM - LH-2026-0278"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c75",
+      "documentCode": "RP-KNTM - LH-2026-0115"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c4d",
+      "documentCode": "PR-PTCKT-2026-0303"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c52",
+      "documentCode": "RP-PTCKT-2026-0086"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c57",
+      "documentCode": "PR-PTCKT-2026-0304"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c5c",
+      "documentCode": "RP-PTCKT-2026-0087"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c61",
+      "documentCode": "PR-KD-2026-0215"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c66",
+      "documentCode": "RP-KD-2026-0077"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c48",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0183"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c3e",
+      "documentCode": "PR-KCC - DS-2026-0206"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c43",
+      "documentCode": "PR-KNCXK-2026-0194"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c39",
+      "documentCode": "PR-KD-2026-0214"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c2f",
+      "documentCode": "PR-KCC - DS-2026-0205"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c34",
+      "documentCode": "RP-KCC - DS-2026-0127"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d8d",
+      "documentCode": "PR-BANGIAMOC-2026-0069"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d92",
+      "documentCode": "RP-BANGIAMOC-2026-0019"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d88",
+      "documentCode": "PR-KCC - DS-2026-0211"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d7e",
+      "documentCode": "PR-PTCKT-2026-0310"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d83",
+      "documentCode": "RP-PTCKT-2026-0089"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d6a",
+      "documentCode": "PR-KVLTL - PHCN-2026-0165"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d6f",
+      "documentCode": "RP-KVLTL - PHCN-2026-0056"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d74",
+      "documentCode": "PR-KNTH-2026-0318"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d79",
+      "documentCode": "RP-KNTH-2026-0115"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d4c",
+      "documentCode": "PR-KVLTL - PHCN-2026-0164"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d51",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0187"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d56",
+      "documentCode": "PR-NGTH-2026-0116"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d5b",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0188"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d60",
+      "documentCode": "RP-KKBĐK - HSCC-2026-0107"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d65",
+      "documentCode": "PR-KNTH-2026-0317"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d42",
+      "documentCode": "PR-KCC - DS-2026-0210"
+    },
+    {
+      "_id": "6a6cb6dc492eed78f6912d47",
+      "documentCode": "RP-KCC - DS-2026-0129"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c7f",
+      "documentCode": "PR-KNTH-2026-0312"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c84",
+      "documentCode": "PR-PTCKT-2026-0306"
+    },
+    {
+      "_id": "6a6cb6db492eed78f6912c89",
+      "documentCode": "RP-PTCKT-2026-0088"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd9a0",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0148"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd9a6",
+      "documentCode": "PR-NGTH-2026-0088"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd9ab",
+      "documentCode": "RP-NGTH-2026-0068"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd9b1",
+      "documentCode": "PR-KD-2026-0193"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd9b6",
+      "documentCode": "RP-KD-2026-0068"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd9c7",
+      "documentCode": "PR-BANGIAMOC-2026-0064"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd9cc",
+      "documentCode": "RP-BANGIAMOC-2026-0014"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd98f",
+      "documentCode": "PR-KXN - CĐHA-2026-0171"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd995",
+      "documentCode": "PR-KNTM - LH-2026-0262"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd99a",
+      "documentCode": "RP-KNTM - LH-2026-0110"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd96c",
+      "documentCode": "PR-KD-2026-0191"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd972",
+      "documentCode": "PR-KCC - DS-2026-0171"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd977",
+      "documentCode": "RP-KCC - DS-2026-0114"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd97d",
+      "documentCode": "PR-KD-2026-0192"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd983",
+      "documentCode": "PR-KNCXK-2026-0180"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd989",
+      "documentCode": "PR-KNTH-2026-0276"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd95b",
+      "documentCode": "PR-PĐD-2026-0006"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd960",
+      "documentCode": "RP-PĐD-2026-0005"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd966",
+      "documentCode": "PR-KVLTL - PHCN-2026-0131"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd950",
+      "documentCode": "PR-PTCKT-2026-0264"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd955",
+      "documentCode": "RP-PTCKT-2026-0069"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd93a",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0149"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd93f",
+      "documentCode": "RP-KKBĐK - HSCC-2026-0092"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd945",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0147"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd94a",
+      "documentCode": "RP-PKHTH - VTTBYT-2026-0014"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd92f",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0146"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd934",
+      "documentCode": "RP-PKHTH - VTTBYT-2026-0013"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd923",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0145"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd929",
+      "documentCode": "PR-KNTM - LH-2026-0261"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd8f5",
+      "documentCode": "PR-KD-2026-0190"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd8fa",
+      "documentCode": "RP-KD-2026-0067"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd900",
+      "documentCode": "PR-KCC - DS-2026-0170"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd906",
+      "documentCode": "PR-KVLTL - PHCN-2026-0130"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd90b",
+      "documentCode": "RP-KVLTL - PHCN-2026-0051"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd911",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0148"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd917",
+      "documentCode": "PR-KNCXK-2026-0179"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd91d",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0144"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd8de",
+      "documentCode": "PR-KVLTL - PHCN-2026-0129"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd8e4",
+      "documentCode": "PR-KNTH-2026-0275"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd8ea",
+      "documentCode": "PR-PĐD-NCKH-CĐT-2026-0049"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd8ef",
+      "documentCode": "RP-PĐD-NCKH-CĐT-2026-0005"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd8c2",
+      "documentCode": "PR-PTCKT-2026-0263"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd8c7",
+      "documentCode": "RP-PTCKT-2026-0068"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd8cd",
+      "documentCode": "PR-KVLTL - PHCN-2026-0128"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd8d2",
+      "documentCode": "RP-KVLTL - PHCN-2026-0050"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd8d8",
+      "documentCode": "PR-KNTM - LH-2026-0260"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd89f",
+      "documentCode": "PR-KCC - DS-2026-0169"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd8a5",
+      "documentCode": "PR-PTCKT-2026-0261"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd8ab",
+      "documentCode": "PR-PTCKT-2026-0262"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd8b0",
+      "documentCode": "RP-PTCKT-2026-0067"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd8b6",
+      "documentCode": "PR-KNTH-2026-0274"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd8bc",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0143"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd893",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0142"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd899",
+      "documentCode": "PR-PTCKT-2026-0260"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd881",
+      "documentCode": "PR-PTCHC-2026-0024"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd887",
+      "documentCode": "PR-KNTM - LH-2026-0259"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd88d",
+      "documentCode": "PR-KVLTL - PHCN-2026-0127"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd876",
+      "documentCode": "PR-PTCKT-2026-0259"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd87b",
+      "documentCode": "RP-PTCKT-2026-0066"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd9bc",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0149"
+    },
+    {
+      "_id": "6a15a7fd12513a345badd9c1",
+      "documentCode": "RP-PKHTH - VTTBYT-2026-0015"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd86a",
+      "documentCode": "PR-PTCKT-2026-0258"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd870",
+      "documentCode": "PR-KNCXK-2026-0178"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd848",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0147"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd84d",
+      "documentCode": "RP-KKBĐK - HSCC-2026-0091"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd853",
+      "documentCode": "PR-KNTM - LH-2026-0258"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd859",
+      "documentCode": "PR-PTCKT-2026-0257"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd85f",
+      "documentCode": "PR-KD-2026-0189"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd864",
+      "documentCode": "RP-KD-2026-0066"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd826",
+      "documentCode": "PR-KVLTL - PHCN-2026-0126"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd82c",
+      "documentCode": "PR-KXN - CĐHA-2026-0170"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd832",
+      "documentCode": "PR-KCC - DS-2026-0168"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd837",
+      "documentCode": "RP-KCC - DS-2026-0113"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd83d",
+      "documentCode": "PR-KD-2026-0188"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd842",
+      "documentCode": "RP-KD-2026-0065"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd80f",
+      "documentCode": "PR-KCC - DS-2026-0167"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd815",
+      "documentCode": "PR-KXN - CĐHA-2026-0169"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd81a",
+      "documentCode": "RP-KXN - CĐHA-2026-0057"
+    },
+    {
+      "_id": "6a15a7fc12513a345badd820",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0141"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7e8",
+      "documentCode": "PR-PTCKT-2026-0256"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7ed",
+      "documentCode": "RP-PTCKT-2026-0065"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7f3",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0137"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7f9",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0138"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7ff",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0139"
+    },
+    {
+      "_id": "6a15a7f212513a345badd805",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0140"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7dc",
+      "documentCode": "PR-KXN - CĐHA-2026-0168"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7e2",
+      "documentCode": "PR-PĐD-NCKH-CĐT-2026-0048"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7d1",
+      "documentCode": "PR-KD-2026-0187"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7d6",
+      "documentCode": "RP-KD-2026-0064"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7a4",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0145"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7a9",
+      "documentCode": "RP-KKBĐK - HSCC-2026-0090"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7af",
+      "documentCode": "PR-KD-2026-0186"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7b4",
+      "documentCode": "RP-KD-2026-0063"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7ba",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0136"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7c0",
+      "documentCode": "PR-PTCKT-2026-0255"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7c5",
+      "documentCode": "RP-PTCKT-2026-0064"
+    },
+    {
+      "_id": "6a15a7f212513a345badd7cb",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0146"
+    },
+    {
+      "_id": "6a15a7f212513a345badd772",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0143"
+    },
+    {
+      "_id": "6a15a7f212513a345badd777",
+      "documentCode": "RP-KKBĐK - HSCC-2026-0088"
+    },
+    {
+      "_id": "6a15a7f212513a345badd77d",
+      "documentCode": "PR-KKSNK-2026-0011"
+    },
+    {
+      "_id": "6a15a7f212513a345badd783",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0144"
+    },
+    {
+      "_id": "6a15a7f212513a345badd788",
+      "documentCode": "RP-KKBĐK - HSCC-2026-0089"
+    },
+    {
+      "_id": "6a15a7f212513a345badd78e",
+      "documentCode": "PR-KCC - DS-2026-0166"
+    },
+    {
+      "_id": "6a15a7f212513a345badd793",
+      "documentCode": "RP-KCC - DS-2026-0112"
+    },
+    {
+      "_id": "6a15a7f212513a345badd799",
+      "documentCode": "PR-KVLTL - PHCN-2026-0125"
+    },
+    {
+      "_id": "6a15a7f212513a345badd79e",
+      "documentCode": "RP-KVLTL - PHCN-2026-0049"
+    },
+    {
+      "_id": "6a15a7f212513a345badd761",
+      "documentCode": "PR-KNTH-2026-0272"
+    },
+    {
+      "_id": "6a15a7f212513a345badd767",
+      "documentCode": "PR-KNTH-2026-0273"
+    },
+    {
+      "_id": "6a15a7f212513a345badd76c",
+      "documentCode": "RP-KNTH-2026-0105"
+    },
+    {
+      "_id": "6a15a7f212513a345badd750",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0142"
+    },
+    {
+      "_id": "6a15a7f212513a345badd755",
+      "documentCode": "RP-KKBĐK - HSCC-2026-0087"
+    },
+    {
+      "_id": "6a15a7f212513a345badd75b",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0135"
+    },
+    {
+      "_id": "6a15a7f212513a345badd745",
+      "documentCode": "PR-PTCHC-2026-0023"
+    },
+    {
+      "_id": "6a15a7f212513a345badd74a",
+      "documentCode": "RP-PTCHC-2026-0020"
+    },
+    {
+      "_id": "6a15a7f212513a345badd72e",
+      "documentCode": "PR-KNTM - LH-2026-0257"
+    },
+    {
+      "_id": "6a15a7f212513a345badd734",
+      "documentCode": "PR-PTCHC-2026-0022"
+    },
+    {
+      "_id": "6a15a7f212513a345badd739",
+      "documentCode": "RP-PTCHC-2026-0019"
+    },
+    {
+      "_id": "6a15a7f212513a345badd73f",
+      "documentCode": "PR-KXN - CĐHA-2026-0167"
+    },
+    {
+      "_id": "6a15a7f212513a345badd711",
+      "documentCode": "PR-KVLTL - PHCN-2026-0124"
+    },
+    {
+      "_id": "6a15a7f212513a345badd717",
+      "documentCode": "PR-KCC - DS-2026-0165"
+    },
+    {
+      "_id": "6a15a7f212513a345badd71c",
+      "documentCode": "RP-KCC - DS-2026-0111"
+    },
+    {
+      "_id": "6a15a7f212513a345badd722",
+      "documentCode": "PR-BANGIAMOC-2026-0063"
+    },
+    {
+      "_id": "6a15a7f212513a345badd728",
+      "documentCode": "PR-NGTH-2026-0087"
+    },
+    {
+      "_id": "6a15a7f212513a345badd6f5",
+      "documentCode": "PR-KNTM - LH-2026-0256"
+    },
+    {
+      "_id": "6a15a7f212513a345badd6fa",
+      "documentCode": "RP-KNTM - LH-2026-0109"
+    },
+    {
+      "_id": "6a15a7f212513a345badd700",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0141"
+    },
+    {
+      "_id": "6a15a7f212513a345badd705",
+      "documentCode": "RP-KKBĐK - HSCC-2026-0086"
+    },
+    {
+      "_id": "6a15a7f212513a345badd70b",
+      "documentCode": "PR-PTCKT-2026-0254"
+    },
+    {
+      "_id": "6a15a7f212513a345badd6e4",
+      "documentCode": "PR-KNTH-2026-0271"
+    },
+    {
+      "_id": "6a15a7f212513a345badd6e9",
+      "documentCode": "RP-KNTH-2026-0104"
+    },
+    {
+      "_id": "6a15a7f212513a345badd6ef",
+      "documentCode": "PR-KNCXK-2026-0177"
+    },
+    {
+      "_id": "6a15a7f212513a345badd6de",
+      "documentCode": "PR-KD-2026-0185"
+    },
+    {
+      "_id": "6a15a7f212513a345badd6d2",
+      "documentCode": "PR-KD-2026-0184"
+    },
+    {
+      "_id": "6a15a7f212513a345badd6d8",
+      "documentCode": "PR-KVLTL - PHCN-2026-0123"
+    },
+    {
+      "_id": "6a15a7e912513a345badd6b2",
+      "documentCode": "PR-KD-2026-0183"
+    },
+    {
+      "_id": "6a15a7e912513a345badd6b8",
+      "documentCode": "PR-KNCXK-2026-0176"
+    },
+    {
+      "_id": "6a15a7e912513a345badd6bd",
+      "documentCode": "RP-KNCXK-2026-0019"
+    },
+    {
+      "_id": "6a15a7e912513a345badd6c3",
+      "documentCode": "PR-KCC - DS-2026-0164"
+    },
+    {
+      "_id": "6a15a7e912513a345badd6c8",
+      "documentCode": "RP-KCC - DS-2026-0110"
+    },
+    {
+      "_id": "6a15a7e912513a345badd69c",
+      "documentCode": "PR-BANGIAMOC-2026-0062"
+    },
+    {
+      "_id": "6a15a7e912513a345badd6a1",
+      "documentCode": "RP-BANGIAMOC-2026-0013"
+    },
+    {
+      "_id": "6a15a7e912513a345badd6a7",
+      "documentCode": "PR-KNTH-2026-0270"
+    },
+    {
+      "_id": "6a15a7e912513a345badd6ac",
+      "documentCode": "RP-KNTH-2026-0103"
+    },
+    {
+      "_id": "6a15a7e912513a345badd679",
+      "documentCode": "PR-KD-2026-0182"
+    },
+    {
+      "_id": "6a15a7e912513a345badd67e",
+      "documentCode": "RP-KD-2026-0062"
+    },
+    {
+      "_id": "6a15a7e912513a345badd684",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0134"
+    },
+    {
+      "_id": "6a15a7e912513a345badd68a",
+      "documentCode": "PR-KNTH-2026-0269"
+    },
+    {
+      "_id": "6a15a7e912513a345badd690",
+      "documentCode": "PR-KNCXK-2026-0175"
+    },
+    {
+      "_id": "6a15a7e912513a345badd696",
+      "documentCode": "PR-KXN - CĐHA-2026-0166"
+    },
+    {
+      "_id": "6a15a7e912513a345badd66e",
+      "documentCode": "PR-KXN - CĐHA-2026-0165"
+    },
+    {
+      "_id": "6a15a7e912513a345badd673",
+      "documentCode": "RP-KXN - CĐHA-2026-0056"
+    },
+    {
+      "_id": "6a15a7e912513a345badd651",
+      "documentCode": "PR-PKHTH - VTTBYT-2026-0133"
+    },
+    {
+      "_id": "6a15a7e912513a345badd657",
+      "documentCode": "PR-KCC - DS-2026-0163"
+    },
+    {
+      "_id": "6a15a7e912513a345badd65c",
+      "documentCode": "RP-KCC - DS-2026-0109"
+    },
+    {
+      "_id": "6a15a7e912513a345badd662",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0140"
+    },
+    {
+      "_id": "6a15a7e912513a345badd668",
+      "documentCode": "PR-KXN - CĐHA-2026-0164"
+    },
+    {
+      "_id": "6a15a7e912513a345badd63a",
+      "documentCode": "PR-PTCKT-2026-0253"
+    },
+    {
+      "_id": "6a15a7e912513a345badd640",
+      "documentCode": "PR-KKBĐK - HSCC-2026-0139"
+    },
+    {
+      "_id": "6a15a7e912513a345badd645",
+      "documentCode": "RP-KKBĐK - HSCC-2026-0085"
+    },
+    {
+      "_id": "6a15a7e912513a345badd64b",
+      "documentCode": "PR-KNTM - LH-2026-0255"
+    },
+    {
+      "_id": "6a15a7e912513a345badd634",
+      "documentCode": "PR-KXN - CĐHA-2026-0163"
+    },
+    {
+      "_id": "6a15a7e912513a345badd62e",
+      "documentCode": "PR-KD-2026-0181"
+    },
+    {
+      "_id": "6a15a7e912513a345badd610",
+      "documentCode": "PR-KVLTL - PHCN-2026-0122"
+    },
+    {
+      "_id": "6a15a7e912513a345badd616",
+      "documentCode": "PR-KNTH-2026-0268"
+    },
+    {
+      "_id": "6a15a7e912513a345badd61c",
+      "documentCode": "PR-KNCXK-2026-0174"
+    },
+    {
+      "_id": "6a15a7e912513a345badd622",
+      "documentCode": "PR-PTCKT-2026-0251"
+    },
+    {
+      "_id": "6a15a7e912513a345badd628",
+      "documentCode": "PR-PTCKT-2026-0252"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5f4",
+      "documentCode": "PR-NGTH-2026-0086"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5f9",
+      "documentCode": "RP-NGTH-2026-0067"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5ff",
+      "documentCode": "PR-KNTM - LH-2026-0254"
+    },
+    {
+      "_id": "6a15a7e912513a345badd604",
+      "documentCode": "RP-KNTM - LH-2026-0108"
+    },
+    {
+      "_id": "6a15a7e912513a345badd60a",
+      "documentCode": "PR-KCC - DS-2026-0162"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5e2",
+      "documentCode": "PR-KNTH-2026-0267"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5e8",
+      "documentCode": "PR-PTCKT-2026-0250"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5ee",
+      "documentCode": "PR-KNCXK-2026-0173"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5dc",
+      "documentCode": "PR-KNTM - LH-2026-0253"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5ba",
+      "documentCode": "PR-KCC - DS-2026-0161"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5bf",
+      "documentCode": "RP-KCC - DS-2026-0108"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5c5",
+      "documentCode": "PR-PTCKT-2026-0249"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5ca",
+      "documentCode": "RP-PTCKT-2026-0063"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5d0",
+      "documentCode": "PR-KNCXK-2026-0172"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5d6",
+      "documentCode": "PR-KNTM - LH-2026-0252"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5a9",
+      "documentCode": "PR-PĐD-NCKH-CĐT-2026-0047"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5af",
+      "documentCode": "PR-NGTH-2026-0085"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5b4",
+      "documentCode": "RP-NGTH-2026-0066"
+    },
+    {
+      "_id": "6a15a7e912513a345badd5a3",
+      "documentCode": "PR-KD-2026-0180"
+    },
+    {
+      "_id": "6a15a7e912513a345badd58d",
+      "documentCode": "PR-KNTH-2026-0266"
+    },
+    {
+      "_id": "6a15a7e912513a345badd592",
+      "documentCode": "RP-KNTH-2026-0102"
+    },
+    {
+      "_id": "6a15a7e912513a345badd598",
+      "documentCode": "PR-KNTM - LH-2026-0251"
+    },
+    {
+      "_id": "6a15a7e912513a345badd59d",
+      "documentCode": "RP-KNTM - LH-2026-0107"
+    },
+    {
+      "_id": "6a15a7e912513a345badd560",
+      "documentCode": "PR-KVLTL - PHCN-2026-0121"
+    },
+    {
+      "_id": "6a15a7e912513a345badd565",
+      "documentCode": "RP-KVLTL - PHCN-2026-0048"
+    },
+    {
+      "_id": "6a15a7e912513a345badd56b",
+      "documentCode": "PR-KNTM - LH-2026-0250"
+    },
+    {
+      "_id": "6a15a7e912513a345badd570",
+      "documentCode": "RP-KNTM - LH-2026-0106"
+    },
+    {
+      "_id": "6a15a7e912513a345badd576",
+      "documentCode": "PR-PTCKT-2026-0248"
+    },
+    {
+      "_id": "6a15a7e912513a345badd57c",
+      "documentCode": "PR-KNTH-2026-0264"
+    },
+    {
+      "_id": "6a15a7e912513a345badd581",
+      "documentCode": "RP-KNTH-2026-0101"
+    },
+    {
+      "_id": "6a15a7e912513a345badd587",
+      "documentCode": "PR-KNTH-2026-0265"
+    }
+  ]
+}

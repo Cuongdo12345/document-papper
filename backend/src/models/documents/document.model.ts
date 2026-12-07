@@ -11,11 +11,8 @@ export enum DocumentCategory {
   // khỏi PROPOSAL/REPORT vì bản chất khác hẳn: đây là tài liệu THAM KHẢO
   // (không cần ai duyệt, không tham chiếu ngược PROPOSAL nào)
   REFERENCE = "REFERENCE",
-  // DEV-130 (đợt 1) — bảng kê công nợ nhà cung cấp (mỗi tháng 1 tài liệu).
-  // KHÔNG phải giấy tờ nghiệp vụ: không có luật tạo ở `DOCUMENT_RULES`, không
-  // gửi duyệt, không hiện ở danh sách/dashboard/xuất Excel tài liệu chung.
-  // Chỉ đọc/ghi qua route riêng `/api/supplier-statements` (đợt 4).
-  STATEMENT = "STATEMENT",
+  // [DEV-133 đợt 5, 2026-12-05] Đã BỎ `STATEMENT` (bảng kê công nợ, DEV-130): bảng kê nay ở domain riêng
+  // `models/supplierStatements/`. Mã `BK-…` sinh bằng `generateSupplierStatementCode`.
 }
 
 export enum DocumentSubType {
@@ -30,8 +27,7 @@ export enum DocumentSubType {
   // REFERENCE — tài liệu kỹ thuật/hướng dẫn sử dụng, thường gắn với 1 Asset
   // cụ thể qua `relatedAsset` (không bắt buộc)
   MANUAL = "MANUAL",
-  // STATEMENT (DEV-130) — bảng kê công nợ nhà cung cấp, xem ghi chú ở `DocumentCategory.STATEMENT`
-  SUPPLIER_STATEMENT = "SUPPLIER_STATEMENT",
+  // [DEV-133 đợt 5] Đã bỏ `SUPPLIER_STATEMENT` cùng `DocumentCategory.STATEMENT`.
 }
 
 /* ===== SCHEMA ===== */
@@ -142,6 +138,9 @@ const DocumentSchema = new Schema<IDocument>(
  * SEARCH / LOOKUP
  */
 DocumentSchema.index({ documentCode: 1 }, { unique: true });
+
+// [DEV-133 đợt 5] Đã bỏ index `statement_vendor_month_unique` (bảng kê trong `documents`, DEV-130 đợt 4) — thay bằng
+// `supplier_statement_vendor_month_unique` ở `SupplierStatement`. DB dev gỡ bằng `scripts/cleanup-statement-documents.ts`.
 
 /**
  * [MỚI 2026-09-18, DEV-063 — Roadmap B6 "Tìm kiếm toàn văn"] Thay index text

@@ -319,6 +319,18 @@ export const PERMISSIONS = {
   SOFTWARE_LICENSE_DELETE: "SOFTWARE_LICENSE_DELETE",
   SOFTWARE_LICENSE_ASSIGN: "SOFTWARE_LICENSE_ASSIGN",
   SOFTWARE_LICENSE_ALERTS_TRIGGER: "SOFTWARE_LICENSE_ALERTS_TRIGGER",
+
+  // ===== BẢNG KÊ CÔNG NỢ NHÀ CUNG CẤP (DEV-130 đợt 2, 2026-12-04) =====
+  // Resource RIÊNG `SUPPLIER_STATEMENT`, TÁCH khỏi `DOCUMENT_*` (dữ liệu ở bảng riêng
+  // `SupplierStatement` từ DEV-133): người có quyền xem tài liệu chung không tự
+  // động xem được công nợ. Gán mặc định: ADMIN (wildcard), IT, PHONG_VAT_TU_TTB
+  // (user chốt 2026-12-03). Huỷ xác nhận bảng kê: chỉ ADMIN — không có quyền riêng.
+  SUPPLIER_STATEMENT_VIEW: "SUPPLIER_STATEMENT_VIEW", // xem danh sách / chi tiết / tải file gốc
+  SUPPLIER_STATEMENT_IMPORT: "SUPPLIER_STATEMENT_IMPORT", // nhập Excel, lưu nháp, xác nhận
+  SUPPLIER_STATEMENT_UPDATE: "SUPPLIER_STATEMENT_UPDATE", // sửa khoa/nhóm từng dòng khi còn nháp, xoá nháp
+  // DEV-133 đợt 6 (user chốt 2026-12-05): xem + sửa cặp ghép + chốt đối chiếu cuối tháng (bảng kê ↔ giấy tờ).
+  // Thấy TÓM TẮT giấy mọi khoa trong trang đối chiếu, KHÔNG mở rộng quyền ở module Tài liệu. Huỷ chốt: chỉ ADMIN.
+  SUPPLIER_STATEMENT_RECONCILE: "SUPPLIER_STATEMENT_RECONCILE",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

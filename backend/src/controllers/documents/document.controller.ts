@@ -285,12 +285,12 @@ export const bulkRestoreDocuments = catchAsync(async (req: Request, res: Respons
 =============================== */
 export const bulkFillReports = catchAsync(async (req: Request, res: Response) => {
   const user = req.user!;
-  const { ids, fillBlankOnly, location, participants, remedy } = req.body;
+  const { ids, fillBlankOnly, location, participants, remedy, locationFromDepartment, representativeFromDepartment } = req.body;
 
   // Cờ quyền tra qua cache permission (KHÔNG đọc từ body) — cùng cách `updateDocuments`.
   const userPermissions = await getCachedPermissions(user._id.toString());
 
-  const result = await bulkFillReportsService(ids, { location, participants, remedy }, fillBlankOnly, {
+  const result = await bulkFillReportsService(ids, { location, participants, remedy, locationFromDepartment, representativeFromDepartment }, fillBlankOnly, {
     userId: user._id,
     callerDepartment: user.department,
     isAdmin: user.role.isSystemRole === true,

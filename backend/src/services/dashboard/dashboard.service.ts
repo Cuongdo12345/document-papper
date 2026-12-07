@@ -11,8 +11,8 @@ import { SortOrder } from "../../shared/utils/Queryparsing.util";
 import { APP_TIMEZONE } from "../../shared/constants/timezone.constant";
 import { OPERATIONAL_DOCUMENT_CATEGORIES } from "../documents/documents.constants";
 
-// DEV-130 (đợt 1): số liệu dashboard chỉ tính giấy tờ nghiệp vụ, không tính bảng
-// kê công nợ (STATEMENT) — số liệu hiện có KHÔNG đổi, loại mới không tự lọt vào.
+// DEV-130 (đợt 1): số liệu dashboard chỉ tính giấy tờ nghiệp vụ — loại mới thêm vào
+// enum không tự lọt vào. ([DEV-133 đợt 5] bảng kê công nợ đã ra bảng riêng.)
 const OPERATIONAL_CATEGORY_MATCH = { $in: [...OPERATIONAL_DOCUMENT_CATEGORIES] };
 
 /* =====================================================================

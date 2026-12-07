@@ -5,7 +5,7 @@ import {
   Document,
   DocumentCategory,
 } from "../../models/documents/document.model";
-import ApiError from "../errors/ApiError";
+import ApiError from "../errors/ApiError";
 import { assertDepartmentNotDeleted } from "../helpers/departmentLookup.helper";
 
 /**
@@ -26,17 +26,6 @@ export const generateDocumentCode = async (
   departmentId: Types.ObjectId,
   createdAt?: Date,
 ): Promise<string> => {
-  const department = await Department.findById(departmentId);
-
-  if (!department) {
-    throw ApiError.notFound("Không tìm thấy khoa/phòng");
-  }
-  // BR-06 (DEV-100): khoa đã xoá mềm không nhận dữ liệu mới. Chặn ở đây là
-  // chặn cho mọi đường tạo tài liệu (API + import Excel).
-  assertDepartmentNotDeleted(department);
-
-  const deptCode = department.code.toUpperCase();
-
   // ⚠️ GIAI ĐOẠN 3 (đính kèm manual) — trước đây chỉ phân biệt 2 nhánh
   // (`PROPOSAL` → "PR", MỌI category khác → "RP"). Khi thêm
   // `DocumentCategory.REFERENCE`, ternary cũ sẽ ÂM THẦM gán prefix "RP"
@@ -49,15 +38,40 @@ export const generateDocumentCode = async (
       ? "PR"
       : category === DocumentCategory.REPORT
         ? "RP"
-        : category === DocumentCategory.STATEMENT
-          ? "BK" // DEV-130: bảng kê công nợ
-          : "RF"; // REFERENCE (manual/tài liệu tham khảo)
+        : "RF"; // REFERENCE (manual/tài liệu tham khảo)
+
+  return buildSequentialCode(prefix, category, departmentId, createdAt);
+};
+
+/**
+ * [DEV-133 đợt 5] Mã bảng kê công nợ `BK-<khoa>-<năm>-<số>` (bảng `SupplierStatement`). Giữ NGUYÊN Counter
+ * `STATEMENT-<khoa>-<năm>` như khi bảng kê còn nằm trong `documents` (DEV-130) để số tiếp nối, không trùng mã cũ.
+ */
+export const generateSupplierStatementCode = (departmentId: Types.ObjectId, createdAt?: Date): Promise<string> =>
+  buildSequentialCode("BK", "STATEMENT", departmentId, createdAt);
+
+const buildSequentialCode = async (
+  prefix: string,
+  counterCategory: string,
+  departmentId: Types.ObjectId,
+  createdAt?: Date,
+): Promise<string> => {
+  const department = await Department.findById(departmentId);
+
+  if (!department) {
+    throw ApiError.notFound("Không tìm thấy khoa/phòng");
+  }
+  // BR-06 (DEV-100): khoa đã xoá mềm không nhận dữ liệu mới. Chặn ở đây là
+  // chặn cho mọi đường tạo tài liệu (API + import Excel).
+  assertDepartmentNotDeleted(department);
+
+  const deptCode = department.code.toUpperCase();
 
   const baseDate = createdAt || new Date();
   const year = baseDate.getFullYear();
 
   // KEY COUNTER
-  const counterKey = `${category}-${departmentId}-${year}`;
+  const counterKey = `${counterCategory}-${departmentId}-${year}`;
 
   const seq = await getNextSequence(counterKey);
 

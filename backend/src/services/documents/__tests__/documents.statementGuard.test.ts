@@ -1,15 +1,13 @@
 // DEV-130 (đợt 1) — chuẩn hoá module Tài liệu trước khi thêm bảng kê công nợ (STATEMENT).
-// Mục tiêu: loại mới KHÔNG tự lọt vào các nơi liệt kê/thống kê giấy tờ và không đi qua
-// route tài liệu chung. Hành vi của PROPOSAL/REPORT/REFERENCE không đổi.
+// [DEV-133 đợt 5, 2026-12-05] Bảng kê đã ra bảng riêng (`SupplierStatement`), `STATEMENT` / `SUPPLIER_STATEMENT`
+// bỏ khỏi enum `Document` và các chốt chặn `assertNotStatement*` đã gỡ. File này giữ phần vẫn còn đúng:
+// danh sách/thống kê mặc định chỉ lấy giấy tờ nghiệp vụ, luật tạo giấy, tiền tố mã (kể cả `BK-` của bảng kê,
+// dùng tiếp Counter `STATEMENT-<khoa>-<năm>`).
 import { Types } from "mongoose";
 import { DocumentCategory, DocumentSubType } from "../../../models/documents/document.model";
 import { OPERATIONAL_DOCUMENT_CATEGORIES } from "../documents.constants";
 import { buildDocumentFilter } from "../documents.mapper";
-import {
-  assertNotStatementCategory,
-  assertNotStatementDocument,
-  validateDocumentRule,
-} from "../documents.validator";
+import { validateDocumentRule } from "../documents.validator";
 
 jest.mock("../../../models/departments/department.model", () => ({
   __esModule: true,
@@ -22,21 +20,27 @@ jest.mock("../../../shared/helpers/departmentLookup.helper", () => ({
 
 import Department from "../../../models/departments/department.model";
 import { getNextSequence } from "../../../shared/utils/getNext";
-import { generateDocumentCode } from "../../../shared/utils/generateDocumentCode";
+import { generateDocumentCode, generateSupplierStatementCode } from "../../../shared/utils/generateDocumentCode";
+
+describe("enum Document sau DEV-133 đợt 5", () => {
+  it("không còn STATEMENT / SUPPLIER_STATEMENT", () => {
+    expect(Object.values(DocumentCategory)).toEqual(["PROPOSAL", "REPORT", "REFERENCE"]);
+    expect(Object.values(DocumentSubType)).not.toContain("SUPPLIER_STATEMENT");
+  });
+});
 
 describe("OPERATIONAL_DOCUMENT_CATEGORIES", () => {
-  it("gồm đúng 3 loại giấy tờ nghiệp vụ, KHÔNG gồm STATEMENT", () => {
+  it("gồm đúng 3 loại giấy tờ nghiệp vụ", () => {
     expect([...OPERATIONAL_DOCUMENT_CATEGORIES]).toEqual([
       DocumentCategory.PROPOSAL,
       DocumentCategory.REPORT,
       DocumentCategory.REFERENCE,
     ]);
-    expect(OPERATIONAL_DOCUMENT_CATEGORIES).not.toContain(DocumentCategory.STATEMENT);
   });
 });
 
 describe("buildDocumentFilter — mặc định chỉ giấy tờ nghiệp vụ", () => {
-  it("không chọn category → category ∈ OPERATIONAL (bảng kê không lọt vào danh sách / xoá theo tháng)", () => {
+  it("không chọn category → category ∈ OPERATIONAL (loại mới không lọt vào danh sách / xoá theo tháng)", () => {
     expect(buildDocumentFilter({})).toEqual({
       category: { $in: ["PROPOSAL", "REPORT", "REFERENCE"] },
     });
@@ -59,31 +63,8 @@ describe("buildDocumentFilter — mặc định chỉ giấy tờ nghiệp vụ"
   });
 });
 
-describe("chốt chặn STATEMENT ở route tài liệu chung", () => {
-  it("assertNotStatementCategory: STATEMENT → 400; loại khác / undefined → qua", () => {
-    expect(() => assertNotStatementCategory(DocumentCategory.STATEMENT)).toThrow(
-      expect.objectContaining({ status: 400 }),
-    );
-    expect(() => assertNotStatementCategory(DocumentCategory.PROPOSAL)).not.toThrow();
-    expect(() => assertNotStatementCategory(undefined)).not.toThrow();
-  });
-
-  it("assertNotStatementDocument: tài liệu STATEMENT → 400; null/undefined/loại khác → qua", () => {
-    expect(() => assertNotStatementDocument({ category: DocumentCategory.STATEMENT })).toThrow(
-      expect.objectContaining({ status: 400 }),
-    );
-    expect(() => assertNotStatementDocument({ category: DocumentCategory.REPORT })).not.toThrow();
-    expect(() => assertNotStatementDocument(null)).not.toThrow();
-    expect(() => assertNotStatementDocument(undefined)).not.toThrow();
-  });
-
-  it("không tạo được bảng kê qua route chung: SUPPLIER_STATEMENT không có luật tạo → 400", () => {
-    expect(() =>
-      validateDocumentRule(DocumentCategory.STATEMENT, DocumentSubType.SUPPLIER_STATEMENT),
-    ).toThrow(expect.objectContaining({ status: 400 }));
-  });
-
-  it("luật tạo cũ của giấy tờ nghiệp vụ không đổi", () => {
+describe("validateDocumentRule", () => {
+  it("luật tạo của giấy tờ nghiệp vụ không đổi", () => {
     expect(validateDocumentRule(DocumentCategory.PROPOSAL, DocumentSubType.PROPOSE_REPAIR)).toMatchObject({
       category: DocumentCategory.PROPOSAL,
     });
@@ -91,9 +72,15 @@ describe("chốt chặn STATEMENT ở route tài liệu chung", () => {
       requireReference: true,
     });
   });
+
+  it("loại giấy cũ của bảng kê (SUPPLIER_STATEMENT) → 400 'Loại giấy không hợp lệ'", () => {
+    expect(() => validateDocumentRule("STATEMENT" as DocumentCategory, "SUPPLIER_STATEMENT" as DocumentSubType)).toThrow(
+      expect.objectContaining({ status: 400 }),
+    );
+  });
 });
 
-describe("generateDocumentCode — tiền tố theo category", () => {
+describe("mã theo loại", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (Department.findById as jest.Mock).mockResolvedValue({ code: "khth" });
@@ -107,8 +94,13 @@ describe("generateDocumentCode — tiền tố theo category", () => {
     [DocumentCategory.PROPOSAL, "PR-KHTH-2026-0007"],
     [DocumentCategory.REPORT, "RP-KHTH-2026-0007"],
     [DocumentCategory.REFERENCE, "RF-KHTH-2026-0007"],
-    [DocumentCategory.STATEMENT, "BK-KHTH-2026-0007"],
-  ])("%s → %s", async (category, expected) => {
+  ])("generateDocumentCode %s → %s, Counter <category>-<khoa>-<năm>", async (category, expected) => {
     await expect(generateDocumentCode(category, deptId, at)).resolves.toBe(expected);
+    expect(getNextSequence).toHaveBeenCalledWith(`${category}-${deptId}-2026`);
+  });
+
+  it("generateSupplierStatementCode → BK-…, dùng tiếp Counter STATEMENT-<khoa>-<năm> (không trùng mã bảng kê cũ)", async () => {
+    await expect(generateSupplierStatementCode(deptId, at)).resolves.toBe("BK-KHTH-2026-0007");
+    expect(getNextSequence).toHaveBeenCalledWith(`STATEMENT-${deptId}-2026`);
   });
 });

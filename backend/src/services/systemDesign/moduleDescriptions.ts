@@ -138,6 +138,15 @@ export const MODULE_DESCRIPTIONS: Record<string, ModuleDescription> = {
       "ADMIN xem/thu hồi phiên đăng nhập của user khác (giám sát toàn hệ thống)",
     ],
   },
+  supplierStatements: {
+    description:
+      "Bảng kê công nợ nhà cung cấp theo tháng (DEV-130, tách khỏi documents ở DEV-133): đầu bảng kê, từng dòng có phần chia theo khoa, và kết quả đối chiếu dòng ↔ giấy đề xuất.",
+    features: [
+      "Nhập Excel bảng kê hằng tháng, đối chiếu tổng với bản gốc, tự gán khoa theo tên gọi khác, chia đều dòng nhiều khoa",
+      "Nháp → xác nhận (huỷ xác nhận chỉ ADMIN); lưu file Excel gốc",
+      "Đối chiếu cuối tháng giấy đề xuất ↔ dòng bảng kê (DEV-133 đợt 6)",
+    ],
+  },
   vendors: {
     description: "Quản lý nhà cung cấp (Vendor) và hợp đồng bảo trì (Contract) gắn với tài sản, kèm cảnh báo hợp đồng sắp hết hạn.",
     features: [

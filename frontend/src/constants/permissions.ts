@@ -204,6 +204,13 @@ export const PERMISSIONS = {
   CONTRACT_ALERTS_TRIGGER: "CONTRACT_ALERTS_TRIGGER",
   // Khôi phục hợp đồng đã huỷ (2026-09-16, DEV-058) — permission RIÊNG, không gộp vào CONTRACT_UPDATE
   CONTRACT_RESTORE: "CONTRACT_RESTORE",
+
+  // Bảng kê công nợ nhà cung cấp (DEV-130 đợt 2, 2026-12-04) — mirror backend; menu/trang ở đợt 5 (FE-52).
+  SUPPLIER_STATEMENT_VIEW: "SUPPLIER_STATEMENT_VIEW",
+  SUPPLIER_STATEMENT_IMPORT: "SUPPLIER_STATEMENT_IMPORT",
+  SUPPLIER_STATEMENT_UPDATE: "SUPPLIER_STATEMENT_UPDATE",
+  // FE-53 (DEV-133 đợt 6) — đối chiếu bảng kê ↔ giấy tờ (xem, ghép tay, chốt). Huỷ chốt còn phải là ADMIN.
+  SUPPLIER_STATEMENT_RECONCILE: "SUPPLIER_STATEMENT_RECONCILE",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

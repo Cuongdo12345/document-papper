@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { LayoutDashboard, FileText, ClipboardCheck, Monitor, Stethoscope, KeyRound, Users, Building2, ShieldCheck, ScrollText, Bell, Paperclip, Package, Handshake, FileSignature, Laptop, Network, BookOpen } from "lucide-react";
+import { LayoutDashboard, FileText, ClipboardCheck, Monitor, Stethoscope, KeyRound, Users, Building2, ShieldCheck, ScrollText, Bell, Paperclip, Package, Handshake, FileSignature, Laptop, Network, BookOpen, Receipt } from "lucide-react";
 import { PERMISSIONS, type Permission } from "@/constants/permissions";
 
 export interface NavItem {
@@ -107,6 +107,15 @@ export const NAV_ITEMS: NavItem[] = [
     path: "/app/contracts",
     icon: FileSignature,
     permission: PERMISSIONS.CONTRACT_VIEW,
+    group: "Nhà cung cấp",
+    moduleColor: "vendors",
+  },
+  // FE-52 (DEV-130 đợt 5) — bảng kê công nợ hằng tháng của nhà cung cấp; quyền RIÊNG, không theo VENDOR_VIEW.
+  {
+    label: "Bảng kê công nợ",
+    path: "/app/supplier-statements",
+    icon: Receipt,
+    permission: PERMISSIONS.SUPPLIER_STATEMENT_VIEW,
     group: "Nhà cung cấp",
     moduleColor: "vendors",
   },

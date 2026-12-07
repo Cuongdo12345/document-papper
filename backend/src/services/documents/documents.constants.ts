@@ -3,7 +3,8 @@ import { DocumentCategory } from "../../models/documents/document.model";
 /**
  * DEV-130 (đợt 1) — các category là GIẤY TỜ NGHIỆP VỤ (đề xuất, biên bản, tài
  * liệu tham khảo). Mọi chỗ liệt kê/thống kê tài liệu dùng hằng số này thay vì
- * tự lọc, để thêm loại mới (như `STATEMENT` — bảng kê công nợ) KHÔNG tự lọt vào
+ * tự lọc, để thêm loại mới (như `STATEMENT` — bảng kê công nợ, DEV-130; đã chuyển ra
+ * bảng riêng ở DEV-133) KHÔNG tự lọt vào
  * danh sách, dashboard, xuất Excel của giấy tờ. Muốn một loại mới hiện ở các
  * nơi đó thì thêm vào ĐÚNG MỘT chỗ này.
  */

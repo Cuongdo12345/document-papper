@@ -3,25 +3,8 @@ import ApiError from "../../shared/errors/ApiError";
 import { Document, DocumentCategory, DocumentSubType } from "../../models/documents/document.model";
 import { Types } from "mongoose";
 
-const STATEMENT_ROUTE_MESSAGE =
-  "Bảng kê công nợ được xem và sửa ở màn Bảng kê công nợ, không dùng route tài liệu chung";
-
-/**
- * DEV-130 (đợt 1) — chặn route TÀI LIỆU CHUNG đụng vào bảng kê công nợ
- * (`category: STATEMENT`). Lý do: (1) `meta` của bảng kê có khuôn riêng, sửa qua
- * route chung sẽ ghi sai khuôn; (2) quyền xem công nợ tách khỏi `DOCUMENT_*`
- * (DEV-130 mục 7) — người chỉ có quyền xem tài liệu không được đọc công nợ qua
- * danh sách / chi tiết / lịch sử / bản giấy.
- */
-export const assertNotStatementCategory = (category: unknown) => {
-  if (category === DocumentCategory.STATEMENT) {
-    throw ApiError.badRequest(STATEMENT_ROUTE_MESSAGE);
-  }
-};
-
-export const assertNotStatementDocument = (doc: { category?: unknown } | null | undefined) => {
-  assertNotStatementCategory(doc?.category);
-};
+// [DEV-133 đợt 5] Đã bỏ `assertNotStatementCategory` / `assertNotStatementDocument` (DEV-130 đợt 1): bảng kê công nợ
+// không còn nằm trong `documents`; `category=STATEMENT` nay bị DTO chặn (400) vì không còn trong enum.
 
 export const validateDocumentRule = (category: DocumentCategory, subType: DocumentSubType) => {
   const rule = DOCUMENT_RULES[subType];

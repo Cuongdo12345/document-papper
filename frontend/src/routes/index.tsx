@@ -40,6 +40,9 @@ import { VendorsListPage } from "@/features/vendors/pages/VendorsListPage";
 import { VendorDetailPage } from "@/features/vendors/pages/VendorDetailPage";
 import { ContractsListPage } from "@/features/vendors/pages/ContractsListPage";
 import { ContractDetailPage } from "@/features/vendors/pages/ContractDetailPage";
+import { SupplierStatementsListPage } from "@/features/supplierStatements/pages/SupplierStatementsListPage";
+import { SupplierStatementImportPage } from "@/features/supplierStatements/pages/SupplierStatementImportPage";
+import { SupplierStatementDetailPage } from "@/features/supplierStatements/pages/SupplierStatementDetailPage";
 import { AuditLogsPage } from "@/features/audit/pages/AuditLogsPage";
 import { NotificationsPage } from "@/features/notifications/pages/NotificationsPage";
 import { ProfilePage } from "@/features/profile/pages/ProfilePage";
@@ -252,6 +255,24 @@ export const router = createBrowserRouter([
                 children: [
                   { index: true, element: <ContractsListPage /> },
                   { path: ":id", element: <ContractDetailPage /> },
+                ],
+              },
+            ],
+          },
+          {
+            // FE-52 (DEV-130 đợt 5) — bảng kê công nợ nhà cung cấp. Xem = SUPPLIER_STATEMENT_VIEW; trang nhập gate
+            // thêm SUPPLIER_STATEMENT_IMPORT. "import" đặt TRƯỚC ":id" để ":id" không nuốt mất.
+            element: <ProtectedRoute permission={PERMISSIONS.SUPPLIER_STATEMENT_VIEW} />,
+            children: [
+              {
+                path: "supplier-statements",
+                children: [
+                  { index: true, element: <SupplierStatementsListPage /> },
+                  {
+                    element: <ProtectedRoute permission={PERMISSIONS.SUPPLIER_STATEMENT_IMPORT} />,
+                    children: [{ path: "import", element: <SupplierStatementImportPage /> }],
+                  },
+                  { path: ":id", element: <SupplierStatementDetailPage /> },
                 ],
               },
             ],
