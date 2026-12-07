@@ -3,7 +3,12 @@ import { Plus, Trash2 } from "lucide-react";
 import { AppModal } from "@/components/shared/AppModal";
 import { Button } from "@/components/ui/button";
 import { useBulkFillReports } from "@/features/documents/hooks/useBulkFillReports";
-import { REMEDY_SUGGESTIONS, currentUserAsParticipant, type ParticipantFormValue } from "@/features/documents/utils/documentMeta";
+import {
+  DEFAULT_REPORT_INSPECTOR,
+  REMEDY_SUGGESTIONS,
+  currentUserAsParticipant,
+  type ParticipantFormValue,
+} from "@/features/documents/utils/documentMeta";
 import { usePermission } from "@/hooks/usePermission";
 import { parseApiError } from "@/utils/parseApiError";
 import type { BulkFillReportsResult } from "@/types/document.types";
@@ -34,12 +39,17 @@ export function BulkFillReportsModal({ open, onClose, reportIds, skippedCount, o
   const mutation = useBulkFillReports();
 
   const [location, setLocation] = useState("");
-  const [participants, setParticipants] = useState<ParticipantFormValue[]>([]);
+  // [DEV-134/FE-54] Điền sẵn người kiểm tra mặc định; địa điểm để trống thì tự lấy theo khoa/phòng của từng biên bản.
+  const [locationFromDepartment, setLocationFromDepartment] = useState(true);
+  // [DEV-135/FE-55] Biên bản của khoa/phòng tự thêm người đại diện khoa + "người sử dụng"; biên bản của Phòng KHTH-VTTBYT không đổi.
+  const [representativeFromDepartment, setRepresentativeFromDepartment] = useState(true);
+  const [participants, setParticipants] = useState<ParticipantFormValue[]>([{ ...DEFAULT_REPORT_INSPECTOR }]);
   const [remedy, setRemedy] = useState("");
   const [fillBlankOnly, setFillBlankOnly] = useState(true);
   const [result, setResult] = useState<BulkFillReportsResult | null>(null);
 
-  const hasContent = !!location.trim() || !!remedy.trim() || participants.some((p) => p.fullName?.trim());
+  const hasContent =
+    !!location.trim() || locationFromDepartment || representativeFromDepartment || !!remedy.trim() || participants.some((p) => p.fullName?.trim());
   const apiError = mutation.error ? parseApiError(mutation.error) : null;
 
   function updateParticipant(index: number, patch: Partial<ParticipantFormValue>) {
@@ -66,7 +76,8 @@ export function BulkFillReportsModal({ open, onClose, reportIds, skippedCount, o
       {
         ids: reportIds,
         fillBlankOnly,
-        ...(location.trim() ? { location: location.trim() } : {}),
+        ...(location.trim() ? { location: location.trim() } : locationFromDepartment ? { locationFromDepartment: true } : {}),
+        ...(representativeFromDepartment ? { representativeFromDepartment: true } : {}),
         ...(filled.length > 0 ? { participants: filled } : {}),
         ...(remedy.trim() ? { remedy: remedy.trim() } : {}),
       },
@@ -123,14 +134,27 @@ export function BulkFillReportsModal({ open, onClose, reportIds, skippedCount, o
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
             Áp dụng cho <strong className="text-foreground">{reportIds.length}</strong> biên bản đã chọn.
-            {skippedCount > 0 && <> {skippedCount} mục đã chọn không phải biên bản sẽ bị bỏ qua.</>} Chỉ điền các ô bạn nhập bên dưới.
+            {skippedCount > 0 && <> {skippedCount} mục đã chọn không phải biên bản sẽ bị bỏ qua.</>} Chỉ điền các ô có nội dung bên dưới (người kiểm tra mặc định đã điền sẵn, sửa hoặc xoá được).
           </p>
 
           <div className="space-y-1.5">
             <label htmlFor="bulk-location" className={LABEL}>
               Địa điểm lập biên bản
             </label>
-            <input id="bulk-location" className={INPUT} value={location} onChange={(e) => setLocation(e.target.value)} placeholder="VD: phòng TCKT" />
+            <input
+              id="bulk-location"
+              className={INPUT}
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Để trống = theo phòng/khoa của từng biên bản (VD: phòng TCKT)"
+            />
+            <label className="flex items-start gap-2 text-sm text-foreground">
+              <input type="checkbox" className="mt-1" checked={locationFromDepartment} onChange={(e) => setLocationFromDepartment(e.target.checked)} />
+              <span>
+                Ô trên để trống thì tự lấy theo phòng/khoa của từng biên bản
+                <span className={`block ${HINT}`}>VD biên bản của Phòng TCKT điền "phòng TCKT".</span>
+              </span>
+            </label>
           </div>
 
           <div className="space-y-2">
@@ -145,6 +169,20 @@ export function BulkFillReportsModal({ open, onClose, reportIds, skippedCount, o
                 </Button>
               </div>
             </div>
+            <label className="flex items-start gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={representativeFromDepartment}
+                onChange={(e) => setRepresentativeFromDepartment(e.target.checked)}
+              />
+              <span>
+                Biên bản của khoa/phòng: tự thêm người đại diện khoa và "Họ và tên người sử dụng"
+                <span className={`block ${HINT}`}>
+                  Lấy theo người đại diện đã nhập ở trang Khoa/phòng; khoa nào chưa nhập thì bỏ qua. Biên bản của Phòng KHTH-VTTBYT không đổi.
+                </span>
+              </span>
+            </label>
             {participants.map((p, index) => (
               <div key={index} className="grid grid-cols-12 gap-2 rounded-md border border-border p-2">
                 <div className="col-span-4 sm:col-span-2">

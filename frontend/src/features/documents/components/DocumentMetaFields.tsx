@@ -225,6 +225,14 @@ export function DocumentMetaFields({ register, control, setValue, subType, error
         </div>
 
         <div className="space-y-1.5">
+          <label htmlFor="meta-deviceUser" className={LABEL}>
+            Họ và tên người sử dụng
+          </label>
+          <input id="meta-deviceUser" className={INPUT} {...register("deviceUser")} />
+          <p className={HINT}>Chỉ in ở biên bản của khoa/phòng (không in ở biên bản của Phòng KHTH-VTTBYT).</p>
+        </div>
+
+        <div className="space-y-1.5">
           <label htmlFor="meta-inspectionResult" className={LABEL}>
             Kết quả kiểm tra
           </label>

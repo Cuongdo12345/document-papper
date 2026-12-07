@@ -35,6 +35,8 @@ export interface PaperEditState {
   devices: PaperEditDevice[];
   inspectionResult: string;
   remedy: string;
+  /** [DEV-135] "Họ và tên người sử dụng" (chỉ có ở biên bản của khoa/phòng). */
+  deviceUser: string;
   reportingUnit: string;
   rows: PaperEditRow[];
 }
@@ -54,6 +56,7 @@ export function initPaperEditState(paper: PaperModel): PaperEditState {
     devices: [],
     inspectionResult: "",
     remedy: "",
+    deviceUser: "",
     reportingUnit: "",
     rows: [],
   };
@@ -82,6 +85,9 @@ export function initPaperEditState(paper: PaperModel): PaperEditState {
       case "remedy":
         state.remedy = e.value;
         break;
+      case "deviceUser":
+        state.deviceUser = e.value;
+        break;
       case "reportingUnit":
         state.reportingUnit = e.value;
         break;
@@ -98,6 +104,7 @@ function snapshot(s: PaperEditState): string {
     d: s.devices.map((d) => d.name),
     i: s.inspectionResult,
     r: s.remedy,
+    v: s.deviceUser,
     u: s.reportingUnit,
     t: s.rows.map((r) => [r.srcIndex, r.name, r.quantity, r.note]),
   });
@@ -162,8 +169,11 @@ export function paperEditToMeta(document: Pick<Document, "subType" | "meta">, pa
     printedDevices.length === state.devices.length &&
     printedDevices.every((v, i) => v === state.devices[i].name);
 
+  // Biên bản của Phòng KHTH-VTTBYT không in dòng người sử dụng: không có ô điền thì giữ nguyên `deviceUser` cũ trong meta.
+  const hasDeviceUserField = paper.blocks.some((b) => b.type === "line" && b.edit?.field === "deviceUser");
   const values: MetaFormValues = {
     ...base,
+    ...(hasDeviceUserField ? { deviceUser: state.deviceUser } : {}),
     location: state.location,
     participants: state.participants.map((p) => ({ salutation: p.salutation, fullName: p.fullName, position: p.position })),
     inspectedDevices: devicesUntouched ? [] : state.devices.map((d) => ({ name: d.name })),

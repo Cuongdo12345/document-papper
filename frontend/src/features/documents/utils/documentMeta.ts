@@ -78,6 +78,8 @@ export const metaFieldsSchema = z.object({
   inspectedDevices: z.array(z.object({ name: z.string().optional() })).optional(),
   inspectionResult: z.string().optional(),
   remedy: z.string().optional(),
+  /** [DEV-135] "Họ và tên người sử dụng" (chỉ in ở biên bản của khoa/phòng). */
+  deviceUser: z.string().optional(),
   // MANUAL
   rawMetaJson: z.string().optional(),
 });
@@ -108,6 +110,60 @@ export function currentUserAsParticipant(user: { fullName: string; department?: 
 }
 
 /**
+ * [DEV-134/FE-54] Người kiểm tra mặc định của biên bản (user chốt 2026-12-06): "Ông Đỗ Mạnh Cường - nhân viên phòng
+ * KHTH - VTTBYT". Điền sẵn ở form "Lập biên bản" và "Điền hàng loạt"; vẫn sửa/xoá được trước khi lưu.
+ * Muốn đổi người mặc định thì sửa duy nhất ở đây.
+ */
+export const DEFAULT_REPORT_INSPECTOR: ParticipantFormValue = {
+  salutation: "Ông",
+  fullName: "Đỗ Mạnh Cường",
+  position: "nhân viên phòng KHTH - VTTBYT",
+};
+
+/**
+ * [DEV-134/FE-54] Địa điểm lập biên bản tự điền theo khoa/phòng của giấy đề xuất: "Phòng TCKT" → "phòng TCKT"
+ * (chữ Phòng/Khoa/Bộ phận đầu câu viết thường để đọc liền sau "tại"). Thiếu tên khoa → "" (không bịa).
+ * Backend có hàm cùng tên ở `services/documents/documentForm.template.ts`: đổi quy tắc thì đổi cả hai.
+ */
+export function reportLocationFromDepartment(dept: { name?: string | null; shortName?: string | null } | null | undefined): string {
+  const unit = (dept?.shortName ?? "").trim() || (dept?.name ?? "").trim();
+  return unit.replace(/^(Phòng|Khoa|Bộ phận)(?=\s|$)/, (word) => word.toLowerCase());
+}
+
+/** Khoa/phòng như frontend nhận từ API (chi tiết tài liệu populate thêm shortName + người đại diện — DEV-134/135). */
+export interface ReportDepartmentInfo {
+  name?: string | null;
+  code?: string | null;
+  shortName?: string | null;
+  representativeSalutation?: string | null;
+  representativeName?: string | null;
+}
+
+/** Mã khoa/phòng in đầu trang là KHTH-VTTBYT (khớp backend `DEPARTMENT_CODES_PRINTED_AS_KHTH`). */
+const KHTH_CODES = ["PKHTH-VTTBYT", "CNTT"];
+
+/**
+ * [DEV-135/FE-55] Có 2 loại biên bản, phân theo KHOA của biên bản: của khoa/phòng (có dòng người đại diện + người sử dụng)
+ * và của Phòng KHTH-VTTBYT (kể cả CNTT; không có 2 dòng đó). Khớp backend `isDepartmentReport`.
+ */
+export function isDepartmentReport(dept: ReportDepartmentInfo | null | undefined): boolean {
+  const code = (dept?.code ?? "").replace(/\s+/g, "").toUpperCase();
+  return !KHTH_CODES.includes(code);
+}
+
+/**
+ * [DEV-135/FE-55] Người đại diện khoa/phòng ("Bà Mai Nhã Uyên - đại diện phòng Điều dưỡng"); null khi là biên bản KHTH
+ * hoặc khoa chưa nhập người đại diện (không bịa tên). Khớp backend `reportRepresentativeFromDepartment`.
+ */
+export function reportRepresentativeFromDepartment(dept: ReportDepartmentInfo | null | undefined): ParticipantFormValue | null {
+  if (!dept || !isDepartmentReport(dept)) return null;
+  const fullName = (dept.representativeName ?? "").trim();
+  if (!fullName) return null;
+  const place = reportLocationFromDepartment(dept);
+  return { salutation: (dept.representativeSalutation ?? "").trim(), fullName, position: place ? `đại diện ${place}` : "đại diện" };
+}
+
+/**
  * [DEV-127/FE-50] Giấy đề xuất nào lập được biên bản loại nào — khớp `DOCUMENT_RULES` ở backend
  * (`documentRules.ts`: CHECK_DAMAGE ← PROPOSE_REPAIR, CONFIRM_STATUS ← PROPOSE_INK). Giấy mua sắm/dự trù không có biên bản.
  */
@@ -123,17 +179,20 @@ export const REPORT_DEFAULT_TITLE: Partial<Record<DocumentSubType, string>> = {
 };
 
 /**
- * Giá trị điền sẵn của form "Lập biên bản": danh sách thiết bị lấy từ giấy đề xuất (sửa được), người đang đăng nhập
- * làm người kiểm tra đầu tiên (Ông/Bà để người dùng chọn, không đoán), các ô còn lại để trống để điền.
- * Không bịa địa điểm, kết quả kiểm tra hay hướng khắc phục — đó là dữ liệu thật của bệnh viện.
+ * Giá trị điền sẵn của form "Lập biên bản" (sửa được hết trước khi lưu): thiết bị lấy từ giấy đề xuất, người kiểm tra
+ * mặc định là `DEFAULT_REPORT_INSPECTOR`, địa điểm theo khoa/phòng của giấy đề xuất (DEV-134). Kết quả kiểm tra và hướng
+ * khắc phục để trống — đó là dữ liệu thật của từng lần kiểm tra, không bịa.
  */
 export function reportDefaultsFromProposal(
   proposalMeta: DocumentMeta | undefined,
-  user: { fullName: string; department?: { name: string } } | undefined,
+  proposalDepartment: ReportDepartmentInfo | null | undefined,
 ): MetaFormValues {
+  // Biên bản của khoa/phòng (DEV-135): người đại diện khoa (nếu đã nhập) đứng trước người kiểm tra, và cũng là "người sử dụng" mặc định.
+  const representative = reportRepresentativeFromDepartment(proposalDepartment);
   return {
-    location: "",
-    participants: [currentUserAsParticipant(user)],
+    location: reportLocationFromDepartment(proposalDepartment),
+    participants: [...(representative ? [representative] : []), { ...DEFAULT_REPORT_INSPECTOR }],
+    deviceUser: representative?.fullName ?? "",
     inspectedDevices: getProposalRows(proposalMeta)
       .map((r) => ({ name: r.name.trim() }))
       .filter((d) => d.name),
@@ -220,6 +279,7 @@ export function metaToFormValues(subType: DocumentSubType, meta: DocumentMeta | 
       inspectedDevices: devices.map((d) => ({ name: str(d) })),
       inspectionResult: str(m.inspectionResult),
       remedy: str(m.remedy),
+      deviceUser: str(m.deviceUser),
       items: rawItems.map((it) => ({
         name: str(it.description ?? it.deviceName),
         quantity: num(it.quantity, 1),
@@ -237,7 +297,7 @@ export function metaToFormValues(subType: DocumentSubType, meta: DocumentMeta | 
 const MANAGED_KEYS: Record<Exclude<MetaShape, "raw">, string[]> = {
   // `issue`, `printerModel`, `quantity`, `unitPrice` (cấp ngoài) là dạng cũ — đã chuyển vào `items`.
   proposal: ["reportingUnit", "items", "totalAmount", "issue", "printerModel", "quantity", "unitPrice"],
-  report: ["location", "participants", "inspectedDevices", "inspectionResult", "remedy", "items", "totalAmount"],
+  report: ["location", "participants", "inspectedDevices", "deviceUser", "inspectionResult", "remedy", "items", "totalAmount"],
 };
 
 function withoutKeys(meta: DocumentMeta | undefined, keys: string[]): Record<string, unknown> {
@@ -299,6 +359,7 @@ export function formValuesToMeta(
         location: values.location?.trim(),
         participants,
         inspectedDevices,
+        deviceUser: values.deviceUser?.trim(),
         remedy: values.remedy?.trim(),
       }),
       inspectionResult: values.inspectionResult?.trim() ?? "",

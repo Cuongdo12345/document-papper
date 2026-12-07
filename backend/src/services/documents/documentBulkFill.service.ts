@@ -9,11 +9,22 @@
 import { Document, DocumentCategory } from "../../models/documents/document.model";
 import ApiError from "../../shared/errors/ApiError";
 import { updateDocumentService } from "./document.service";
+import { isDepartmentReport, reportLocationFromDepartment, reportRepresentativeFromDepartment } from "./documentForm.template";
 
 export interface BulkFillPatch {
   location?: string;
   participants?: { salutation?: string; fullName: string; position?: string }[];
   remedy?: string;
+  /**
+   * [DEV-134] true + không gửi `location`: địa điểm của TỪNG biên bản tự lấy theo khoa/phòng của biên bản
+   * (biên bản luôn cùng khoa với giấy đề xuất). Có `location` thì dùng `location`.
+   */
+  locationFromDepartment?: boolean;
+  /**
+   * [DEV-135] true: biên bản của khoa/phòng được thêm dòng người đại diện của khoa (nếu khoa đã nhập) và
+   * "người sử dụng" = người đại diện khi còn trống. Biên bản của Phòng KHTH-VTTBYT không đổi.
+   */
+  representativeFromDepartment?: boolean;
 }
 
 export interface BulkFillActor {
@@ -32,6 +43,31 @@ export interface BulkFillResult {
 }
 
 const isBlank = (v: unknown): boolean => v == null || (typeof v === "string" && v.trim() === "") || (Array.isArray(v) && v.length === 0);
+
+const isRepresentativeLine = (p: { position?: string } | undefined): boolean => /^đại diện(\s|$)/i.test((p?.position ?? "").trim());
+
+/**
+ * [DEV-135] Thêm người đại diện khoa lên đầu `participants` (nếu chưa có dòng "đại diện …") và điền `deviceUser`
+ * khi còn trống. Trả `null` nếu không có gì đổi. Không bao giờ ghi đè dữ liệu đã nhập.
+ */
+export function applyRepresentative(
+  meta: Record<string, any>,
+  rep: { salutation: string; fullName: string; position: string } | null,
+): Record<string, any> | null {
+  if (!rep) return null;
+  const next: Record<string, any> = { ...meta };
+  let changed = false;
+  const people: any[] = Array.isArray(meta.participants) ? meta.participants : [];
+  if (!people.some(isRepresentativeLine)) {
+    next.participants = [rep, ...people];
+    changed = true;
+  }
+  if (isBlank(meta.deviceUser)) {
+    next.deviceUser = rep.fullName;
+    changed = true;
+  }
+  return changed ? next : null;
+}
 
 /** Gộp `patch` vào `meta` hiện có. Trả `null` nếu không có trường nào thay đổi. */
 export function mergeReportPatch(
@@ -60,11 +96,25 @@ export const bulkFillReportsService = async (
 ): Promise<BulkFillResult> => {
   const results = await Promise.allSettled(
     ids.map(async (id): Promise<"updated" | "unchanged"> => {
-      const doc = await Document.findOne({ _id: id, isActive: true }).select("category meta").lean();
+      const doc = await Document.findOne({ _id: id, isActive: true })
+        .select("category meta department")
+        .populate("department", "name code shortName representativeSalutation representativeName")
+        .lean();
       if (!doc) throw ApiError.notFound("Không tìm thấy tài liệu");
       if (doc.category !== DocumentCategory.REPORT) throw ApiError.badRequest("Chỉ áp dụng cho biên bản");
 
-      const merged = mergeReportPatch((doc.meta ?? {}) as Record<string, any>, patch, fillBlankOnly);
+      const { locationFromDepartment, representativeFromDepartment, ...fields } = patch;
+      const docPatch: BulkFillPatch = { ...fields };
+      if (isBlank(docPatch.location) && locationFromDepartment) {
+        docPatch.location = reportLocationFromDepartment(doc.department as any);
+      }
+
+      const currentMeta = (doc.meta ?? {}) as Record<string, any>;
+      let merged = mergeReportPatch(currentMeta, docPatch, fillBlankOnly);
+      if (representativeFromDepartment && isDepartmentReport(doc.department as any)) {
+        const withRep = applyRepresentative(merged ?? currentMeta, reportRepresentativeFromDepartment(doc.department as any));
+        if (withRep) merged = withRep;
+      }
       if (!merged) return "unchanged";
 
       await updateDocumentService({ id, ...actor, updateData: { meta: merged } });

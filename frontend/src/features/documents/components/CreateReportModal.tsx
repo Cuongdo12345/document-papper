@@ -14,7 +14,6 @@ import {
   reportDefaultsFromProposal,
   type MetaFormValues,
 } from "@/features/documents/utils/documentMeta";
-import { usePermission } from "@/hooks/usePermission";
 import { parseApiError } from "@/utils/parseApiError";
 import { toast } from "@/stores/toastStore";
 import type { Document } from "@/types/document.types";
@@ -36,15 +35,15 @@ interface CreateReportModalProps {
 }
 
 /**
- * [DEV-127/FE-50] Lập biên bản ngay trên web từ trang chi tiết giấy đề xuất. Tên thiết bị lấy từ giấy đề xuất, người
- * đang đăng nhập là người kiểm tra đầu tiên — người dùng điền địa điểm, kết quả, hướng khắc phục rồi lưu.
+ * [DEV-127/FE-50] Lập biên bản ngay trên web từ trang chi tiết giấy đề xuất. Tên thiết bị lấy từ giấy đề xuất; từ
+ * DEV-134/FE-54 người kiểm tra mặc định (`DEFAULT_REPORT_INSPECTOR`) và địa điểm (khoa/phòng của giấy đề xuất) cũng
+ * điền sẵn — người dùng chỉ điền kết quả, hướng khắc phục rồi lưu (sửa được mọi ô điền sẵn).
  * Gọi `POST /documents/proposal` với `category: "REPORT"` + `referenceTo`. Biên bản thuộc cùng khoa với giấy đề xuất
  * (backend bắt buộc); người khoa khác cần `DOCUMENT_CREATE_ALL_DEPARTMENTS`, thiếu quyền thì backend trả 403.
  * Biên bản tạo ra là bản nháp, chưa gửi workflow. `key={proposal._id}` ở nơi gọi để remount khi đổi tài liệu.
  */
 export function CreateReportModal({ open, onClose, proposal }: CreateReportModalProps) {
   const navigate = useNavigate();
-  const { user } = usePermission();
   const createMutation = useCreateDocument();
 
   const reportSubType = REPORT_SUBTYPE_FOR_PROPOSAL[proposal.subType];
@@ -53,7 +52,7 @@ export function CreateReportModal({ open, onClose, proposal }: CreateReportModal
     resolver: zodResolver(createReportSchema),
     defaultValues: {
       title: (reportSubType && REPORT_DEFAULT_TITLE[reportSubType]) || "",
-      ...reportDefaultsFromProposal(proposal.meta, user),
+      ...reportDefaultsFromProposal(proposal.meta, proposal.department),
     },
   });
 
@@ -87,7 +86,7 @@ export function CreateReportModal({ open, onClose, proposal }: CreateReportModal
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <p className="text-sm text-muted-foreground">
           Lập biên bản cho giấy đề xuất <strong className="text-foreground">{proposal.documentCode}</strong> của{" "}
-          {proposal.department?.name}. Tên thiết bị đã lấy từ giấy đề xuất; điền thêm địa điểm, kết quả kiểm tra và hướng khắc phục.
+          {proposal.department?.name}. Thiết bị, người kiểm tra và địa điểm đã điền sẵn (sửa được); điền thêm kết quả kiểm tra và hướng khắc phục.
           Biên bản được lưu dạng bản nháp.
         </p>
 

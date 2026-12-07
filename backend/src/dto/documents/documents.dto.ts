@@ -160,8 +160,12 @@ export const BulkFillReportsDTO = BulkIdsDTO.extend({
     .max(20)
     .optional(),
   remedy: z.string().trim().max(1000).optional(),
+  /** [DEV-134] Địa điểm từng biên bản tự lấy theo khoa/phòng của biên bản (bỏ qua nếu đã gửi `location`). */
+  locationFromDepartment: z.boolean().optional(),
+  /** [DEV-135] Thêm dòng người đại diện khoa/phòng (nếu khoa đã nhập) + "người sử dụng" cho biên bản của khoa/phòng. */
+  representativeFromDepartment: z.boolean().optional(),
   fillBlankOnly: z.boolean().default(true),
 }).refine(
-  (d) => !!d.location || (d.participants?.length ?? 0) > 0 || !!d.remedy,
+  (d) => !!d.location || !!d.locationFromDepartment || !!d.representativeFromDepartment || (d.participants?.length ?? 0) > 0 || !!d.remedy,
   { message: "Cần ít nhất 1 trường để điền (địa điểm, thành phần tham gia hoặc hướng khắc phục)" },
 );

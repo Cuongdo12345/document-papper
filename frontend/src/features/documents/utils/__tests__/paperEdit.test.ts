@@ -184,3 +184,29 @@ describe("paperEditToMeta — giấy đề xuất", () => {
     expect(paperEditToMeta(doc, proposalPaper, none)).toEqual({ ok: false, errors: ["Cần ít nhất 1 thiết bị"] });
   });
 });
+
+describe("paperEdit — Họ và tên người sử dụng (DEV-135/FE-55)", () => {
+  const withUserLine: PaperModel = {
+    ...reportPaper,
+    blocks: [
+      ...reportPaper.blocks,
+      { type: "line", text: "Họ và tên người sử dụng: ……", indent: 1, edit: { field: "deviceUser", prefix: "Họ và tên người sử dụng: ", value: "" } },
+    ],
+  };
+  const doc = { subType: "CHECK_DAMAGE" as const, meta: { inspectionResult: "Hết mực", deviceUser: "Người cũ" } };
+
+  it("biên bản của khoa: đọc ô người sử dụng từ bản giấy, gõ vào thì lưu; sửa là 'đã thay đổi'", () => {
+    const s = initPaperEditState(withUserLine);
+    expect(s.deviceUser).toBe("");
+    const initial = initPaperEditState(withUserLine);
+    s.deviceUser = "Mai Nhã Uyên";
+    expect(isPaperEditDirty(initial, s)).toBe(true);
+    const r = paperEditToMeta(doc, withUserLine, s);
+    expect(r.ok && r.meta.deviceUser).toBe("Mai Nhã Uyên");
+  });
+
+  it("🔒 biên bản của Phòng KHTH-VTTBYT (bản giấy không có dòng này): giữ nguyên deviceUser đang lưu, không xoá", () => {
+    const r = paperEditToMeta(doc, reportPaper, initPaperEditState(reportPaper));
+    expect(r.ok && r.meta.deviceUser).toBe("Người cũ");
+  });
+});

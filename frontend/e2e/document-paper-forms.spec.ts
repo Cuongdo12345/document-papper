@@ -6,6 +6,16 @@ import { ADMIN_PASSWORD, ADMIN_USERNAME, API, apiCall, apiLogin } from "./roles/
  * Playwright + Vite dev). Kiểm cả lỗi đã sửa: mở form Sửa rồi Lưu KHÔNG được làm
  * mất bảng thiết bị (trước FE-48 giấy sửa chữa bị ghi đè thành `{issue}`).
  */
+/** Id khoa theo mã (khoa dùng chung giữa các lần chạy nên có thể đã tồn tại → POST báo trùng). */
+async function departmentIdByCode(request: import("@playwright/test").APIRequestContext, token: string, code: string): Promise<string> {
+  const res = await request.get(`${API}/departments?search=${encodeURIComponent(code)}&limit=50`, { headers: { Authorization: `Bearer ${token}` } });
+  const rows = ((await res.json()).data ?? []) as { _id: string; code: string }[];
+  const normalize = (c: string) => c.replace(/\s+/g, "").toUpperCase();
+  const found = rows.find((d) => normalize(d.code) === normalize(code));
+  if (!found) throw new Error(`Không thấy khoa ${code}`);
+  return found._id;
+}
+
 test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", () => {
   const suffix = Date.now().toString().slice(-6);
   const deptName = `Khoa mẫu giấy ${suffix}`;
@@ -67,7 +77,7 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     await expect(dialog.getByLabel("Hướng khắc phục")).toHaveValue("Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị");
     await dialog.getByRole("button", { name: "Lưu thay đổi" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText("tại khoa PW gồm:");
+    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText("tại khoa PW bao gồm:");
     await expect(paper.getByText("Hướng khắc phục: Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị")).toBeVisible();
     await paper.screenshot({ path: testInfo.outputPath("06-ban-giay-sau-khi-dien.png") });
 
@@ -80,7 +90,8 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     await page.getByRole("button", { name: "Điền thông tin biên bản" }).click();
     const bulk = page.getByRole("dialog");
     await bulk.getByLabel("Địa điểm lập biên bản").fill("phòng hàng loạt");
-    await bulk.getByRole("button", { name: "Thêm người" }).click();
+    // DEV-134: dòng người 1 đã điền sẵn người kiểm tra mặc định → ghi đè bằng người khác, không cần "Thêm người".
+    await expect(bulk.getByLabel("Họ tên người 1")).toHaveValue("Đỗ Mạnh Cường");
     await bulk.getByLabel("Danh xưng người 1").selectOption("Bà");
     await bulk.getByLabel("Họ tên người 1").fill("Hồ Thị Thu Lan");
     await bulk.getByLabel("Chức danh người 1").fill("đại diện khoa PW");
@@ -93,11 +104,11 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
 
     await bulk.getByRole("button", { name: "Đóng", exact: true }).last().click(); // nút ở chân modal (nút X trên tiêu đề cũng tên "Đóng")
     await page.goto(`/app/documents/${ids[1]}`);
-    await expect(page.getByTestId("document-paper").getByText("Hôm nay,", { exact: false })).toContainText("tại phòng hàng loạt gồm:");
+    await expect(page.getByTestId("document-paper").getByText("Hôm nay,", { exact: false })).toContainText("tại phòng hàng loạt bao gồm:");
     await expect(page.getByTestId("document-paper").getByText("- Bà Hồ Thị Thu Lan - đại diện khoa PW")).toBeVisible();
     // Biên bản 1 đã nhập địa điểm "khoa PW" ở bước 2: chỉ điền chỗ trống nên địa điểm KHÔNG bị ghi đè.
     await page.goto(`/app/documents/${ids[0]}`);
-    await expect(page.getByTestId("document-paper").getByText("Hôm nay,", { exact: false })).toContainText("tại khoa PW gồm:");
+    await expect(page.getByTestId("document-paper").getByText("Hôm nay,", { exact: false })).toContainText("tại khoa PW bao gồm:");
   });
 
   test("DEV-127/FE-50: lập biên bản từ giấy đề xuất ngay trên web (điền sẵn thiết bị + người kiểm tra), chặn lập lần 2", async ({ page, request }, testInfo) => {
@@ -129,10 +140,11 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Biên bản xác nhận tình trạng thiết bị");
     await expect(dialog.getByLabel("Thiết bị kiểm tra 1")).toHaveValue(`Máy in ${tag}`);
-    await expect(dialog.getByLabel("Họ tên người 1")).not.toHaveValue("");
-    await expect(dialog.getByLabel("Danh xưng người 1")).toHaveValue(""); // không đoán Ông/Bà
-    await dialog.getByLabel("Địa điểm lập biên bản").fill("phòng LB");
-    await dialog.getByLabel("Danh xưng người 1").selectOption("Ông");
+    // DEV-134: người kiểm tra mặc định + địa điểm (tên viết tắt khoa của giấy đề xuất) điền sẵn, không phải gõ tay.
+    await expect(dialog.getByLabel("Họ tên người 1")).toHaveValue("Đỗ Mạnh Cường");
+    await expect(dialog.getByLabel("Danh xưng người 1")).toHaveValue("Ông");
+    await expect(dialog.getByLabel("Chức danh người 1")).toHaveValue("nhân viên phòng KHTH - VTTBYT");
+    await expect(dialog.getByLabel("Địa điểm lập biên bản")).toHaveValue(`khoa MG-${suffix}`);
     await dialog.getByLabel("Kết quả kiểm tra").fill("Hết mực, cần thay hộp mực mới");
     await dialog.getByRole("button", { name: "Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị" }).click();
     await page.screenshot({ path: testInfo.outputPath("09-lap-bien-ban.png"), fullPage: true });
@@ -142,7 +154,10 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     await page.waitForURL((url) => /\/app\/documents\/[a-f0-9]{24}$/.test(url.pathname) && !url.pathname.endsWith(inkId));
     const paper = page.getByTestId("document-paper");
     await expect(paper.getByText("Xác nhận tình trạng của thiết bị")).toBeVisible();
-    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText("tại phòng LB gồm:");
+    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText(`tại khoa MG-${suffix} bao gồm:`);
+    await expect(
+      paper.getByText("- Ông Đỗ Mạnh Cường - nhân viên phòng KHTH - VTTBYT tiến hành kiểm tra tình trạng hư hỏng của các thiết bị sau:"),
+    ).toBeVisible();
     await expect(paper.getByText(`- Máy in ${tag}`)).toBeVisible();
     await expect(paper.getByText("Kết quả kiểm tra: Hết mực, cần thay hộp mực mới")).toBeVisible();
     await expect(paper.getByText("Hướng khắc phục: Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị")).toBeVisible();
@@ -159,6 +174,115 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
       data: { category: "REPORT", subType: "CONFIRM_STATUS", title: "Trùng", department: departmentId, referenceTo: inkId, meta: {} },
     });
     expect(second.status()).toBe(409);
+  });
+
+  test("DEV-134/FE-54: điền hàng loạt để trống địa điểm → mỗi biên bản tự lấy theo khoa/phòng của nó, kèm người kiểm tra mặc định", async ({ page, request }) => {
+    const tag = `DF${suffix}`;
+    const proposalId = (await apiCall(request, token, "post", "/documents/proposal", {
+      category: "PROPOSAL",
+      subType: "PROPOSE_INK",
+      title: `Đề xuất thay mực ${tag}`,
+      department: departmentId,
+      meta: { items: [{ deviceName: `Máy in ${tag}`, quantity: 1, unitPrice: 0, totalPrice: 0, note: "Hết mực" }], totalAmount: 0 },
+    }))!;
+    const reportId = (await apiCall(request, token, "post", "/documents/proposal", {
+      category: "REPORT",
+      subType: "CONFIRM_STATUS",
+      title: `Biên bản ${tag}`,
+      department: departmentId,
+      referenceTo: proposalId,
+      meta: { inspectionResult: "Drum 35A", items: [], totalAmount: 0 }, // trống địa điểm + người kiểm tra
+    }))!;
+
+    await page.goto("/app/documents");
+    await page.getByPlaceholder("Nhập mã hoặc tiêu đề...").fill(`Biên bản ${tag}`);
+    await expect(page.getByRole("row").filter({ hasText: `Biên bản ${tag}` })).toBeVisible();
+    await page.getByLabel("Chọn tất cả dòng đang hiển thị").check();
+    await page.getByRole("button", { name: "Điền thông tin biên bản" }).click();
+    const bulk = page.getByRole("dialog");
+    // Không gõ gì: địa điểm để trống + ô "tự lấy theo phòng/khoa" mặc định bật; người kiểm tra đã điền sẵn.
+    await expect(bulk.getByLabel("Địa điểm lập biên bản")).toHaveValue("");
+    await expect(bulk.getByLabel(/tự lấy theo phòng\/khoa/)).toBeChecked();
+    await expect(bulk.getByLabel("Họ tên người 1")).toHaveValue("Đỗ Mạnh Cường");
+    await bulk.getByRole("button", { name: /Điền cho 1 biên bản/ }).click();
+    await expect(bulk.getByTestId("bulk-fill-result")).toContainText("Đã điền 1 biên bản");
+
+    const res = await request.get(`${API}/documents/${reportId}`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(res.ok()).toBeTruthy();
+    const meta = (await res.json()).data.meta as Record<string, any>;
+    expect(meta.location).toBe(`khoa MG-${suffix}`);
+    expect(meta.participants).toEqual([{ salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên phòng KHTH - VTTBYT" }]);
+    expect(meta.inspectionResult).toBe("Drum 35A"); // dữ liệu có sẵn không bị đụng tới
+  });
+
+  test("DEV-135/FE-55: 2 loại biên bản — nhập người đại diện ở trang Khoa/phòng; biên bản của khoa tự có dòng đại diện + người sử dụng, biên bản KHTH thì không", async ({ page, request }, testInfo) => {
+    const tag = `DD${suffix}`;
+    const deptCode = `KDD${suffix}`;
+    const khthCode = `PKHTH-VTTBYT`;
+    const ddId = (await apiCall(request, token, "post", "/departments", {
+      code: deptCode,
+      name: `Phòng điều dưỡng ${suffix}`,
+      shortName: `Phòng DD-${suffix}`,
+    }))!;
+
+    // 1) Nhập người đại diện trên giao diện Khoa/phòng.
+    await page.goto("/app/departments");
+    await page.locator("#dept-search").fill(deptCode);
+    const row = page.getByRole("row").filter({ hasText: deptCode });
+    await expect(row).toBeVisible();
+    await row.getByRole("button", { name: "Sửa" }).click();
+    const deptDialog = page.getByRole("dialog");
+    await deptDialog.getByLabel("Danh xưng người đại diện").selectOption("Bà");
+    await deptDialog.getByLabel(/Người đại diện khoa\/phòng/).fill("Mai Nhã Uyên");
+    await deptDialog.getByRole("button", { name: "Lưu thay đổi" }).click();
+    await expect(page.getByRole("row").filter({ hasText: deptCode })).toContainText("Bà Mai Nhã Uyên");
+
+    // 2) Lập biên bản từ giấy đề xuất của khoa: người đại diện đứng trước người kiểm tra; người sử dụng = người đại diện.
+    const inkId = (await apiCall(request, token, "post", "/documents/proposal", {
+      category: "PROPOSAL",
+      subType: "PROPOSE_INK",
+      title: `Đề xuất thay mực ${tag}`,
+      department: ddId,
+      meta: { items: [{ deviceName: `Máy tính ${tag}`, quantity: 1, unitPrice: 0, totalPrice: 0, note: "Hỏng" }], totalAmount: 0 },
+    }))!;
+    await page.goto(`/app/documents/${inkId}`);
+    await page.getByRole("button", { name: "Lập biên bản" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel("Họ tên người 1")).toHaveValue("Mai Nhã Uyên");
+    await expect(dialog.getByLabel("Danh xưng người 1")).toHaveValue("Bà");
+    await expect(dialog.getByLabel("Chức danh người 1")).toHaveValue(`đại diện phòng DD-${suffix}`);
+    await expect(dialog.getByLabel("Họ tên người 2")).toHaveValue("Đỗ Mạnh Cường");
+    await expect(dialog.getByLabel("Họ và tên người sử dụng")).toHaveValue("Mai Nhã Uyên");
+    await dialog.getByLabel("Kết quả kiểm tra").fill("Hỏng ổ cứng");
+    await dialog.getByRole("button", { name: "Lập biên bản", exact: true }).click();
+    await page.waitForURL((url) => /\/app\/documents\/[a-f0-9]{24}$/.test(url.pathname) && !url.pathname.endsWith(inkId));
+    const paper = page.getByTestId("document-paper");
+    await expect(paper.getByText(`- Bà Mai Nhã Uyên - đại diện phòng DD-${suffix}`)).toBeVisible();
+    await expect(paper.getByText("Họ và tên người sử dụng: Mai Nhã Uyên")).toBeVisible();
+    await expect(paper.getByText("PHÒNG KHTH - VTTBYT", { exact: true })).toBeVisible();
+    await paper.screenshot({ path: testInfo.outputPath("11-bien-ban-khoa.png") });
+
+    // 3) Biên bản của Phòng KHTH-VTTBYT: không có dòng đại diện và không có dòng người sử dụng (khoa KHTH có thể đã có từ lần chạy trước).
+    const khthId =
+      (await apiCall(request, token, "post", "/departments", { code: khthCode, name: "Phòng KHTH-VTTBYT (kiểm thử)", shortName: "Phòng KHTH-VTTBYT", representativeSalutation: "Ông", representativeName: "Không được dùng" }).catch(() => null)) ?? (await departmentIdByCode(request, token, khthCode));
+    const khthInk = (await apiCall(request, token, "post", "/documents/proposal", {
+      category: "PROPOSAL",
+      subType: "PROPOSE_INK",
+      title: `Đề xuất KHTH ${tag}`,
+      department: khthId,
+      meta: { items: [{ deviceName: `Máy chủ ${tag}`, quantity: 1, unitPrice: 0, totalPrice: 0 }], totalAmount: 0 },
+    }))!;
+    await page.goto(`/app/documents/${khthInk}`);
+    await page.getByRole("button", { name: "Lập biên bản" }).click();
+    const khthDialog = page.getByRole("dialog");
+    await expect(khthDialog.getByLabel("Họ tên người 1")).toHaveValue("Đỗ Mạnh Cường");
+    await expect(khthDialog.getByLabel("Họ tên người 2")).toHaveCount(0);
+    await khthDialog.getByRole("button", { name: "Lập biên bản", exact: true }).click();
+    await page.waitForURL((url) => /\/app\/documents\/[a-f0-9]{24}$/.test(url.pathname) && !url.pathname.endsWith(khthInk));
+    const khthPaper = page.getByTestId("document-paper");
+    await expect(khthPaper.getByText("Hôm nay,", { exact: false })).toBeVisible();
+    await expect(khthPaper.getByText("Họ và tên người sử dụng", { exact: false })).toHaveCount(0);
+    await expect(khthPaper.getByText("Không được dùng", { exact: false })).toHaveCount(0);
   });
 
   test("DEV-128/FE-51: sửa trực tiếp trên bản giấy — biên bản (gõ vào giấy, giữ chi phí và repairResult) và giấy đề xuất (giữ đơn giá)", async ({ page, request }, testInfo) => {
@@ -217,7 +341,7 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
 
     const paper = page.getByTestId("document-paper");
     await expect(page.getByTestId("paper-editor")).toHaveCount(0);
-    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText("tại phòng gõ trực tiếp gồm:");
+    await expect(paper.getByText("Hôm nay,", { exact: false })).toContainText("tại phòng gõ trực tiếp bao gồm:");
     await expect(paper.getByText(`- Máy photo ${tag}`)).toBeVisible();
     await expect(paper.getByText("Kết quả kiểm tra: Hết mực, thay drum")).toBeVisible();
     await expect(paper.getByText("Hướng khắc phục: Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị")).toBeVisible();

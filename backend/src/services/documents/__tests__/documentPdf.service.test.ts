@@ -215,7 +215,7 @@ describe("documentPdf.service", () => {
       const content = JSON.stringify(pdfMake.createPdf.mock.calls[0][0].content);
       expect(content).toContain("- Máy in Canon LBP2900");
       expect(content).toContain("Kết quả kiểm tra: Drum 35A");
-      expect(content).toContain("PHÒNG KHTH-VTTBYT");
+      expect(content).toContain("PHÒNG KHTH - VTTBYT");
     });
 
     it("MANUAL (không có mẫu giấy) giữ bố cục cũ: không có phụ lục", async () => {

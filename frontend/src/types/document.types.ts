@@ -75,6 +75,8 @@ export interface InspectionMeta {
   inspectedDevices?: string[];
   inspectionResult?: string;
   remedy?: string;
+  /** [DEV-135] "Họ và tên người sử dụng" — chỉ in ở biên bản của khoa/phòng. */
+  deviceUser?: string;
   /** Do API đặt, form không sửa: quyết định tài sản "sửa xong" hay "thanh lý" khi biên bản kiểm tra hư hỏng được duyệt. */
   repairResult?: "REPAIRED" | "UNREPAIRABLE";
   items?: InspectionItem[];
@@ -90,7 +92,8 @@ export interface Document {
   subType: DocumentSubType;
   title: string;
   isActive: boolean;
-  department: { _id: string; code: string; name: string } | null;
+  /** `shortName` + người đại diện chỉ có ở trang chi tiết (DEV-134/135): form "Lập biên bản" dùng để tự điền địa điểm và người đại diện. */
+  department: { _id: string; code: string; name: string; shortName?: string; representativeSalutation?: string; representativeName?: string } | null;
   createdBy: { _id: string; username: string; fullName: string } | null;
   workflowStatus: WorkflowStatus;
   workflowInstanceId?: string;
@@ -204,6 +207,7 @@ export type PaperEdit =
   | { field: "device"; index: number; prefix: string; value: string }
   | { field: "inspectionResult"; prefix: string; value: string }
   | { field: "remedy"; prefix: string; value: string }
+  | { field: "deviceUser"; prefix: string; value: string }
   | { field: "reportingUnit"; prefix: string; suffix: string; value: string };
 
 /** [DEV-126/FE-49] Một khối nội dung của bản giấy (khớp backend `PaperBlock`). */
@@ -230,6 +234,10 @@ export interface BulkFillReportsRequest {
   location?: string;
   participants?: { salutation?: string; fullName: string; position?: string }[];
   remedy?: string;
+  /** [DEV-134] Không gửi `location` + `true`: địa điểm từng biên bản tự lấy theo khoa/phòng của biên bản. */
+  locationFromDepartment?: boolean;
+  /** [DEV-135] `true`: biên bản của khoa/phòng được thêm dòng người đại diện (nếu khoa đã nhập) + "người sử dụng". */
+  representativeFromDepartment?: boolean;
   /** Mặc định `true` ở backend: chỉ điền chỗ còn trống. */
   fillBlankOnly?: boolean;
 }

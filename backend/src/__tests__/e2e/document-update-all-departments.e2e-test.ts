@@ -10,6 +10,7 @@ import { seedRbac, seedDepartments, seedUser } from "./seedTestData";
 import { Permission } from "../../models/rbac/permission.model";
 import { Role } from "../../models/rbac/role.model";
 import { Document } from "../../models/documents/document.model";
+import Department from "../../models/departments/department.model";
 import { seedDocumentUpdateAllDepartments } from "../../services/rbac/documentUpdateAllDepartmentsSeed";
 
 const PASSWORD = "Password123";
@@ -194,6 +195,145 @@ describe("E2E — Sửa tài liệu mọi khoa, điền hàng loạt biên bản
       expect(res.body.data.failed).toEqual([{ id: proposalB, message: "Chỉ áp dụng cho biên bản" }]);
       expect(((await Document.findById(reportB2).lean())!.meta as any).location).toBe("ghi đè");
     });
+
+    /* [DEV-134] locationFromDepartment: địa điểm tự lấy theo khoa/phòng của từng biên bản. Route và quyền không đổi. */
+    describe("locationFromDepartment (DEV-134)", () => {
+      let reportId: string;
+
+      beforeAll(async () => {
+        await Department.updateOne({ _id: deptB }, { shortName: "Phòng KB-TEST" });
+        const proposalId = await createDoc({
+          category: "PROPOSAL",
+          subType: "PROPOSE_INK",
+          title: "Đề xuất thay mực DEV-134",
+          department: deptB,
+          meta: { items: [{ deviceName: "Máy in Brother", quantity: 1 }] },
+        });
+        reportId = await createDoc({
+          category: "REPORT",
+          subType: "CONFIRM_STATUS",
+          title: "Biên bản DEV-134",
+          department: deptB,
+          referenceTo: proposalId,
+          meta: { inspectionResult: "Hết mực" },
+        });
+      });
+
+      const send = (who: string, extra: Record<string, unknown> = {}) =>
+        request(app)
+          .post("/api/documents/bulk-fill-reports")
+          .set(as(who))
+          .send({ ids: [reportId], locationFromDepartment: true, ...extra });
+
+      it("không token -> 401; USER khoa A (thiếu quyền sửa khoa khác) -> bị từ chối từng biên bản, không ghi gì", async () => {
+        const noToken = await request(app).post("/api/documents/bulk-fill-reports").send({ ids: [reportId], locationFromDepartment: true });
+        expect(noToken.status).toBe(401);
+
+        const res = await send("user_a");
+        expect(res.status).toBe(200);
+        expect(res.body.data.updatedIds).toEqual([]);
+        expect(res.body.data.failed).toHaveLength(1);
+        expect(((await Document.findById(reportId).lean())!.meta as any).location).toBeUndefined();
+      });
+
+      it("chỉ có cờ (không có location/participants/remedy) vẫn hợp lệ; địa điểm = tên viết tắt khoa của biên bản, giữ dữ liệu cũ", async () => {
+        const res = await send("cross_a");
+        expect(res.status).toBe(200);
+        expect(res.body.data.updatedIds).toEqual([reportId]);
+        const meta = (await Document.findById(reportId).lean())!.meta as any;
+        expect(meta.location).toBe("phòng KB-TEST");
+        expect(meta.inspectionResult).toBe("Hết mực");
+      });
+
+      it("gọi lại → đã có địa điểm nên không có gì để điền", async () => {
+        const res = await send("cross_a");
+        expect(res.status).toBe(200);
+        expect(res.body.data.unchangedIds).toEqual([reportId]);
+      });
+
+      it("có gửi location thì dùng location, không lấy theo khoa (fillBlankOnly=false để ghi đè)", async () => {
+        const res = await send("cross_a", { location: "phòng Họp", fillBlankOnly: false });
+        expect(res.status).toBe(200);
+        expect(((await Document.findById(reportId).lean())!.meta as any).location).toBe("phòng Họp");
+      });
+    });
+
+    describe("representativeFromDepartment (DEV-135)", () => {
+      let reportId: string;
+      let khthReportId: string;
+      const cuong = { salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên phòng KHTH - VTTBYT" };
+
+      beforeAll(async () => {
+        await Department.updateOne({ _id: deptB }, { shortName: "Phòng KB-TEST", representativeSalutation: "Bà", representativeName: "Mai Nhã Uyên" });
+        const khth = await Department.create({ code: "PKHTH-VTTBYT", name: "Phòng KHTH test", shortName: "Phòng KHTH-VTTBYT", representativeName: "Không được dùng" });
+        const mk = async (department: unknown, title: string) => {
+          const proposalId = await createDoc({
+            category: "PROPOSAL",
+            subType: "PROPOSE_INK",
+            title: `Đề xuất ${title}`,
+            department,
+            meta: { items: [{ deviceName: "Máy in", quantity: 1 }] },
+          });
+          return createDoc({
+            category: "REPORT",
+            subType: "CONFIRM_STATUS",
+            title,
+            department,
+            referenceTo: proposalId,
+            meta: { inspectionResult: "Hỏng", participants: [cuong] },
+          });
+        };
+        reportId = await mk(deptB, "Biên bản khoa DEV-135");
+        khthReportId = await mk(khth._id, "Biên bản KHTH DEV-135");
+      });
+
+      const send = (who: string | null, ids: string[]) => {
+        const r = request(app).post("/api/documents/bulk-fill-reports");
+        return (who ? r.set(as(who)) : r).send({ ids, representativeFromDepartment: true });
+      };
+
+      it("không token -> 401; USER khoa A (thiếu quyền sửa khoa khác) -> bị từ chối, không ghi gì", async () => {
+        expect((await send(null, [reportId])).status).toBe(401);
+        const res = await send("user_a", [reportId]);
+        expect(res.status).toBe(200);
+        expect(res.body.data.updatedIds).toEqual([]);
+        expect(res.body.data.failed).toHaveLength(1);
+        expect(((await Document.findById(reportId).lean())!.meta as any).deviceUser).toBeUndefined();
+      });
+
+      it("biên bản của khoa: thêm dòng đại diện lên đầu + người sử dụng; biên bản KHTH không đổi", async () => {
+        const res = await send("cross_a", [reportId, khthReportId]);
+        expect(res.status).toBe(200);
+        expect(res.body.data.updatedIds).toEqual([reportId]);
+        expect(res.body.data.unchangedIds).toEqual([khthReportId]);
+
+        const meta = (await Document.findById(reportId).lean())!.meta as any;
+        expect(meta.participants).toEqual([{ salutation: "Bà", fullName: "Mai Nhã Uyên", position: "đại diện phòng KB-TEST" }, cuong]);
+        expect(meta.deviceUser).toBe("Mai Nhã Uyên");
+        expect(meta.inspectionResult).toBe("Hỏng");
+
+        const khthMeta = (await Document.findById(khthReportId).lean())!.meta as any;
+        expect(khthMeta.participants).toEqual([cuong]);
+        expect(khthMeta.deviceUser).toBeUndefined();
+      });
+
+      it("gọi lại -> không thêm trùng dòng đại diện", async () => {
+        const res = await send("cross_a", [reportId]);
+        expect(res.status).toBe(200);
+        expect(res.body.data.unchangedIds).toEqual([reportId]);
+        expect(((await Document.findById(reportId).lean())!.meta as any).participants).toHaveLength(2);
+      });
+
+      it("bản giấy: có dòng 'Họ và tên người sử dụng' với biên bản khoa, không có với biên bản KHTH", async () => {
+        const dept = await request(app).get(`/api/documents/${reportId}/paper`).set(as("admin_a"));
+        const lines = dept.body.data.paper.blocks.map((b: any) => b.text ?? "");
+        expect(lines).toContain("Họ và tên người sử dụng: Mai Nhã Uyên");
+        expect(lines).toContain("- Bà Mai Nhã Uyên - đại diện phòng KB-TEST");
+
+        const khth = await request(app).get(`/api/documents/${khthReportId}/paper`).set(as("admin_a"));
+        expect(khth.body.data.paper.blocks.map((b: any) => b.text ?? "").some((l: string) => l.startsWith("Họ và tên người sử dụng"))).toBe(false);
+      });
+    });
   });
 
   /* ---------- GET /:id/paper ---------- */
@@ -209,16 +349,16 @@ describe("E2E — Sửa tài liệu mọi khoa, điền hàng loạt biên bản
       expect(res.body.data).toBeUndefined();
     });
 
-    it("ADMIN xem bản giấy biên bản: có địa điểm đã điền, thiết bị lấy từ giấy đề xuất tham chiếu, khối ký 'Người kiểm tra'", async () => {
+    it("ADMIN xem bản giấy biên bản: có địa điểm đã điền, thiết bị lấy từ giấy đề xuất tham chiếu, khối ký 'Người sử dụng' + 'Người kiểm tra'", async () => {
       const res = await request(app).get(`/api/documents/${reportB1}/paper`).set(as("admin_a"));
       expect(res.status).toBe(200);
       const paper = res.body.data.paper;
       expect(paper.kind).toBe("report");
-      expect(paper.headerLeft.unit).toBe("PHÒNG KHTH-VTTBYT");
+      expect(paper.headerLeft.unit).toBe("PHÒNG KHTH - VTTBYT");
       expect(paper.title).toBe("BIÊN BẢN");
-      expect(paper.signers).toEqual(["", "NGƯỜI KIỂM TRA"]);
+      expect(paper.signers).toEqual(["NGƯỜI SỬ DỤNG", "NGƯỜI KIỂM TRA"]);
       const lines = paper.blocks.map((b: any) => b.text ?? "").join("\n");
-      expect(lines).toContain("tại khoa B gồm:");
+      expect(lines).toContain("tại khoa B bao gồm:");
       expect(lines).toContain("- Máy in Canon");
       expect(lines).toContain("Hướng khắc phục: Đề xuất liên hệ công ty");
     });

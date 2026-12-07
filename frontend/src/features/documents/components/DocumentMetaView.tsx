@@ -93,6 +93,7 @@ export function DocumentMetaView({ subType, meta }: DocumentMetaViewProps) {
           )}
         </div>
         <Field label="Tên thiết bị" value={devices.length > 0 ? devices.join(", ") : "Theo giấy đề xuất được tham chiếu"} />
+        {str(m.deviceUser) && <Field label="Người sử dụng" value={str(m.deviceUser)} />}
         <Field label="Kết quả kiểm tra" value={str(m.inspectionResult)} />
         <Field label="Hướng khắc phục" value={str(m.remedy)} />
 

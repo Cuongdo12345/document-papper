@@ -52,7 +52,7 @@ export function DocumentPaperPreview({ paper, children }: { paper: PaperModel; c
     <div
       data-testid="document-paper"
       style={PAPER_FONT}
-      className="mx-auto max-w-3xl rounded-md border border-border bg-white px-8 py-8 text-[1rem] leading-relaxed text-black shadow-sm"
+      className="mx-auto max-w-3xl rounded-md border border-border bg-white px-8 py-8 text-[14px] leading-relaxed text-black shadow-sm"
     >
       <div className="grid grid-cols-[45%_55%] gap-2 text-center">
         <div>
@@ -66,7 +66,7 @@ export function DocumentPaperPreview({ paper, children }: { paper: PaperModel; c
         </div>
       </div>
 
-      <h3 className="mt-6 text-center text-lg font-bold">{paper.title}</h3>
+      <h3 className="mt-6 text-center text-[15px] font-bold">{paper.title}</h3>
       {paper.subtitle && <p className="mt-0.5 text-center font-bold">{paper.subtitle}</p>}
 
       <div className="mt-5">

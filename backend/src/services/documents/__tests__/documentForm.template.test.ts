@@ -6,6 +6,9 @@ import {
   formatVnDateParts,
   getInspectedDevices,
   getProposalRows,
+  isDepartmentReport,
+  reportLocationFromDepartment,
+  reportRepresentativeFromDepartment,
   unitDisplayName,
 } from "../documentForm.template";
 import { isPrintedAsKhth } from "../../../shared/constants/documentForms";
@@ -77,6 +80,23 @@ describe("documentForm.template", () => {
     it("unitDisplayName: tên viết tắt, không có thì tên đầy đủ", () => {
       expect(unitDisplayName(TCKT)).toBe("Phòng TCKT");
       expect(unitDisplayName({ name: "Phòng Điều Dưỡng" })).toBe("Phòng Điều Dưỡng");
+    });
+
+    it("reportLocationFromDepartment (DEV-134): viết thường chữ Phòng/Khoa/Bộ phận đầu câu, giữ nguyên mã viết tắt", () => {
+      expect(reportLocationFromDepartment(TCKT)).toBe("phòng TCKT");
+      expect(reportLocationFromDepartment(KHTH)).toBe("phòng KHTH-VTTBYT");
+      expect(reportLocationFromDepartment({ name: "Khoa Khám bệnh", shortName: "Khoa KBĐK-HSCC" })).toBe("khoa KBĐK-HSCC");
+      expect(reportLocationFromDepartment(CNTT)).toBe("bộ phận công nghệ thông tin");
+      // Không có tên viết tắt → tên đầy đủ; tên không bắt đầu bằng Phòng/Khoa thì giữ nguyên chữ hoa.
+      expect(reportLocationFromDepartment({ name: "Phòng Điều Dưỡng" })).toBe("phòng Điều Dưỡng");
+      expect(reportLocationFromDepartment({ name: "KHTH" })).toBe("KHTH");
+      expect(reportLocationFromDepartment({ name: "Phòngban" })).toBe("Phòngban");
+    });
+
+    it("reportLocationFromDepartment: thiếu khoa/tên → rỗng, không bịa", () => {
+      expect(reportLocationFromDepartment(null)).toBe("");
+      expect(reportLocationFromDepartment(undefined)).toBe("");
+      expect(reportLocationFromDepartment({})).toBe("");
     });
 
     it("isPrintedAsKhth: KHTH-VTTBYT và CNTT (bỏ qua khoảng trắng, hoa thường)", () => {
@@ -190,7 +210,7 @@ describe("documentForm.template", () => {
       );
       expect(texts).toEqual(
         expect.arrayContaining([
-          "PHÒNG KHTH-VTTBYT",
+          "PHÒNG KHTH - VTTBYT",
           "BIÊN BẢN",
           "Kiểm tra tình trạng hư hỏng của trang thiết bị",
           "Hôm nay, ngày 01 tháng 01 năm 2026, tại phòng TCKT gồm:",
@@ -207,11 +227,17 @@ describe("documentForm.template", () => {
       );
     });
 
-    it("biên bản xác nhận tình trạng: chỉ ô ký Người kiểm tra; đầu trang luôn KHTH-VTTBYT", () => {
+    it("biên bản xác nhận tình trạng của khoa/phòng: đủ 2 ô ký Người sử dụng + Người kiểm tra; đầu trang luôn KHTH-VTTBYT", () => {
       const texts = collectText(buildFormContent({ subType: "CONFIRM_STATUS", department: TCKT, meta }));
       expect(texts).toContain("Xác nhận tình trạng của thiết bị");
-      expect(texts).toContain("PHÒNG KHTH-VTTBYT");
+      expect(texts).toContain("PHÒNG KHTH - VTTBYT");
       expect(texts).not.toContain("PHÒNG TCKT");
+      expect(texts).toContain("NGƯỜI SỬ DỤNG");
+      expect(texts).toContain("NGƯỜI KIỂM TRA");
+    });
+
+    it("biên bản xác nhận tình trạng của Phòng KHTH-VTTBYT: chỉ ô ký Người kiểm tra (giữ nguyên mẫu)", () => {
+      const texts = collectText(buildFormContent({ subType: "CONFIRM_STATUS", department: KHTH, meta }));
       expect(texts).not.toContain("NGƯỜI SỬ DỤNG");
       expect(texts).toContain("NGƯỜI KIỂM TRA");
     });
@@ -253,6 +279,7 @@ describe("buildPaperModel — chú thích ô điền cho sửa trực tiếp tr�
       { salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên KHTH" },
     ],
     inspectedDevices: ["Máy tính", "Máy in"],
+    deviceUser: "Nguyễn Thị Nữ Thúy",
     inspectionResult: "Hỏng mainboard",
     remedy: "Liên hệ công ty",
   };
@@ -261,7 +288,7 @@ describe("buildPaperModel — chú thích ô điền cho sửa trực tiếp tr�
     const model = buildPaperModel({ subType: "CHECK_DAMAGE", createdAt: "2026-01-01T03:00:00Z", department: TCKT, meta: reportMeta })!;
     const lines = model.blocks.filter((b): b is Extract<typeof b, { type: "line" }> => b.type === "line" && !!b.edit);
     expect(lines.map((l) => l.edit!.field)).toEqual([
-      "location", "participant", "participant", "device", "device", "inspectionResult", "remedy",
+      "location", "participant", "participant", "device", "device", "deviceUser", "inspectionResult", "remedy",
     ]);
     for (const l of lines) expect(printed(l.edit)).toBe(l.text);
   });
@@ -327,5 +354,81 @@ describe("buildPaperModel — chú thích ô điền cho sửa trực tiếp tr�
     );
     expect(texts).toContain("Hôm nay, ngày 01 tháng 01 năm 2026, tại phòng TCKT gồm:");
     expect(texts).toContain("Kết quả kiểm tra: Hỏng mainboard");
+  });
+});
+
+describe("biên bản của khoa/phòng và của Phòng KHTH-VTTBYT (DEV-135)", () => {
+  const PHONG_DD = {
+    name: "Phòng Điều Dưỡng",
+    code: "PĐD",
+    shortName: "Phòng Điều dưỡng",
+    representativeSalutation: "Bà",
+    representativeName: "Mai Nhã Uyên",
+  };
+  const lines = (model: any) => model.blocks.filter((b: any) => b.type === "line").map((b: any) => b.text as string);
+
+  it("isDepartmentReport: khoa/phòng thường và khoa chưa rõ là biên bản của khoa; KHTH và CNTT thì không", () => {
+    expect(isDepartmentReport(PHONG_DD)).toBe(true);
+    expect(isDepartmentReport(null)).toBe(true);
+    expect(isDepartmentReport(KHTH)).toBe(false);
+    expect(isDepartmentReport(CNTT)).toBe(false);
+  });
+
+  it("reportRepresentativeFromDepartment: Bà X - đại diện phòng Y; thiếu tên người đại diện hoặc là KHTH thì null (không bịa)", () => {
+    expect(reportRepresentativeFromDepartment(PHONG_DD)).toEqual({ salutation: "Bà", fullName: "Mai Nhã Uyên", position: "đại diện phòng Điều dưỡng" });
+    expect(reportRepresentativeFromDepartment({ ...PHONG_DD, representativeName: "  " })).toBeNull();
+    expect(reportRepresentativeFromDepartment(TCKT)).toBeNull();
+    expect(reportRepresentativeFromDepartment({ ...KHTH, representativeName: "Ai đó" })).toBeNull();
+    expect(reportRepresentativeFromDepartment(null)).toBeNull();
+  });
+
+  it("biên bản kiểm tra hư hỏng của khoa: đúng mẫu thật (gồm, đại diện, người kiểm tra, người sử dụng, 2 ô ký)", () => {
+    const model = buildPaperModel({
+      subType: "CHECK_DAMAGE",
+      createdAt: "2026-04-20T03:00:00Z",
+      department: PHONG_DD,
+      meta: {
+        location: "phòng Điều dưỡng",
+        participants: [
+          { salutation: "Bà", fullName: "Mai Nhã Uyên", position: "đại diện phòng Điều dưỡng" },
+          { salutation: "Ông", fullName: "Đỗ Mạnh Cường", position: "nhân viên phòng KHTH - VTTBYT" },
+        ],
+        inspectedDevices: ["Máy tính"],
+        deviceUser: "Mai Nhã Uyên",
+        inspectionResult: "Hỏng ổ cứng",
+        remedy: "Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị",
+      },
+    })!;
+    expect(model.headerLeft.unit).toBe("PHÒNG KHTH - VTTBYT");
+    expect(lines(model)).toEqual([
+      "Hôm nay, ngày 20 tháng 04 năm 2026, tại phòng Điều dưỡng gồm:",
+      "- Bà Mai Nhã Uyên - đại diện phòng Điều dưỡng",
+      "- Ông Đỗ Mạnh Cường - nhân viên phòng KHTH - VTTBYT tiến hành kiểm tra tình trạng hư hỏng của các thiết bị sau:",
+      "Tên thiết bị:",
+      "- Máy tính",
+      "Họ và tên người sử dụng: Mai Nhã Uyên",
+      "Kết quả kiểm tra: Hỏng ổ cứng",
+      "Hướng khắc phục: Đề xuất liên hệ với công ty để sửa chữa thay thế thiết bị",
+      "Biên bản này được lập thành 2 bản và lưu 1 bản ở phòng Kế hoạch tổng hợp - Vật tư thiết bị y tế.",
+    ]);
+    expect(model.signers).toEqual(["NGƯỜI SỬ DỤNG", "NGƯỜI KIỂM TRA"]);
+    // Mẫu xác nhận tình trạng của khoa cũng đủ 2 ô ký; của KHTH thì chỉ Người kiểm tra.
+    expect(buildPaperModel({ subType: "CONFIRM_STATUS", department: PHONG_DD, meta: {} })!.signers).toEqual(["NGƯỜI SỬ DỤNG", "NGƯỜI KIỂM TRA"]);
+    expect(buildPaperModel({ subType: "CONFIRM_STATUS", department: KHTH, meta: {} })!.signers).toEqual(["", "NGƯỜI KIỂM TRA"]);
+  });
+
+  it("chưa có người sử dụng thì in dòng chấm; biên bản xác nhận tình trạng vẫn dùng bao gồm", () => {
+    const model = buildPaperModel({ subType: "CONFIRM_STATUS", department: PHONG_DD, meta: {} })!;
+    expect(lines(model).find((l: string) => l.startsWith("Họ và tên người sử dụng:"))).toMatch(/…/);
+    expect(lines(model)[0]).toContain(" bao gồm:");
+  });
+
+  it("biên bản của Phòng KHTH-VTTBYT: KHÔNG có dòng người sử dụng", () => {
+    for (const subType of ["CHECK_DAMAGE", "CONFIRM_STATUS"]) {
+      const model = buildPaperModel({ subType, department: KHTH, meta: { inspectedDevices: ["Máy chủ"] } })!;
+      expect(lines(model).some((l: string) => l.startsWith("Họ và tên người sử dụng"))).toBe(false);
+      const fields = model.blocks.flatMap((b: any) => (b.type === "line" && b.edit ? [b.edit.field] : []));
+      expect(fields).not.toContain("deviceUser");
+    }
   });
 });

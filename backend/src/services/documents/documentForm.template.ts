@@ -21,6 +21,8 @@ import {
   KHTH_UNIT_HEADER,
   ORG_FORM_LOCATION,
   ORG_FORM_NAME,
+  REPORT_UNIT_HEADER,
+  DEPARTMENT_REPORT_SIGNERS,
   PROPOSAL_FORMS,
   PROPOSAL_RECIPIENTS,
   REPORT_COPIES_NOTE,
@@ -35,6 +37,9 @@ export interface FormDepartment {
   name?: string;
   code?: string;
   shortName?: string;
+  /** [DEV-135] Người đại diện khoa/phòng (Ông/Bà + họ tên), in thành dòng "- Bà X - đại diện phòng Y" trên biên bản. */
+  representativeSalutation?: string;
+  representativeName?: string;
 }
 
 export interface FormDocumentInput {
@@ -121,6 +126,37 @@ export function unitDisplayName(dept: FormDepartment | null | undefined): string
   return text(dept?.shortName) || text(dept?.name) || BLANK_FILL;
 }
 
+/**
+ * [DEV-134] Địa điểm lập biên bản tự điền theo khoa/phòng của giấy đề xuất: "Phòng TCKT" → "phòng TCKT"
+ * (chữ Phòng/Khoa/Bộ phận ở đầu viết thường để đọc liền sau "tại"). Không có tên khoa → "" (không bịa).
+ * Frontend có hàm cùng tên ở `features/documents/utils/documentMeta.ts`: đổi quy tắc thì đổi cả hai.
+ */
+export function reportLocationFromDepartment(dept: FormDepartment | null | undefined): string {
+  const unit = text(dept?.shortName) || text(dept?.name);
+  return unit.replace(/^(Phòng|Khoa|Bộ phận)(?=\s|$)/, (word) => word.toLowerCase());
+}
+
+/**
+ * [DEV-135] Có 2 loại biên bản, phân theo KHOA của biên bản (đã chốt với user 2026-12-06):
+ *  - biên bản của khoa/phòng: có dòng người đại diện khoa/phòng + dòng "Họ và tên người sử dụng";
+ *  - biên bản của Phòng KHTH-VTTBYT (kể cả CNTT, cùng cách giấy đề xuất): chỉ có người KHTH, không có 2 dòng trên.
+ * Không biết khoa (null) thì coi như biên bản của khoa/phòng.
+ */
+export function isDepartmentReport(dept: FormDepartment | null | undefined): boolean {
+  return !isPrintedAsKhth(dept?.code);
+}
+
+/** [DEV-135] Dòng người đại diện mặc định của khoa/phòng; null khi là biên bản KHTH hoặc khoa chưa nhập người đại diện. */
+export function reportRepresentativeFromDepartment(
+  dept: FormDepartment | null | undefined,
+): { salutation: string; fullName: string; position: string } | null {
+  if (!dept || !isDepartmentReport(dept)) return null;
+  const fullName = text(dept.representativeName);
+  if (!fullName) return null;
+  const place = reportLocationFromDepartment(dept);
+  return { salutation: text(dept.representativeSalutation), fullName, position: place ? `đại diện ${place}` : "đại diện" };
+}
+
 /* ===============================
    TẦNG 1 — MÔ HÌNH BẢN GIẤY (dùng chung PDF và web)
 =============================== */
@@ -136,6 +172,7 @@ export type PaperEdit =
   | { field: "device"; index: number; prefix: string; value: string }
   | { field: "inspectionResult"; prefix: string; value: string }
   | { field: "remedy"; prefix: string; value: string }
+  | { field: "deviceUser"; prefix: string; value: string }
   | { field: "reportingUnit"; prefix: string; suffix: string; value: string };
 
 /** Một khối nội dung giữa tiêu đề và khối ký. */
@@ -240,16 +277,16 @@ function buildReportModel(input: FormDocumentInput, subType: keyof typeof REPORT
 
   return {
     kind: "report",
-    headerLeft: { org: ORG_FORM_NAME, unit: KHTH_UNIT_HEADER },
+    headerLeft: { org: ORG_FORM_NAME, unit: REPORT_UNIT_HEADER },
     headerRight: { national: NATIONAL_TITLE, motto: NATIONAL_MOTTO },
     title: "BIÊN BẢN",
     subtitle: spec.subtitle,
     blocks: [
       {
         type: "line",
-        text: `Hôm nay, ${dateText}, tại ${location} gồm:`,
+        text: `Hôm nay, ${dateText}, tại ${location} ${spec.attendeesLead}`,
         indent: 1,
-        edit: { field: "location", prefix: dateLead, suffix: " gồm:", value: locationText },
+        edit: { field: "location", prefix: dateLead, suffix: ` ${spec.attendeesLead}`, value: locationText },
       },
       ...participantLines.map(
         (line, i): PaperBlock => ({
@@ -274,6 +311,17 @@ function buildReportModel(input: FormDocumentInput, subType: keyof typeof REPORT
           edit: { field: "device", index: i, prefix: "- ", value: deviceValues[i] },
         }),
       ),
+      ...(isDepartmentReport(input.department)
+        ? [
+            {
+              type: "line",
+              text: `Họ và tên người sử dụng: ${text(meta.deviceUser) || BLANK_FILL}`,
+              indent: 1,
+              spaceBefore: true,
+              edit: { field: "deviceUser", prefix: "Họ và tên người sử dụng: ", value: text(meta.deviceUser) },
+            } as PaperBlock,
+          ]
+        : []),
       {
         type: "line",
         text: `Kết quả kiểm tra: ${text(meta.inspectionResult) || BLANK_FILL}`,
@@ -289,7 +337,7 @@ function buildReportModel(input: FormDocumentInput, subType: keyof typeof REPORT
       },
       { type: "line", text: REPORT_COPIES_NOTE, indent: 1 },
     ],
-    signers: spec.signers,
+    signers: isDepartmentReport(input.department) ? DEPARTMENT_REPORT_SIGNERS : spec.signers,
     signersBold: false,
   };
 }
@@ -312,14 +360,14 @@ function pdfHeader(model: PaperModel): any {
   return {
     columns: [
       {
-        width: "45%",
+        width: "37%",
         stack: [
           { text: headerLeft.org, alignment: "center" },
           { text: headerLeft.unit, alignment: "center", bold: true, decoration: "underline" },
         ],
       },
       {
-        width: "55%",
+        width: "63%",
         stack: [
           { text: headerRight.national, alignment: "center", bold: true },
           { text: headerRight.motto, alignment: "center", bold: true, decoration: "underline" },
@@ -329,6 +377,7 @@ function pdfHeader(model: PaperModel): any {
         ],
       },
     ],
+    fontSize: 13, // quốc hiệu/tiêu ngữ in cỡ 13 để "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" vừa 1 dòng khi thân giấy cỡ 14
     margin: [0, 0, 0, 24],
   };
 }

@@ -230,6 +230,13 @@ export function DocumentPaperEditor({ document, paper, onClose }: DocumentPaperE
             {e.suffix}
           </p>
         );
+      case "deviceUser":
+        return (
+          <p key={i} style={INDENT_STYLE[block.indent]} className={spacing}>
+            {e.prefix}
+            <Ink label="Họ và tên người sử dụng" value={state.deviceUser} onChange={(v) => patch({ deviceUser: v })} width={18} />
+          </p>
+        );
       case "inspectionResult":
         return (
           <div key={i} style={{ paddingLeft: "2rem" }} className={`${spacing} flex items-start gap-1`}>

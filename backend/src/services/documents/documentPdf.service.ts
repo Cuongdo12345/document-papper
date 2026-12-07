@@ -30,6 +30,7 @@ import { hashPayload, signPayload, verifySignature } from "../../shared/utils/pd
    PDFMAKE SETUP (1 lần/tiến trình)
 =============================== */
 const ROBOTO_DIR = path.join(path.dirname(require.resolve("pdfmake/package.json")), "fonts", "Roboto");
+const TINOS_DIR = path.join(__dirname, "..", "..", "assets", "fonts", "Tinos");
 pdfMake.addFonts({
   Roboto: {
     normal: path.join(ROBOTO_DIR, "Roboto-Regular.ttf"),
@@ -37,11 +38,19 @@ pdfMake.addFonts({
     italics: path.join(ROBOTO_DIR, "Roboto-Italic.ttf"),
     bolditalics: path.join(ROBOTO_DIR, "Roboto-MediumItalic.ttf"),
   },
+  // [2026-12-04] Tinos (OFL 1.1, cùng kích thước chữ với Times New Roman, đủ dấu tiếng Việt, có đậm/nghiêng thật)
+  // cho trang giấy theo mẫu bệnh viện. File nằm ở `src/assets/fonts/Tinos` — `copy-static-assets.js` tự copy sang dist.
+  Tinos: {
+    normal: path.join(TINOS_DIR, "Tinos-Regular.ttf"),
+    bold: path.join(TINOS_DIR, "Tinos-Bold.ttf"),
+    italics: path.join(TINOS_DIR, "Tinos-Italic.ttf"),
+    bolditalics: path.join(TINOS_DIR, "Tinos-BoldItalic.ttf"),
+  },
 });
 // Đã verify trực tiếp (smoke test PDF thật, không suy đoán): Roboto bundled
 // theo pdfmake render ĐÚNG dấu tiếng Việt — không cần nhúng font riêng.
 pdfMake.setUrlAccessPolicy(() => false); // Không cần tải resource ngoài — chặn hẳn, giảm bề mặt SSRF.
-pdfMake.setLocalAccessPolicy((p: string) => p.startsWith(ROBOTO_DIR)); // Chỉ cho đọc đúng font đã khai báo, không mở quyền đọc file cục bộ tuỳ ý.
+pdfMake.setLocalAccessPolicy((p: string) => p.startsWith(ROBOTO_DIR) || p.startsWith(TINOS_DIR)); // Chỉ cho đọc đúng font đã khai báo, không mở quyền đọc file cục bộ tuỳ ý.
 
 const ORG_DISPLAY_NAME = process.env.ORG_DISPLAY_NAME || "ĐƠN VỊ Y TẾ";
 
@@ -262,7 +271,8 @@ export const exportDocumentPdfService = async (
   const docDefinition: any = {
     pageSize: "A4",
     pageMargins: formContent ? [60, 50, 45, 50] : [40, 50, 40, 60],
-    defaultStyle: { font: "Roboto", fontSize: formContent ? 12 : 10, lineHeight: formContent ? 1.25 : 1 },
+    // Trang giấy theo mẫu: Tinos cỡ 14 (user chốt 2026-12-04). Loại không có mẫu giấy (MANUAL) giữ Roboto cỡ 10.
+    defaultStyle: { font: formContent ? "Tinos" : "Roboto", fontSize: formContent ? 14 : 10, lineHeight: formContent ? 1.2 : 1 },
     content: [
       ...leadContent,
 

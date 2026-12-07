@@ -22,6 +22,12 @@ export const ORG_FORM_LOCATION = "Khánh Hoà";
 /** Đầu trang của Phòng KHTH-VTTBYT (biên bản luôn do phòng này lập). */
 export const KHTH_UNIT_HEADER = "PHÒNG KHTH-VTTBYT";
 
+/**
+ * [DEV-135] Đầu trang của BIÊN BẢN: mẫu thật của khoa in "PHÒNG KHTH - VTTBYT" (có khoảng trắng quanh dấu gạch),
+ * khác giấy đề xuất ("PHÒNG KHTH-VTTBYT") nên tách hằng riêng, không đổi `KHTH_UNIT_HEADER`.
+ */
+export const REPORT_UNIT_HEADER = "PHÒNG KHTH - VTTBYT";
+
 /** Tên phòng KHTH-VTTBYT dùng trong câu chữ và khối ký. */
 export const KHTH_UNIT_LABEL = "Phòng KHTH-VTTBYT";
 
@@ -81,8 +87,16 @@ export function proposalSigners(printedAsKhth: boolean): string[] {
     : [KHTH_UNIT_LABEL, "P.Trưởng khoa/phòng", "Người lập"];
 }
 
+/**
+ * [DEV-135] Khối ký của biên bản CỦA KHOA/PHÒNG: luôn đủ 2 ô "Người sử dụng" + "Người kiểm tra" (đúng mẫu khoa gửi), kể cả
+ * mẫu "xác nhận tình trạng". Biên bản của Phòng KHTH-VTTBYT giữ `ReportFormSpec.signers` theo từng mẫu.
+ */
+export const DEPARTMENT_REPORT_SIGNERS = ["NGƯỜI SỬ DỤNG", "NGƯỜI KIỂM TRA"];
+
 export interface ReportFormSpec {
   subtitle: string;
+  /** Từ nối cuối dòng ngày/địa điểm: mẫu "kiểm tra hư hỏng" in "gồm:", mẫu "xác nhận tình trạng" in "bao gồm:" (2 mẫu thật khác nhau). */
+  attendeesLead: string;
   /** Câu nối vào cuối dòng người tham gia cuối cùng, giữ nguyên câu chữ của mẫu giấy. */
   inspectionPhrase: string;
   /** Khối ký từ trái sang phải; chuỗi rỗng = ô trống để căn ô kế tiếp sang phải. */
@@ -92,11 +106,13 @@ export interface ReportFormSpec {
 export const REPORT_FORMS: Record<ReportFormSubType, ReportFormSpec> = {
   [DocumentSubType.CHECK_DAMAGE]: {
     subtitle: "Kiểm tra tình trạng hư hỏng của trang thiết bị",
+    attendeesLead: "gồm:",
     inspectionPhrase: "tiến hành kiểm tra tình trạng hư hỏng của các thiết bị sau:",
     signers: ["NGƯỜI SỬ DỤNG", "NGƯỜI KIỂM TRA"],
   },
   [DocumentSubType.CONFIRM_STATUS]: {
     subtitle: "Xác nhận tình trạng của thiết bị",
+    attendeesLead: "bao gồm:",
     // Mẫu giấy thật của user dùng cùng câu với biên bản kiểm tra hư hỏng.
     inspectionPhrase: "tiến hành kiểm tra tình trạng hư hỏng của các thiết bị sau:",
     signers: ["", "NGƯỜI KIỂM TRA"],

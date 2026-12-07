@@ -80,6 +80,26 @@ describe("E2E — Mẫu giấy tờ Document (DEV-125)", () => {
     expect(res.status).toBe(400);
   });
 
+
+  it("người đại diện khoa/phòng (DEV-135): lưu Ông/Bà + họ tên, chuỗi rỗng = bỏ; không token -> 401; quá dài -> 400", async () => {
+    let res = await auth(request(app).put(`/api/departments/${deptA}`)).send({ representativeSalutation: " Bà ", representativeName: " Mai Nhã Uyên " });
+    expect(res.status).toBe(200);
+    const saved = await Department.findById(deptA).lean();
+    expect(saved?.representativeSalutation).toBe("Bà");
+    expect(saved?.representativeName).toBe("Mai Nhã Uyên");
+
+    res = await auth(request(app).put(`/api/departments/${deptA}`)).send({ representativeName: "" });
+    expect(res.status).toBe(200);
+    expect((await Department.findById(deptA).lean())?.representativeName).toBe("");
+
+    res = await request(app).put(`/api/departments/${deptA}`).send({ representativeName: "Ai đó" });
+    expect(res.status).toBe(401);
+
+    res = await auth(request(app).put(`/api/departments/${deptA}`)).send({ representativeName: "x".repeat(81) });
+    expect(res.status).toBe(400);
+    res = await auth(request(app).put(`/api/departments/${deptA}`)).send({ representativeSalutation: "x".repeat(11) });
+    expect(res.status).toBe(400);
+  });
   it("xuất PDF giấy đề xuất thay mực → 200, PDF 2 trang (mẫu giấy + phụ lục)", async () => {
     await auth(request(app).put(`/api/departments/${deptA}`)).send({ shortName: "Khoa A" });
     const created = await auth(request(app).post("/api/documents/proposal")).send({
