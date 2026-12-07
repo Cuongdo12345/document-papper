@@ -14,6 +14,11 @@ export interface Department {
   name: string;
   /** [FE-48] Tên viết tắt in trên giấy tờ ("Phòng TCKT"). Không có thì giấy in `name`. */
   shortName?: string;
+  /** [DEV-135] Người đại diện khoa/phòng (Ông/Bà + họ tên): in thành dòng đại diện trên biên bản của khoa/phòng. */
+  representativeSalutation?: string;
+  representativeName?: string;
+  /** [DEV-130] Tên gọi khác trên bảng kê công nợ nhà cung cấp ("BNCT", "Thu Phí"). Khoa cũ có thể thiếu. */
+  aliases?: string[];
   isActive?: boolean;
   deletedAt?: string | null;
   deletedBy?: string | null;
@@ -38,6 +43,10 @@ export interface CreateDepartmentRequest {
   name: string;
   code: string;
   shortName?: string;
+  representativeSalutation?: string;
+  representativeName?: string;
+  /** [DEV-130] Server chuẩn hoá + từ chối tên đã thuộc khoa khác (400). */
+  aliases?: string[];
 }
 
 /** [DEV-089] 1 khoa/phòng trong kết quả "Đồng bộ từ Excel". */
@@ -72,4 +81,9 @@ export interface UpdateDepartmentRequest {
   code?: string;
   /** Chuỗi rỗng = bỏ tên viết tắt. */
   shortName?: string;
+  /** [DEV-135] Chuỗi rỗng = bỏ người đại diện. */
+  representativeSalutation?: string;
+  representativeName?: string;
+  /** [DEV-130] Danh sách MỚI thay toàn bộ; `[]` = xoá hết; không gửi = giữ nguyên. */
+  aliases?: string[];
 }

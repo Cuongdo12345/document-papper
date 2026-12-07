@@ -10,6 +10,36 @@ import { ConsumableRequest } from "../../models/inventory/consumableRequest.mode
 import { ConsumableRequestStatus } from "../../interfaces/inventory/consumableRequest.interface";
 import { escapeRegex } from "../../shared/utils/regex.util";
 import { runBulkDelete } from "../../shared/utils/bulkDelete.util";
+import { aliasKey, normalizeAliasList } from "../../shared/utils/departmentAlias.util";
+
+/**
+ * DEV-130 (đợt 2) — "Một tên chỉ thuộc một khoa" (DEV-130 mục 3.1): tên gọi khác trên bảng kê không
+ * được trùng (không phân biệt hoa/thường, khoảng trắng thừa) với tên gọi khác của khoa ĐANG HOẠT ĐỘNG
+ * khác — nếu không, đọc bảng kê sẽ không biết gán dòng đó cho khoa nào. Khoa đã xoá mềm không giữ
+ * chỗ (khi khôi phục mới kiểm lại, xem `restoreDepartmentService`). Số khoa nhỏ (~30) nên đọc hết
+ * khoa có tên gọi khác rồi so trong bộ nhớ, không cần index.
+ */
+export const assertAliasesAvailable = async (aliases: string[], excludeId?: any) => {
+  if (!aliases.length) return;
+  const wanted = new Map(aliases.map((alias) => [aliasKey(alias), alias]));
+
+  const others = await Department.find({
+    isActive: true,
+    "aliases.0": { $exists: true },
+    ...(excludeId ? { _id: { $ne: excludeId } } : {}),
+  })
+    .select("code name aliases")
+    .lean();
+
+  for (const other of others) {
+    for (const existing of other.aliases ?? []) {
+      const clash = wanted.get(aliasKey(existing));
+      if (clash) {
+        throw ApiError.badRequest(`Tên gọi khác "${clash}" đã thuộc khoa ${other.code} (${other.name})`);
+      }
+    }
+  }
+};
 
 // ================================ SERVICE MỚI CHUYỂN LOGIC XỬ LÝ LIÊN QUAN ĐẾN DEPARTMENT VỀ ĐÂY ================================
 // Service sẽ chứa logic xử lý nghiệp vụ liên quan đến department, ví dụ: tạo khoa, lấy danh sách khoa, v.v.
@@ -21,10 +51,10 @@ import { runBulkDelete } from "../../shared/utils/bulkDelete.util";
  * 📌 CREATE DEPARTMENT
  */
 export const createDepartmentService = async (
-  payload: { code: string; name: string; shortName?: string },
+  payload: { code: string; name: string; shortName?: string; representativeSalutation?: string; representativeName?: string; aliases?: string[] },
   userId?: any
 ) => {
-  const { code, name, shortName } = payload;
+  const { code, name, shortName, representativeSalutation, representativeName } = payload;
 
   if (!code || !name) {
     throw ApiError.badRequest("Thiếu code hoặc tên khoa");
@@ -35,7 +65,10 @@ export const createDepartmentService = async (
     throw ApiError.badRequest("Khoa đã tồn tại");
   }
 
-  const department = await Department.create({ code, name, shortName });
+  const aliases = normalizeAliasList(payload.aliases);
+  await assertAliasesAvailable(aliases);
+
+  const department = await Department.create({ code, name, shortName, representativeSalutation, representativeName, aliases });
 
   // 🧾 Audit (bật nếu cần)
   if (userId) {
@@ -160,18 +193,25 @@ export const getDepartmentByIdService = async (
  */
 export const updateDepartmentService = async (
   id: any,
-  payload: { code?: string; name?: string; shortName?: string },
+  payload: { code?: string; name?: string; shortName?: string; representativeSalutation?: string; representativeName?: string; aliases?: string[] },
   userId?: any
 ) => {
   if (!mongoose.Types.ObjectId.isValid(id)) {
     throw ApiError.badRequest("ID khoa không hợp lệ");
   }
 
+  // DEV-130: `aliases` gửi lên = danh sách MỚI thay toàn bộ (mảng rỗng = xoá hết); không gửi = giữ nguyên.
+  const update: Record<string, any> = { ...payload };
+  if (payload.aliases !== undefined) {
+    update.aliases = normalizeAliasList(payload.aliases);
+    await assertAliasesAvailable(update.aliases, id);
+  }
+
   // [DEV-086] Chỉ sửa được khoa ĐANG hoạt động — cùng pattern
   // `updateAssetCategoryService` (khoa đã xoá mềm phải khôi phục trước).
   const department = await Department.findOneAndUpdate(
     { _id: id, isActive: true },
-    payload,
+    update,
     { new: true }
   );
 
@@ -309,6 +349,9 @@ export const restoreDepartmentService = async (id: any, userId?: any) => {
   if (department.isActive) {
     throw ApiError.badRequest("Khoa này chưa bị xoá");
   }
+
+  // DEV-130: trong lúc khoa bị xoá, tên gọi khác của nó có thể đã được gán cho khoa khác.
+  await assertAliasesAvailable(normalizeAliasList(department.aliases), department._id);
 
   department.isActive = true;
   department.deletedAt = undefined;

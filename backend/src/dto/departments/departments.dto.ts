@@ -14,11 +14,29 @@ import { z } from "zod";
  * tưởng gửi được `description`/`isActive` nhưng Mongoose âm thầm bỏ qua vì
  * không có trong schema).
  */
+// [DEV-130 đợt 2] Tên gọi khác trên bảng kê công nợ. Không chứa dấu phẩy: bảng kê dùng dấu phẩy để
+// ghi nhiều phòng trong 1 dòng ("Dược, Thu Phí") nên tên có dấu phẩy không bao giờ đối chiếu được.
+// Mảng rỗng = xoá hết tên gọi khác. Chuẩn hoá + chống trùng giữa các khoa ở service.
+const AliasesSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1, "Tên gọi khác không được để trống")
+      .max(100, "Tên gọi khác tối đa 100 ký tự")
+      .refine((s) => !s.includes(","), "Tên gọi khác không được chứa dấu phẩy"),
+  )
+  .max(100, "Tối đa 100 tên gọi khác cho 1 khoa");
+
 export const CreateDepartmentDTO = z.object({
   name: z.string().trim().min(1, "Tên phòng ban không được để trống"),
   code: z.string().trim().min(1, "Mã phòng ban không được để trống"),
   // [DEV-125] Tên viết tắt in trên giấy tờ. Chuỗi rỗng = không đặt (giấy in `name`).
   shortName: z.string().trim().max(80, "Tên viết tắt tối đa 80 ký tự").optional(),
+  // [DEV-135] Người đại diện khoa/phòng in trên biên bản ("Bà Mai Nhã Uyên - đại diện phòng Điều dưỡng"). Chuỗi rỗng = bỏ.
+  representativeSalutation: z.string().trim().max(10, "Danh xưng tối đa 10 ký tự").optional(),
+  representativeName: z.string().trim().max(80, "Họ tên người đại diện tối đa 80 ký tự").optional(),
+  aliases: AliasesSchema.optional(),
 });
 
 export const UpdateDepartmentDTO = z
@@ -26,6 +44,9 @@ export const UpdateDepartmentDTO = z
     name: z.string().trim().min(1).optional(),
     code: z.string().trim().min(1).optional(),
     shortName: z.string().trim().max(80, "Tên viết tắt tối đa 80 ký tự").optional(),
+    representativeSalutation: z.string().trim().max(10, "Danh xưng tối đa 10 ký tự").optional(),
+    representativeName: z.string().trim().max(80, "Họ tên người đại diện tối đa 80 ký tự").optional(),
+    aliases: AliasesSchema.optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "Cần ít nhất 1 field để cập nhật",

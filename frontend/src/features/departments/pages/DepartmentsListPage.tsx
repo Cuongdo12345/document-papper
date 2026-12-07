@@ -92,6 +92,11 @@ export function DepartmentsListPage() {
     { key: "name", header: "Tên phòng ban" },
     { key: "shortName", header: "Tên in trên giấy", render: (row) => row.shortName || "—" },
     {
+      key: "representativeName",
+      header: "Người đại diện",
+      render: (row) => (row.representativeName ? [row.representativeSalutation, row.representativeName].filter(Boolean).join(" ") : "—"),
+    },
+    {
       key: "createdAt",
       header: "Ngày tạo",
       render: (row) => (row.createdAt ? new Date(row.createdAt).toLocaleDateString("vi-VN") : "—"),
