@@ -1,5 +1,7 @@
 # UI_DESIGN_SYSTEM.md
 
+> **[2026-12-07, FE-58] GIÁ TRỊ TOKEN TRONG TÀI LIỆU NÀY CÓ THỂ ĐÃ LỖI THỜI:** user yêu cầu làm lại giao diện (phương án D Teal Dashboard) — màu chủ đạo đổi xanh dương → teal, `--chart-2` đổi sang chàm, sidebar luôn tối, font Be Vietnam Pro, bo góc 10px. Nguồn sự thật là `frontend/src/index.css` + `docs/frontend/tasks/FE-58.md`; các số đo contrast/ΔE cũ ở dưới là của bảng màu trước FE-58.
+
 **Trạng thái:** PROPOSAL cho phần rollout Mục 4 ra ngoài Dashboard — Pass 3 **ĐÃ MỞ KHOÁ** (user duyệt
 bản thí điểm 2026-09-23, xem `FE-18.md`), implementation ở `FE-27.md`. **NGOẠI LỆ đã triển khai thật**:
 Mục 6 (hạ tầng test WCAG/visual regression) — DONE, `FE-17.md`. Mục 3/4 — DONE THÍ ĐIỂM CHỈ trên

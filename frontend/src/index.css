@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* [FE-58] Font tự host (không gọi Google Fonts nên chạy được trong mạng nội bộ). Be Vietnam Pro thiết kế riêng cho dấu tiếng Việt. */
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
+
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -11,33 +17,41 @@
  * KHÔNG PHẢI branding chính thức đã duyệt với hospital — có thể tinh chỉnh
  * khi có brand guideline thật. Cấu trúc token (@theme inline) giữ nguyên,
  * chỉ giá trị OKLCH có thể đổi sau.
+ *
+ * [FE-58, 2026-12-07] FE_DECISION — user yêu cầu trực tiếp làm lại giao diện
+ * (phương án "D · Teal Dashboard", mẫu ở docs/frontend/ui-redesign/):
+ *  - Màu chủ đạo đổi xanh dương → TEAL (hue ~215), nền xám nhạt để thẻ trắng nổi, bo góc 10px.
+ *  - Sidebar luôn TỐI ở cả light/dark: `Sidebar.tsx` gắn class `dark` lên <aside> nên icon module
+ *    dùng bộ màu `.dark` (đã đo ≥3:1 trên nền sidebar mới, xem docs/frontend/tasks/FE-58.md).
+ *  - `--chart-2` đổi sang chàm (hue 285) vì primary teal quá gần xanh dương cũ (ΔE oklab 19 so với 12).
+ *  - Font Be Vietnam Pro (tự host qua @fontsource). Đo tương phản: chữ trên primary 4.95:1.
  */
 
 :root {
-  --radius: 0.5rem;
+  --radius: 0.625rem;
 
-  --background: oklch(0.99 0.002 247);
-  --foreground: oklch(0.21 0.02 255);
+  --background: oklch(0.965 0.006 245);
+  --foreground: oklch(0.2 0.03 250);
 
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.02 255);
+  --card-foreground: oklch(0.2 0.03 250);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.02 255);
+  --popover-foreground: oklch(0.2 0.03 250);
 
   /* Primary — healthcare blue */
-  --primary: oklch(0.48 0.14 240);
-  --primary-foreground: oklch(0.98 0.005 240);
+  --primary: oklch(0.53 0.095 215);
+  --primary-foreground: oklch(0.99 0.005 215);
 
   /* Secondary — slate nhạt, dùng cho action phụ */
-  --secondary: oklch(0.95 0.01 250);
-  --secondary-foreground: oklch(0.3 0.03 255);
+  --secondary: oklch(0.945 0.01 245);
+  --secondary-foreground: oklch(0.28 0.03 250);
 
   /* Accent — teal, dùng cho highlight/hover nhẹ */
-  --accent: oklch(0.93 0.03 200);
-  --accent-foreground: oklch(0.3 0.05 200);
+  --accent: oklch(0.93 0.035 205);
+  --accent-foreground: oklch(0.3 0.06 210);
 
-  --muted: oklch(0.96 0.005 250);
-  --muted-foreground: oklch(0.52 0.02 255);
+  --muted: oklch(0.945 0.008 245);
+  --muted-foreground: oklch(0.5 0.025 250);
 
   --success: oklch(0.6 0.13 155);
   --success-foreground: oklch(0.98 0.01 155);
@@ -65,22 +79,22 @@
      — KHÔNG dùng `--success`/`--warning`/`--destructive` (màu trạng thái
      dành riêng, không tái dùng cho identity 1 chuỗi dữ liệu thường).
   */
-  --chart-2: oklch(0.6 0.11 185);
-  --chart-2-foreground: oklch(0.98 0.01 185);
+  --chart-2: oklch(0.52 0.2 285);
+  --chart-2-foreground: oklch(0.98 0.01 285);
 
   --destructive: oklch(0.58 0.22 25);
   --destructive-foreground: oklch(0.98 0.01 25);
 
-  --border: oklch(0.9 0.008 250);
-  --input: oklch(0.9 0.008 250);
-  --ring: oklch(0.48 0.14 240 / 0.5);
+  --border: oklch(0.915 0.01 250);
+  --input: oklch(0.9 0.012 250);
+  --ring: oklch(0.53 0.095 215 / 0.5);
 
   /* Sidebar — surface RIÊNG, đậm hơn background 1 chút để tách khối App Shell (Mục 19). */
-  --sidebar: oklch(0.99 0.002 247);
-  --sidebar-foreground: oklch(0.21 0.02 255);
-  --sidebar-border: oklch(0.9 0.008 250);
-  --sidebar-accent: oklch(0.93 0.03 200);
-  --sidebar-accent-foreground: oklch(0.3 0.05 200);
+  --sidebar: oklch(0.22 0.035 232);
+  --sidebar-foreground: oklch(0.88 0.015 230);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-accent: oklch(1 0 0 / 12%);
+  --sidebar-accent-foreground: oklch(0.99 0.005 230);
 
   /* FE-32 — màu icon module Sidebar, RIÊNG với success/warning/info/destructive
      (những token đó mang nghĩa TRẠNG THÁI, không dùng lại cho identity 1
@@ -116,25 +130,25 @@
      Thiếu dòng này thì `color-scheme` là `normal` và thanh cuộn trong modal hiện trắng giữa nền tối. */
   color-scheme: dark;
 
-  --background: oklch(0.19 0.015 255);
-  --foreground: oklch(0.95 0.005 250);
+  --background: oklch(0.19 0.02 240);
+  --foreground: oklch(0.95 0.005 240);
 
-  --card: oklch(0.23 0.015 255);
-  --card-foreground: oklch(0.95 0.005 250);
-  --popover: oklch(0.23 0.015 255);
-  --popover-foreground: oklch(0.95 0.005 250);
+  --card: oklch(0.235 0.022 240);
+  --card-foreground: oklch(0.95 0.005 240);
+  --popover: oklch(0.235 0.022 240);
+  --popover-foreground: oklch(0.95 0.005 240);
 
-  --primary: oklch(0.68 0.13 235);
-  --primary-foreground: oklch(0.15 0.02 240);
+  --primary: oklch(0.72 0.11 205);
+  --primary-foreground: oklch(0.16 0.03 215);
 
-  --secondary: oklch(0.28 0.015 255);
-  --secondary-foreground: oklch(0.9 0.01 250);
+  --secondary: oklch(0.285 0.02 240);
+  --secondary-foreground: oklch(0.9 0.01 240);
 
-  --accent: oklch(0.3 0.04 200);
-  --accent-foreground: oklch(0.9 0.02 200);
+  --accent: oklch(0.3 0.04 205);
+  --accent-foreground: oklch(0.9 0.03 205);
 
-  --muted: oklch(0.27 0.015 255);
-  --muted-foreground: oklch(0.65 0.015 250);
+  --muted: oklch(0.27 0.02 240);
+  --muted-foreground: oklch(0.68 0.02 240);
 
   --success: oklch(0.68 0.14 155);
   --success-foreground: oklch(0.15 0.02 155);
@@ -149,21 +163,21 @@
   --info-foreground: oklch(0.15 0.02 235);
 
   /* Chart series 2 — xem giải thích đầy đủ ở khối `:root`. */
-  --chart-2: oklch(0.77 0.15 172);
-  --chart-2-foreground: oklch(0.15 0.02 172);
+  --chart-2: oklch(0.74 0.15 285);
+  --chart-2-foreground: oklch(0.15 0.02 285);
 
   --destructive: oklch(0.65 0.2 25);
   --destructive-foreground: oklch(0.15 0.02 25);
 
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.68 0.13 235 / 0.5);
+  --ring: oklch(0.72 0.11 205 / 0.5);
 
-  --sidebar: oklch(0.16 0.015 255);
-  --sidebar-foreground: oklch(0.9 0.01 250);
+  --sidebar: oklch(0.17 0.03 232);
+  --sidebar-foreground: oklch(0.88 0.015 230);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-accent: oklch(0.3 0.04 200);
-  --sidebar-accent-foreground: oklch(0.9 0.02 200);
+  --sidebar-accent: oklch(1 0 0 / 12%);
+  --sidebar-accent-foreground: oklch(0.99 0.005 230);
 
   /* FE-32 — cùng 5 hue với `:root`, bước riêng cho nền tối (đã validate PASS
      toàn bộ, kể cả contrast — không cần hạ L như bản light). */
@@ -178,7 +192,7 @@
 }
 
 @theme inline {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Be Vietnam Pro", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

@@ -77,6 +77,7 @@ export function AssetScanPage() {
         title="Quét mã kiểm kê"
         description="Quét bằng đầu đọc QR/mã vạch, hoặc gõ tay mã tài sản, để xác nhận đã kiểm kê."
         breadcrumb={[{ label: assetModule.label, to: assetModule.routeBase }, { label: "Quét mã kiểm kê" }]}
+        className="mx-0 mt-0 rounded-lg border"
       />
 
       <form

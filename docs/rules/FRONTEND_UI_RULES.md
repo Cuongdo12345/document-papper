@@ -34,12 +34,19 @@ wholesale:**
   nghĩa), hướng dẫn viết copy (thể chủ động, tên nút khớp thông báo xác nhận sau đó, error/empty state
   trung thực không xin lỗi), và tiêu chuẩn nền tảng (responsive, keyboard focus, reduced motion, a11y).
 - **KHÔNG DÙNG mặc định**: phần "tự do chọn bảng màu/kiểu chữ/bố cục mới, mạo hiểm thẩm mỹ". Project
-  đã có hệ thống design token được quyết định và ghi lý do rõ ràng (`frontend/src/index.css` — hướng
-  "Modern Healthcare Enterprise": xanh dương-teal/slate, KHÔNG neon/gradient/glassmorphism, 1 font
-  Inter, màu chart đã validate qua `dataviz` skill). Đây KHÔNG PHẢI mặc định AI rập khuôn mà skill đó
-  cảnh báo — là quyết định có chủ đích từ FE-01/FE-09. Đổi token màu/font là quyết định thương hiệu,
-  chỉ làm khi user yêu cầu rõ ràng (theo đúng pattern comment `FE_DECISION` đã dùng ở file đó), không
-  tự ý đổi dưới danh nghĩa "áp dụng design skill".
+  đã có hệ thống design token được quyết định và ghi lý do rõ ràng (`frontend/src/index.css`).
+  **[CẬP NHẬT 2026-12-07, FE-58 — user chọn phương án D "Teal Dashboard"]** Hướng hiện tại:
+  primary **teal** (`oklch(0.53 0.095 215)` sáng / `oklch(0.72 0.11 205)` tối), nền xám nhạt để thẻ
+  trắng nổi, bo góc 10px, **sidebar luôn tối** ở cả hai theme (class `dark` gắn trên `<aside>`),
+  dark mode đồng bộ, KHÔNG neon/gradient/glassmorphism, **1 font Be Vietnam Pro** (tự host qua
+  `@fontsource`, không gọi Google Fonts), `--chart-2` là chàm (hue 285) để tách khỏi primary
+  (ΔE ≥ 15, đã đo qua `dataviz` skill). Font Times New Roman/Tinos của BẢN GIẤY (`paperStyle.ts`)
+  không thuộc hệ này, không đổi. Giá trị đúng luôn là khối `FE_DECISION` trong `index.css`; mẫu và
+  kế hoạch ở `docs/frontend/ui-redesign/`. (Lịch sử: trước FE-58 là xanh dương-teal/slate + font
+  Inter — quyết định FE-01/FE-09.) Đây KHÔNG PHẢI mặc định AI rập khuôn mà skill đó cảnh báo — là
+  quyết định có chủ đích. Đổi token màu/font là quyết định thương hiệu, chỉ làm khi user yêu cầu rõ
+  ràng (theo đúng pattern comment `FE_DECISION` đã dùng ở file đó), không tự ý đổi dưới danh nghĩa
+  "áp dụng design skill".
 - Không áp dụng hướng dẫn "hero section" — đây là app quản trị nội bộ sau đăng nhập, không phải trang
   marketing.
 - Vận hành: khi làm 1 task FE-XX có đụng UI, có thể thêm bước "tự phê bình theo lăng kính skill" (kế

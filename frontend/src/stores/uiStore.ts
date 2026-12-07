@@ -26,6 +26,9 @@ interface UIState {
   sidebarCollapsed: boolean;
   mobileNavOpen: boolean;
   theme: Theme;
+  /** [FE-58] Hộp thoại tìm nhanh (Ctrl K) — trạng thái tạm, KHÔNG persist. */
+  quickSearchOpen: boolean;
+  setQuickSearchOpen: (open: boolean) => void;
   permissionGroupOrder: string[];
   setPermissionGroupOrder: (order: string[]) => void;
   toggleSidebar: () => void;
@@ -41,6 +44,8 @@ export const useUIStore = create<UIState>()(
       sidebarCollapsed: false,
       mobileNavOpen: false,
       theme: "light",
+      quickSearchOpen: false,
+      setQuickSearchOpen: (open) => set({ quickSearchOpen: open }),
       permissionGroupOrder: [],
       setPermissionGroupOrder: (order) => set({ permissionGroupOrder: order }),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),

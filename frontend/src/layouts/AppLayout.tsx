@@ -1,7 +1,9 @@
+import { useEffect } from "react";
 import { Outlet } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Sidebar } from "@/layouts/Sidebar";
 import { Header } from "@/layouts/Header";
+import { QuickSearch } from "@/layouts/QuickSearch";
 import { useUIStore } from "@/stores/uiStore";
 
 /**
@@ -18,6 +20,19 @@ export function AppLayout() {
   const mobileNavOpen = useUIStore((s) => s.mobileNavOpen);
   const closeMobileNav = useUIStore((s) => s.closeMobileNav);
 
+  // [FE-58] Phím tắt toàn cục Ctrl K (Cmd K trên Mac) mở/đóng ô tìm nhanh.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        const { quickSearchOpen, setQuickSearchOpen } = useUIStore.getState();
+        setQuickSearchOpen(!quickSearchOpen);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <div className="hidden lg:block">
@@ -33,6 +48,8 @@ export function AppLayout() {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
+
+      <QuickSearch />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đề xuất giao diện mới — Document Papper (dữ liệu minh hoạ)</title>
+<style>
+  *{box-sizing:border-box;margin:0}
+  body{font-family:"Inter","Segoe UI",system-ui,sans-serif;background:#e9edf1;color:#1b2733;padding:20px}
+  .pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:1440px;margin:0 auto 14px}
+  .pick b{font-size:15px;margin-right:6px}
+  .pick button{border:1px solid #c5ced8;background:#fff;border-radius:10px;padding:9px 14px;font:600 13px inherit;font-family:inherit;cursor:pointer;color:#33414f}
+  .pick button[aria-pressed=true]{background:#1b2733;color:#fff;border-color:#1b2733}
+  .note{max-width:1440px;margin:0 auto 12px;font-size:13px;color:#4a5866;line-height:1.5}
+  .note strong{color:#1b2733}
+
+  /* ===== 3 bộ biến màu/hình khối: chỉ khác token, cùng một bố cục ===== */
+  .app{--bg:#f4f7fa;--surface:#fff;--text:#14202b;--muted:#64748b;--border:#e3e9ef;--primary:#1f6db3;--primary-fg:#fff;--soft:#e6f0f9;--accent:#0e9aa7;
+       --r:12px;--shadow:0 1px 2px rgba(16,40,64,.05),0 4px 14px rgba(16,40,64,.05);
+       --side-bg:#fff;--side-fg:#44546a;--side-title:#8493a6;--side-act-bg:#e6f0f9;--side-act-fg:#17558f;--side-border:#e3e9ef;--side-bar:transparent;
+       --c1:#1f6db3;--c2:#0e9aa7;--ok-bg:#dff4e8;--ok:#17703f;--wa-bg:#fdf0d4;--wa:#8a5a00;--bad-bg:#fde4e2;--bad:#a8261c;--info-bg:#e1ecf8;--info:#1f5f9e}
+  .app[data-t=mint]{--bg:#f0f7f6;--text:#10302d;--muted:#5b7a77;--border:#dcebe9;--primary:#0f8a80;--soft:#d9f1ee;--accent:#2f9ec4;--r:18px;
+       --shadow:0 1px 2px rgba(15,100,92,.06),0 8px 24px rgba(15,100,92,.07);
+       --side-bg:#e5f3f1;--side-fg:#2f5754;--side-title:#6f9591;--side-act-bg:#fff;--side-act-fg:#0b6f67;--side-border:#d3e8e5;
+       --c1:#0f8a80;--c2:#2f9ec4;--info-bg:#dcf0f6;--info:#17718f}
+  .app[data-t=navy]{--bg:#f3f5f9;--text:#101a2b;--muted:#5f6c80;--border:#e1e6ee;--primary:#2358b8;--soft:#e4ebf8;--accent:#18a5c8;--r:8px;
+       --shadow:0 1px 2px rgba(15,26,43,.06);
+       --side-bg:#0f2840;--side-fg:#b9cadb;--side-title:#6f89a3;--side-act-bg:rgba(255,255,255,.1);--side-act-fg:#fff;--side-border:#0f2840;--side-bar:#38bdf8;
+       --c1:#2358b8;--c2:#18a5c8}
+  .app[data-t=vex]{--bg:#eef2f6;--text:#0f1b2d;--muted:#5f6c80;--border:#e2e8ef;--primary:#0e8fa3;--soft:#dcf1f4;--accent:#2d6fdb;--r:10px;
+       --shadow:0 1px 3px rgba(15,27,45,.07),0 6px 16px rgba(15,27,45,.05);
+       --side-bg:#0d2230;--side-fg:#b4c7d3;--side-title:#6c8798;--side-act-bg:rgba(255,255,255,.1);--side-act-fg:#fff;--side-border:#0d2230;--side-bar:#2dd4bf;
+       --c1:#0e8fa3;--c2:#2d6fdb;height:860px}
+
+  .app{max-width:1440px;margin:0 auto;display:grid;grid-template-columns:252px 1fr;height:790px;background:var(--bg);color:var(--text);border-radius:14px;overflow:hidden;border:1px solid #cbd3dc;font-size:14px}
+  .side{background:var(--side-bg);color:var(--side-fg);border-right:1px solid var(--side-border);padding:16px 12px;overflow:hidden;display:flex;flex-direction:column;gap:2px}
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 10px 16px;font-weight:700;font-size:15px;color:var(--text)}
+  .app:is([data-t=navy],[data-t=vex]) .brand{color:#fff}
+  .logo{width:32px;height:32px;border-radius:10px;background:var(--primary);display:grid;place-items:center}
+  .app:is([data-t=navy],[data-t=vex]) .logo{background:#38bdf8}
+  .logo svg{stroke:#fff}
+  .app:is([data-t=navy],[data-t=vex]) .logo svg{stroke:#0f2840}
+  .grp{font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--side-title);padding:14px 12px 6px;text-transform:none}
+  .nav{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:calc(var(--r) - 2px);font-weight:500;position:relative}
+  .nav svg{width:18px;height:18px;flex:none}
+  .nav.on{background:var(--side-act-bg);color:var(--side-act-fg);font-weight:600}
+  .app[data-t=mint] .nav.on{box-shadow:0 1px 3px rgba(15,100,92,.14)}
+  .app:is([data-t=navy],[data-t=vex]) .nav.on::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--side-bar)}
+  .main{display:flex;flex-direction:column;min-width:0}
+  .top{height:60px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:14px;padding:0 24px}
+  .search{flex:1;max-width:380px;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:calc(var(--r) - 2px);padding:8px 12px;color:var(--muted)}
+  .search svg{width:16px;height:16px}
+  .sp{flex:1}
+  .ico{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--muted);position:relative}
+  .ico svg{width:19px;height:19px}
+  .dot{position:absolute;top:7px;right:8px;width:8px;height:8px;border-radius:50%;background:#e5484d;border:2px solid var(--surface)}
+  .user{display:flex;align-items:center;gap:10px;font-weight:600}
+  .av{width:34px;height:34px;border-radius:50%;background:var(--soft);color:var(--primary);display:grid;place-items:center;font-size:12px;font-weight:700}
+  .user small{display:block;font-weight:500;color:var(--muted);font-size:12px}
+  .page{padding:24px;overflow:hidden;display:flex;flex-direction:column;gap:18px}
+  .head{display:flex;align-items:flex-end;justify-content:space-between}
+  h1{font-size:23px;letter-spacing:-.01em}
+  .head p{color:var(--muted);margin-top:3px}
+  .btn{display:inline-flex;align-items:center;gap:7px;background:var(--primary);color:var(--primary-fg);border-radius:calc(var(--r) - 2px);padding:10px 16px;font-weight:600}
+  .btn svg{width:16px;height:16px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow)}
+  .kpi{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+  .kpi .row{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-weight:500}
+  .kpi .ic{width:36px;height:36px;border-radius:calc(var(--r) - 3px);background:var(--soft);color:var(--primary);display:grid;place-items:center}
+  .kpi .ic svg{width:19px;height:19px}
+  .kpi .v{font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1}
+  .kpi .d{font-size:12px;color:var(--ok);font-weight:600}
+  .kpi .d.n{color:var(--wa)}
+  .cols{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;min-height:0}
+  .pan{padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+  .pan h3{font-size:15px}
+  .pan .sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .lg{display:flex;gap:14px;font-size:12px;color:var(--muted)}
+  .lg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+  .bars{display:flex;align-items:flex-end;gap:14px;height:230px;padding-top:6px;border-bottom:1px solid var(--border)}
+  .bars div{flex:1;height:100%;display:flex;align-items:flex-end;gap:4px}
+  .bars span{flex:1;border-radius:5px 5px 0 0}
+  .mon{display:flex;gap:14px;font-size:11px;color:var(--muted)}
+  .mon span{flex:1;text-align:center}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:12px;color:var(--muted);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border)}
+  td{padding:10px;border-bottom:1px solid var(--border);font-size:13px}
+  tr:last-child td{border-bottom:0}
+  .b{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+  .ok{background:var(--ok-bg);color:var(--ok)}.wa{background:var(--wa-bg);color:var(--wa)}.bad{background:var(--bad-bg);color:var(--bad)}.inf{background:var(--info-bg);color:var(--info)}
+  .tag{color:var(--muted)}
+  [hidden]{display:none!important}
+  .pick2{display:flex;gap:10px;align-items:center;max-width:1440px;margin:0 auto 12px}
+  .pick2 b{font-size:13px;color:#4a5866;margin-right:4px}
+  .pick2 button{border:1px solid #c5ced8;background:#fff;border-radius:999px;padding:6px 14px;font:600 12.5px inherit;font-family:inherit;cursor:pointer;color:#33414f}
+  .pick2 button[aria-pressed=true]{background:#0e8fa3;color:#fff;border-color:#0e8fa3}
+  .vx{display:none}.spark{display:none}.qa{display:none}
+  .app[data-t=vex] .qs{display:flex;align-items:center;gap:8px;margin:0 4px 10px;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.07);color:#8fa7b6;font-size:13px}
+  .qs svg{width:15px;height:15px}
+  .qs kbd{margin-left:auto;font:600 11px inherit;font-family:inherit;background:rgba(255,255,255,.1);border-radius:5px;padding:2px 6px}
+  .app[data-t=vex] .cnt{display:inline-block;margin-left:auto;background:#2dd4bf;color:#06302b;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px}
+  .app[data-t=vex] .ucard{display:flex;align-items:center;gap:10px;margin-top:auto;padding:12px 8px 2px;border-top:1px solid rgba(255,255,255,.1);color:#fff;font-weight:600;font-size:13px}
+  .ucard small{display:block;font-weight:500;color:#8fa7b6;font-size:12px}
+  .ucard .av{background:#2dd4bf;color:#06302b}
+  .app[data-t=vex] .addnew{display:inline-flex;align-items:center;gap:6px;background:var(--primary);color:#fff;font-weight:600;border-radius:999px;padding:8px 16px}
+  .app[data-t=vex] .search{display:none}
+  .app[data-t=vex] .crumb{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+  .app[data-t=vex] .page{padding-top:0}
+  .app[data-t=vex] .head{background:#dbe7ee;margin:0 -24px;padding:18px 24px 22px}
+  .app[data-t=vex] .welcome{display:flex;align-items:center;gap:18px;background:var(--primary);color:#fff;border-radius:var(--r);padding:14px 20px;box-shadow:var(--shadow)}
+  .welcome b{font-size:16px}
+  .welcome .chips{display:flex;gap:10px;margin-left:auto;flex-wrap:wrap}
+  .welcome .chips span{background:rgba(255,255,255,.18);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:600}
+  .app[data-t=vex] .spark{display:block;width:100%;height:34px;margin-top:2px}
+  .tool{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--border)}
+  .tool h3{font-size:15px;margin-right:6px}
+  .sbox{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:calc(var(--r) - 2px);padding:8px 12px;color:var(--muted);min-width:240px;background:var(--surface)}
+  .sbox svg{width:15px;height:15px}
+  .sel{border:1px solid var(--border);border-radius:calc(var(--r) - 2px);padding:8px 12px;font-weight:500;font-size:13px;background:var(--surface)}
+  .dt th{background:transparent;padding:10px 12px}.dt td{padding:11px 12px}
+  .ck{width:16px;height:16px;border:1.5px solid #b8c3cf;border-radius:4px;display:inline-block;vertical-align:middle;background:#fff}
+  .app[data-t=vex] .qa{display:inline-flex;gap:6px;margin-right:8px;vertical-align:middle}
+  .qa i{width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--primary);display:grid;place-items:center}
+  .qa svg{width:14px;height:14px}
+  .more{color:var(--muted);font-weight:700;letter-spacing:1px}
+  .pg{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;color:var(--muted);font-size:12px;border-top:1px solid var(--border)}
+</style>
+</head>
+<body>
+<div class="pick" role="group" aria-label="Chọn phong cách">
+  <b>Chọn phong cách:</b>
+  <button data-t="clean" aria-pressed="true">A · Clinical Clean (tinh chỉnh)</button>
+  <button data-t="mint" aria-pressed="false">B · Mint Aqua (mát, mềm)</button>
+  <button data-t="navy" aria-pressed="false">C · Navy Pro (đậm, chuyên nghiệp)</button>
+  <button data-t="vex" aria-pressed="false">D · Teal Dashboard (kiểu Vex, khuyến nghị thử)</button>
+</div>
+<div class="pick2" role="group" aria-label="Chọn màn hình"><b>Màn hình:</b>
+  <button data-s="1" aria-pressed="true">Tổng quan</button><button data-s="2" aria-pressed="false">Danh sách tài liệu</button></div>
+<p class="note" id="desc"></p>
+
+<div class="app" id="app" data-t="clean">
+  <aside class="side">
+    <div class="brand"><span class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M10 6h4M10 10h4M10 14h4"/></svg></span>Document Papper</div>
+    <div class="vx qs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>Tìm nhanh<kbd>Ctrl K</kbd></div>
+    <div class="nav on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>Tổng quan</div>
+    <div class="grp">Tài liệu</div>
+    <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>Tài liệu</div>
+    <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>Duyệt tài liệu<span class="vx cnt">17</span></div>
+    <div class="grp">Tài sản &amp; vật tư</div>
+    <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Thiết bị CNTT</div>
+    <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg>Thiết bị y tế</div>
+    <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>Vật tư tiêu hao</div>
+    <div class="grp">Quản trị hệ thống</div>
+    <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Người dùng</div>
+    <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Phân quyền</div>
+    <div class="vx ucard"><span class="av">QT</span><div>Quản trị viên<small>Phòng KHTH-VTTBYT</small></div></div>
+  </aside>
+
+  <section class="main">
+    <header class="top">
+      <div class="vx addnew">+ Thêm mới</div><div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>Tìm tài liệu, thiết bị…</div>
+      <div class="sp"></div>
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="dot"></span></div>
+      <div class="user"><span class="av">QT</span><div>Quản trị viên<small>Phòng KHTH-VTTBYT</small></div></div>
+    </header>
+    <div class="page" id="pg1">
+      <div class="head"><div><h1>Tổng quan hệ thống</h1><div class="vx crumb">Trang chủ  ›  Tổng quan</div><p>Số liệu cập nhật theo thời gian thực · cập nhật lúc 10:59</p></div>
+        <span class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg>Tạo tài liệu</span></div>
+      <div class="vx welcome"><div><b>Chào buổi sáng, Quản trị viên</b><div style="opacity:.85;font-size:12.5px;margin-top:2px">Việc cần làm hôm nay</div></div>
+        <div class="chips"><span>17 tài liệu chờ duyệt</span><span>3 thiết bị quá hạn kiểm định</span><span>5 biên bản chưa ký</span></div></div>
+      <div class="kpis">
+        <div class="card kpi"><div class="row">Tổng tài liệu<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span></div><div class="v">1.248</div><div class="d">+34 trong tháng</div></div>
+        <div class="card kpi"><div class="row">Chờ duyệt<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg></span></div><div class="v">17</div><div class="d n">5 quá hạn</div></div>
+        <div class="card kpi"><div class="row">Thiết bị đang quản lý<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span></div><div class="v">3.906</div><div class="d">98% đang hoạt động</div></div>
+        <div class="card kpi"><div class="row">Khoa/phòng<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M10 6h4M10 10h4M10 14h4"/></svg></span></div><div class="v">42</div><div class="d">3 chưa có người đại diện</div></div>
+      </div>
+      <div class="cols">
+        <div class="card pan">
+          <div style="display:flex;justify-content:space-between"><div><h3>Đề xuất / Biên bản theo tháng</h3><div class="sub">Năm 2026</div></div>
+            <div class="lg"><span><i style="background:var(--c1)"></i>Đề xuất</span><span><i style="background:var(--c2)"></i>Biên bản</span></div></div>
+          <div class="bars" id="bars"></div>
+          <div class="mon"><span>T1</span><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>T8</span></div>
+        </div>
+        <div class="card pan">
+          <div><h3>Tài liệu gần đây</h3><div class="sub">5 tài liệu mới nhất</div></div>
+          <table>
+            <tr><th>Tài liệu</th><th>Trạng thái</th></tr>
+            <tr><td>Đề xuất mua mực in<div class="tag">Khoa Nội TM-LH</div></td><td><span class="b wa">Chờ duyệt</span></td></tr>
+            <tr><td>Biên bản kiểm tra máy tính<div class="tag">Khoa Cấp cứu</div></td><td><span class="b ok">Đã duyệt</span></td></tr>
+            <tr><td>Đề xuất sửa máy siêu âm<div class="tag">Khoa Chẩn đoán HA</div></td><td><span class="b inf">Đang xử lý</span></td></tr>
+            <tr><td>Biên bản xác nhận tình trạng<div class="tag">Phòng Điều dưỡng</div></td><td><span class="b bad">Từ chối</span></td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="page" id="pg2" hidden>
+      <div class="head"><div><h1>Tài liệu</h1><div class="vx crumb">Trang chủ  ›  Tài liệu</div><p>Quản lý đề xuất và biên bản của các khoa/phòng</p></div>
+        <span class="btn">+ Tạo tài liệu</span></div>
+      <div class="card">
+        <div class="tool"><h3>Danh sách tài liệu</h3>
+          <div class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>Tìm theo tên tài liệu…</div>
+          <div class="sel">Khoa/phòng ▾</div><div class="sel">Trạng thái ▾</div><div class="sp"></div><div class="sel">Xuất Excel</div></div>
+        <table class="dt"><thead><tr><th style="width:34px"><span class="ck"></span></th><th>Tài liệu</th><th>Khoa/phòng</th><th>Người tạo</th><th>Ngày tạo</th><th>Trạng thái</th><th style="text-align:right">Thao tác</th></tr></thead><tbody id="rows"></tbody></table>
+        <div class="pg"><span>Hiển thị 1–6 / 248</span><span>‹ &nbsp; Trang 1/42 &nbsp; ›</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  var data=[[40,28],[55,35],[48,42],[70,50],[62,58],[80,64],[74,70],[92,78]];
+  document.getElementById('bars').innerHTML=data.map(function(d){return '<div><span style="height:'+d[0]+'%;background:var(--c1)"></span><span style="height:'+d[1]+'%;background:var(--c2)"></span></div>'}).join('');
+  var D={
+    vex:'<strong>D · Teal Dashboard</strong> — lấy cấu trúc của Vex nhưng giữ màu teal “mát”: sidebar xanh đậm có ô tìm nhanh Ctrl K, số đếm trên menu, thẻ người dùng ở đáy; dải tiêu đề + breadcrumb; thẻ “Việc cần làm hôm nay”; KPI có đường xu hướng; bảng có thanh công cụ trong thẻ và nút thao tác nhanh trên từng hàng. <em>Nhiều thay đổi nhất, nhưng hợp với app quản trị dùng nhiều mỗi ngày.</em>',
+    clean:'<strong>A · Clinical Clean</strong> — giữ nguyên bản sắc xanh dương–teal đã có, chỉ “nâng cấp tay nghề”: nền hơi xám để thẻ trắng nổi lên, bo góc 12px, đổ bóng nhẹ, thẻ KPI có số lớn + xu hướng, thanh tìm kiếm trên header. <em>Rủi ro thấp nhất, đổi ít nhất.</em>',
+    mint:'<strong>B · Mint Aqua</strong> — hướng “mát” rõ nhất: xanh ngọc (teal) làm màu chủ đạo, sidebar nền ngọc nhạt, nút/thẻ bo 18px, bóng mềm. Cảm giác nhẹ nhàng, dễ chịu cho môi trường bệnh viện. <em>Đổi màu thương hiệu (cần bạn duyệt).</em>',
+    navy:'<strong>C · Navy Pro</strong> — sidebar xanh navy đậm, nội dung nền sáng, bo góc 8px gọn, dải sáng bên mục đang chọn. Nhìn “phần mềm doanh nghiệp”, tương phản mạnh, dễ định hướng khi menu dài. <em>Mát nhưng nghiêm hơn B.</em>'
+  };
+  var app=document.getElementById('app'),desc=document.getElementById('desc');
+  function set(t){app.dataset.t=t;desc.innerHTML=D[t];document.querySelectorAll('.pick button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.t===t)})}
+  document.querySelectorAll('.pick button').forEach(function(b){b.onclick=function(){set(b.dataset.t)}});
+  var ICON={eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',dl:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',ok:'<path d="M20 6 9 17l-5-5"/>'};
+  function ic(k){return '<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'+ICON[k]+'</svg></i>'}
+  var R=[['Đề xuất mua mực in','Đề xuất','Khoa Nội TM-LH','Nguyễn Thị Hoa','05/12/2026','wa','Chờ duyệt'],
+    ['Biên bản kiểm tra máy tính','Biên bản','Khoa Cấp cứu','Trần Văn Nam','04/12/2026','ok','Đã duyệt'],
+    ['Đề xuất sửa máy siêu âm','Đề xuất','Khoa Chẩn đoán HA','Lê Minh Châu','03/12/2026','inf','Đang xử lý'],
+    ['Biên bản xác nhận tình trạng','Biên bản','Phòng Điều dưỡng','Phạm Thu Hà','02/12/2026','bad','Từ chối'],
+    ['Đề xuất mua vật tư tiêu hao','Đề xuất','Khoa Ngoại','Đỗ Quang Huy','01/12/2026','ok','Đã duyệt'],
+    ['Biên bản kiểm tra thiết bị','Biên bản','Khoa Nhi','Vũ Lan Anh','30/11/2026','wa','Chờ duyệt']];
+  document.getElementById('rows').innerHTML=R.map(function(r){return '<tr><td><span class="ck"></span></td><td><b style="font-weight:600">'+r[0]+'</b><div class="tag">'+r[1]+'</div></td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td><span class="b '+r[5]+'">'+r[6]+'</span></td><td style="text-align:right"><span class="qa">'+ic('eye')+ic('dl')+ic('ok')+'</span><span class="more">···</span></td></tr>'}).join('');
+  var SP=[[3,5,4,8,7,10,9,13],[8,6,7,5,6,4,5,3],[4,6,5,7,9,8,10,11],[6,6,7,6,7,7,8,8]];
+  document.querySelectorAll('.kpi').forEach(function(k,i){var v=SP[i],mx=Math.max.apply(null,v),mn=Math.min.apply(null,v);
+    var pts=v.map(function(y,j){return [j*100/(v.length-1),28-((y-mn)/(mx-mn||1))*24]});
+    var line='M'+pts.map(function(p){return p[0].toFixed(1)+' '+p[1].toFixed(1)}).join(' L');
+    k.insertAdjacentHTML('beforeend','<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path d="'+line+' L100 30 L0 30Z" fill="var(--soft)"/><path d="'+line+'" fill="none" stroke="var(--c1)" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>')});
+  function scr(n){document.getElementById('pg1').hidden=n!=1;document.getElementById('pg2').hidden=n!=2;
+    document.querySelectorAll('.pick2 button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.s==n)});
+    document.querySelectorAll('.nav').forEach(function(x){var t=x.firstChild&&x.textContent.replace(/[0-9]+$/,'').trim();if(t==='Tổng quan'||t==='Tài liệu')x.classList.toggle('on',(t==='Tổng quan')===(n==1))})}
+  document.querySelectorAll('.pick2 button').forEach(function(b){b.onclick=function(){scr(+b.dataset.s)}});
+  var q=new URLSearchParams(location.search);
+  set(q.get('t')||'clean');scr(+(q.get('s')||1));
+</script>
+</body>
+</html>

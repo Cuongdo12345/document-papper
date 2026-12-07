@@ -77,6 +77,7 @@ docs/frontend/
 ├── FRONTEND_MEMORY.md   # index kiến thức frontend — tương đương vai trò PROJECT_MEMORY nhưng cho frontend
 ├── FE_ARCHITECTURE.md, FE_CONTEXT.md, FE_FOUNDATION_SPEC.md, API_REFERENCE.md, ...
 ├── phases/               # [2026-09-30] ghi chú theo phase nhỏ, hiện có 1 file (FE-01_MICRO_FIX_SESSION_RESTORE.md)
+├── ui-redesign/          # [2026-12-07, FE-58] kế hoạch làm mới giao diện (KE_HOACH.md) + trang mẫu 4 phong cách (mau-giao-dien.html)
 └── tasks/FE-XX.md        # task frontend thật — xem §9
 ```
 

@@ -26,6 +26,8 @@ export interface NavItem {
    * ("Tổng quan") có màu riêng của nó.
    */
   moduleColor?: "overview" | "documents" | "assets" | "vendors" | "admin";
+  /** [FE-58] Số đếm hiện bên phải mục menu — `pendingApprovals` = số tài liệu đang chờ user duyệt (`Sidebar` tự lấy số). */
+  badge?: "pendingApprovals";
 }
 
 /**
@@ -54,6 +56,7 @@ export const NAV_ITEMS: NavItem[] = [
     permission: PERMISSIONS.WORKFLOW_VIEW,
     group: "Tài liệu",
     moduleColor: "documents",
+    badge: "pendingApprovals",
   },
   // FE-42/43 (tách module Tài sản, Giai đoạn 7) — thay mục "Tài sản" cũ bằng 3 mục, mỗi mục gate bằng quyền xem RIÊNG.
   {
