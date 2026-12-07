@@ -105,7 +105,7 @@ Permission: `AUDIT_VIEW_DASHBOARD`. Query: `fromDate,toDate`.
 ## DEPARTMENTS 🔒
 
 ### POST /api/departments
-Permission: `DEPARTMENT_CREATE`. Body: `{name, code, shortName?}` (model KHÔNG có `description`/`isActive` trong body, dù tài liệu cũ từng nhầm có 2 field này). `shortName` (FE-48/DEV-125): tên viết tắt in trên giấy tờ, tối đa 80 ký tự.
+Permission: `DEPARTMENT_CREATE`. Body: `{name, code, shortName?, representativeSalutation?, representativeName?}` (model KHÔNG có `description`/`isActive` trong body, dù tài liệu cũ từng nhầm có 2 field này). `shortName` (FE-48/DEV-125): tên viết tắt in trên giấy tờ, tối đa 80 ký tự. `aliases?: string[]` (DEV-130 đợt 2): tên gọi khác trên bảng kê công nợ — mỗi tên 1–100 ký tự, không chứa dấu phẩy, tối đa 100 tên; server gộp khoảng trắng + bỏ trùng không phân biệt hoa/thường; **400** nếu tên đã thuộc khoa đang hoạt động khác (message nêu mã khoa đang giữ).
 
 ### GET /api/departments
 Permission: `DEPARTMENT_VIEW`. Query: `page,limit,keyword`.
@@ -114,7 +114,7 @@ Permission: `DEPARTMENT_VIEW`. Query: `page,limit,keyword`.
 Permission: `DEPARTMENT_VIEW_DETAIL`.
 
 ### PUT /api/departments/:id
-Permission: `DEPARTMENT_UPDATE`. Body: `{name?,code?,shortName?}`, ít nhất 1 field. `shortName: ""` = bỏ tên viết tắt.
+Permission: `DEPARTMENT_UPDATE`. Body: `{name?,code?,shortName?,representativeSalutation?,representativeName?,aliases?}`, ít nhất 1 field. `shortName: ""` = bỏ tên viết tắt; `representativeSalutation` (≤10) / `representativeName` (≤80) (DEV-135): người đại diện in trên biên bản của khoa/phòng, chuỗi rỗng = bỏ. `aliases` (DEV-130): danh sách MỚI thay toàn bộ, `[]` = xoá hết, không gửi = giữ nguyên; cùng quy tắc/400 như khi tạo. `PATCH /departments/:id/restore` cũng trả 400 nếu tên gọi khác của khoa đã xoá nay thuộc khoa khác.
 
 ### DELETE /api/departments/:id
 Permission: `DEPARTMENT_DELETE`. Guard: chặn nếu còn `User`/`Document`/`Asset` tham chiếu tới Department này (DEV-012) — response 400 kèm message rõ loại reference còn tồn tại.
@@ -131,12 +131,43 @@ Xem đầy đủ business rule + workflow liên kết ở `DOCUMENT_DOMAIN_MAP.m
 | GET | `/api/documents` | `DOCUMENT_VIEW` |
 | GET | `/api/documents/:id` | `DOCUMENT_VIEW_DETAIL` |
 | PUT | `/api/documents/:id` | `DOCUMENT_UPDATE`. **[2026-12-03, DEV-126]** Chỉ sửa tài liệu của khoa mình, trừ ADMIN hoặc người có `DOCUMENT_UPDATE_ALL_DEPARTMENTS` (403). Quyền này KHÔNG bỏ khoá "đã duyệt/hoàn tất" (400, chỉ ADMIN bỏ qua). PUT thay CẢ `meta` |
-| POST | `/api/documents/bulk-fill-reports` | `DOCUMENT_UPDATE` (**mới, DEV-126**). Body `{ids[≤100], location?, participants?[{salutation?,fullName,position?}], remedy?, fillBlankOnly=true}`, cần ≥ 1 trong 3 trường điền. Trả `{updatedIds, unchangedIds, failed[{id,message}]}`. Quyền theo khoa/khoá duyệt/lịch sử phiên bản kiểm TỪNG biên bản qua `updateDocumentService`; id không phải biên bản → `failed` |
+| POST | `/api/documents/bulk-fill-reports` | `DOCUMENT_UPDATE` (**mới, DEV-126**). Body `{ids[≤100], location?, locationFromDepartment?, representativeFromDepartment? (DEV-135: thêm dòng người đại diện khoa + deviceUser cho biên bản của khoa/phòng, KHTH không đổi), participants?[{salutation?,fullName,position?}], remedy?, fillBlankOnly=true}`, cần ≥ 1 trong 4 trường điền. **DEV-134:** `locationFromDepartment=true` và không gửi `location` → địa điểm từng biên bản tự lấy theo khoa/phòng của biên bản ("Phòng TCKT" → "phòng TCKT"); permission không đổi. Trả `{updatedIds, unchangedIds, failed[{id,message}]}`. Quyền theo khoa/khoá duyệt/lịch sử phiên bản kiểm TỪNG biên bản qua `updateDocumentService`; id không phải biên bản → `failed` |
 | GET | `/api/documents/:id/paper` | `DOCUMENT_VIEW_DETAIL` hoặc `DOCUMENT_VIEW_ALL_DEPARTMENTS` + Policy ABAC như `/:id/export-pdf` (**mới, DEV-126**). Trả `{paper: PaperModel|null}` — mô hình bản giấy theo mẫu giấy của bệnh viện, PDF và web dùng chung; `null` với MANUAL **[DEV-128]** `blocks[]` có thêm `edit` (chú thích ô điền: `field`, `prefix`, `suffix`, `value`, `index`) và bảng có `editable`; PDF không đổi. |
 | DELETE | `/api/documents/:id` | `DOCUMENT_DELETE` |
 | DELETE | `/api/documents/delete-by-month` | `DOCUMENT_DELETE` |
 | PATCH | `/api/documents/restore/:id` | `DOCUMENT_UPDATE` |
 | GET | `/api/documents/:proposalId/reports` | `DOCUMENT_VIEW`. Trả `{ proposal, totalReports, reports[] }` (KHÔNG phải mảng thuần; FE-50 sửa type/hook sai ở frontend) |
+
+---
+
+## SUPPLIER STATEMENTS — Bảng kê công nợ 🔒 (DEV-130 đợt 4, 2026-12-04)
+
+**[DEV-133 đợt 3, 2026-12-05]** Lưu ở bảng riêng `SupplierStatement` (đầu bảng kê) + `SupplierStatementLine` (từng dòng) — trước là `Document` category `STATEMENT`. Hợp đồng API bên dưới **không đổi**. Chỉ đọc/ghi qua `/api/supplier-statements`. Quyền riêng: `SUPPLIER_STATEMENT_VIEW` / `_IMPORT` / `_UPDATE` (mặc định ADMIN, IT, PHONG_VAT_TU_TTB). Chi tiết khuôn dữ liệu: OpenAPI tag "Supplier Statements"; quy tắc: `docs/development/tasks/DEV-130.md`.
+
+| Method | Path | Permission | Ghi chú |
+|---|---|---|---|
+| GET | `/api/supplier-statements/template` | `_VIEW` | File .xlsx mẫu trống (2 sheet + sheet "Hướng dẫn") |
+| POST | `/api/supplier-statements/import/preview` | `_IMPORT` | multipart `file` (.xlsx ≤5MB) + `vendorId?`. **Không ghi DB.** Trả dòng + `errors`/`warnings` từng dòng, `issues`, tổng từng phần (tính / PDF / chênh), `canSave`, `canConfirm`, `unassignedCount`, `vendor`, `existing` (bảng kê cùng tháng đang có: `{id, documentCode, status}`) |
+| POST | `/api/supplier-statements/import` | `_IMPORT` | multipart `file` + `vendorId` (bắt buộc). Máy chủ đọc lại file. Còn lỗi → 400 (`details` = tối đa 20 lỗi). Tạo mới → **201**; ghi đè nháp cùng tháng → **200** (`replaced: true`, thay toàn bộ dòng; từ DEV-133 không còn lưu bản cũ vào lịch sử phiên bản); đã xác nhận → **409**. Lưu file gốc |
+| GET | `/api/supplier-statements` | `_VIEW` | Query `year?`, `vendor?`. Mảng tóm tắt (không có `lines`): `status`, `sections[]`, `totalAmount`, `lineCount`, `warningCount`, `unassignedCount`, `hasSourceFile`... mới nhất trước |
+| GET | `/api/supplier-statements/:id` | `_VIEW` | Query lọc dòng `section?` (VPP/LINH_KIEN), `department?`, `group?`. Trả tóm tắt + `lines[]` (mỗi dòng có `rowKey`, VD `VPP-12`) + `departmentTotals[]`, `groupTotals[]`, `unassignedAmount` (tính trên CẢ bảng kê) + map `departments` (id → code/name/shortName) và `users` |
+| GET | `/api/supplier-statements/:id/source-file` | `_VIEW` | Tải file Excel gốc lần nhập cuối (404 nếu file không còn) |
+| POST | `/api/supplier-statements/:id/confirm` | `_IMPORT` | DRAFT → CONFIRMED. Còn dòng chưa gán khoa → 400; đã xác nhận → 409 |
+| POST | `/api/supplier-statements/:id/unconfirm` | `_UPDATE` **+ phải là ADMIN** | CONFIRMED → DRAFT. Không phải ADMIN → 403; chưa xác nhận → 409 |
+| PATCH | `/api/supplier-statements/:id/lines/:rowKey` | `_UPDATE` | Chỉ khi DRAFT (409 nếu đã xác nhận). Body (≥1 trong 3 trường đầu): `departmentIds?: string[]` (thay toàn bộ phần chia, chia đều, lẻ vào khoa đầu; `[]` = bỏ gán), `group?`, `note?`, `rememberAlias?` (chỉ khi chọn đúng 1 khoa: thêm phần tên phòng chưa thuộc khoa nào vào `aliases` của khoa đó — **không cần `DEPARTMENT_UPDATE`**, user chốt 2026-12-04; tên thuộc khoa khác → 400). Trả `{line, rememberedAliases, autoAssignedRowKeys, summary}` |
+| DELETE | `/api/supplier-statements/:id` | `_UPDATE` | Xoá mềm bản nháp; đã xác nhận → 409 |
+
+Ghi đồng thời: mọi lệnh ghi kiểm `updatedAt`; người khác vừa sửa → **409** "Hãy tải lại rồi thử lại".
+
+**[DEV-133 đợt 6, 2026-12-05] Đối chiếu bảng kê ↔ giấy tờ** — quyền RIÊNG `SUPPLIER_STATEMENT_RECONCILE` (ADMIN, IT, PHONG_VAT_TU_TTB). Danh sách/chi tiết bảng kê có thêm `reconciliationStatus` (OPEN/LOCKED). Huỷ xác nhận bảng kê khi đối chiếu đã chốt → 409. Trả **tóm tắt** giấy mọi khoa (mã, ngày, khoa, nội dung, tiền) — không cần quyền module Tài liệu. Khuôn trả về: OpenAPI `SupplierStatementReconciliation`; quy tắc: `DEV-133.md` mục 6 + 15.
+
+| Method | Path | Permission | Ghi chú |
+|---|---|---|---|
+| GET | `/api/supplier-statements/:id/reconciliation` | `_RECONCILE` | Query `windowDays?` (0–15, mặc định 3). **Không ghi DB.** Trả `statement`, `reconciliation {status, lockedBy, lockedAt, canEdit}`, `summary`, `departments[]` (bảng kê / giấy / chênh / số dòng chưa có giấy…), `groups[]` (`status` MATCHED / AMOUNT_MISMATCH / LINE_ONLY / DOCUMENT_ONLY, `parts[]` mỗi phần dòng × khoa có `rowKey`, `kind`, `expectedSubType`, `documents[]`, `origin` GENERATED/MANUAL/AUTO/SUGGESTED/null), map `documents` (tóm tắt giấy được xét — dùng để chọn khi ghép tay), `departmentsInfo`, `users` |
+| GET | `/api/supplier-statements/:id/reconciliation/export` | `_RECONCILE` | File `Doi chieu bang ke MM-YYYY.xlsx`: sheet "Tổng theo khoa" + "Chi tiết" |
+| PUT | `/api/supplier-statements/:id/reconciliation/matches` | `_RECONCILE` | Body `{matches: [{rowKey, department, documents: string[] \| null}], windowDays?}` (1–200). `[id…]` = ghép tay, `[]` = xác nhận không có giấy, `null` = trả cho máy gợi ý. Giấy khác khoa / đã xoá → 400; dòng không có → 404; giấy đã ghép ở bảng kê khác → 409; bảng kê chưa xác nhận hoặc đã chốt → 409. Trả kết quả đối chiếu mới |
+| POST | `/api/supplier-statements/:id/reconciliation/lock` | `_RECONCILE` | Body tuỳ chọn `{windowDays?}`. Lưu gợi ý đang hiện thành AUTO + khoá. Chưa xác nhận / đã chốt → 409 |
+| POST | `/api/supplier-statements/:id/reconciliation/unlock` | `_RECONCILE` **+ phải là ADMIN** | Không phải ADMIN → 403; chưa chốt → 409. Liên kết đã lưu giữ nguyên |
 
 ---
 

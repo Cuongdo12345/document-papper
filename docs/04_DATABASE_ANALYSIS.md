@@ -81,7 +81,7 @@ server.ts
 
 ---
 
-## 4. Models — Chi tiết đầy đủ (34 model — [CẬP NHẬT 2026-10-23] trước ghi 31; 4.32→4.34 là phần bổ sung sau tách module Tài sản)
+## 4. Models — Chi tiết đầy đủ (37 model — [CẬP NHẬT 2026-12-05] thêm 4.35→4.37 domain `supplierStatements` (DEV-133); [2026-10-23] trước ghi 31; 4.32→4.34 là phần bổ sung sau tách module Tài sản)
 
 > Ký hiệu: 🔑 = unique, 📇 = có index field-level, 🔗 = reference (ObjectId), ⏱ = TTL index.
 > 
@@ -186,6 +186,7 @@ Tổng 21+10 = **31 model**, khớp đúng số file thật trong `backend/src/m
 | `code` | String | ✅ | 🔑 unique, `uppercase` |
 | `name` | String | ✅ | `trim` |
 | `shortName` | String | ❌ | `trim`. [DEV-125, 2026-12-02] Tên viết tắt in trên giấy tờ ("Phòng TCKT"); thiếu thì giấy in `name`. Không cần migration. |
+| `aliases` | [String] | ❌ | `default: []`. [DEV-130 đợt 2, 2026-12-04] Tên gọi khác trên bảng kê công nợ nhà cung cấp ("BNCT", "Thu Phí"). Không trùng (không phân biệt hoa/thường, khoảng trắng thừa) giữa các khoa ĐANG HOẠT ĐỘNG — kiểm ở service, KHÔNG unique index (so khớp không phân biệt hoa/thường + mảng rỗng của nhiều khoa sẽ đụng unique multikey). Khoa có sẵn được backfill `[]` bằng `scripts/seed-supplier-statement.ts --apply` (DB dev: 29 khoa backfill, 17 khoa có tên gọi khác, 67 tên). |
 
 Không có index bổ sung ngoài unique `code`. Bảng nhỏ theo bản chất nghiệp vụ (số khoa/phòng cố định) — rủi ro thiếu index thấp (INFERRED từ ngữ cảnh nghiệp vụ, không phải benchmark).
 
@@ -194,8 +195,8 @@ Không có index bổ sung ngoài unique `code`. Bảng nhỏ theo bản chất 
 | Field | Type | Required | Default | Ghi chú |
 | --- | --- | --- | --- | --- |
 | `documentCode` | String | ❌ (schema) | — | 🔑 unique index riêng; **thực tế luôn được set** qua `generateDocumentCode()` trước khi tạo (xem mục 6.4) — required ở tầng application, không phải schema |
-| `category` | String enum | ✅ | — | `PROPOSAL, REPORT, REFERENCE` |
-| `subType` | String enum | ✅ | — | `PROPOSE_REPAIR, PROPOSE_INK, PROPOSE_PROCUREMENT, CHECK_DAMAGE, CONFIRM_STATUS, MANUAL` |
+| `category` | String enum | ✅ | — | `PROPOSAL, REPORT, REFERENCE`. [CẬP NHẬT 2026-12-05, DEV-133 đợt 5] Đã bỏ `STATEMENT` (bảng kê công nợ, thêm ở DEV-130 2026-12-04) — bảng kê ở mục 4.35–4.37; 9 bản ghi cũ đã xoá khỏi DB dev (`scripts/cleanup-statement-documents.ts`). Danh sách/dashboard/xuất Excel/xoá theo tháng mặc định vẫn chỉ lấy `OPERATIONAL_DOCUMENT_CATEGORIES`. |
+| `subType` | String enum | ✅ | — | `PROPOSE_REPAIR, PROPOSE_INK, PROPOSE_PROCUREMENT, CHECK_DAMAGE, CONFIRM_STATUS, MANUAL` ([DEV-133 đợt 5] bỏ `SUPPLIER_STATEMENT`) |
 | `title` | String | ✅ | — |  |
 | `isActive` | Boolean | ❌ | `true` | dùng cho soft-delete |
 | `department` | ObjectId 🔗 `Department` | ✅ | — |  |
@@ -222,6 +223,11 @@ Không có index bổ sung ngoài unique `code`. Bảng nhỏ theo bản chất 
 - `{createdAt:-1}`
 - [CẬP NHẬT 2026-09-30, BR-19/DEV-109] index đơn `{referenceTo:1}` đã bỏ vì là tiền tố của index kép này.
 - `{referenceTo:1, category:1, isActive:1, createdAt:1}` — comment xác nhận index này **từng bị comment out** và mới được bật lại (P3.1) để tránh collection-scan ở `findReportsByProposal`.
+- ~~[DEV-130 đợt 4] `statement_vendor_month_unique` (partial, bảng kê trong `documents`)~~ — **ĐÃ BỎ [DEV-133 đợt 5, 2026-12-05]**: gỡ khỏi model và khỏi DB dev (`scripts/cleanup-statement-documents.ts`); thay bằng `supplier_statement_vendor_month_unique` ở `SupplierStatement` (mục 4.35). Production phải chạy script này khi triển khai.
+
+**`meta.source` của giấy/biên bản tạo từ bảng kê (DEV-133 đợt 4, 2026-12-05):** `{type: "SUPPLIER_STATEMENT", task: "DEV-133", key, origin? (LINE|WRAPPER), lines[{statement, statementCode, line, section, rowNumber, rawDepartment, splitCount, amount}]}` — đánh dấu nguồn để lọc / gỡ đúng nhóm (`scripts/generate-documents-from-statements.ts`).
+
+~~**`meta` của bảng kê công nợ (category `STATEMENT`, DEV-130)**~~ — đã chuyển sang `SupplierStatement`/`SupplierStatementLine` (DEV-133, mục 4.35–4.36); khuôn vẫn kiểm bằng `statementMeta.validator.ts#parseStatementMeta`.
 
 **Không có index trên `isActive` hay `deletedAt` riêng lẻ** — trong khi nhiều query lọc `{isActive:true, deletedAt:null}` (vd dashboard aggregate, xem mục 9.2) — **POTENTIAL RISK**.
 
@@ -614,6 +620,32 @@ Chứng chỉ vận hành thiết bị y tế của 1 User, áp dụng theo **da
 | `deletedAt`, `deletedBy` | Date / ObjectId 🔗 `User` | ❌ | xoá mềm (nhập nhầm) |
 
 **Index**: `{user:1, deviceCategory:1, isActive:1, expiresAt:-1}` (guard gán thiết bị), `{deviceCategory:1, isActive:1, expiresAt:-1}` (danh sách người đủ điều kiện), `{alertSentAt:1, expiresAt:1}` (cron cảnh báo).
+
+### 4.35–4.37 Domain `supplierStatements` — bảng kê công nợ nhà cung cấp (DEV-133 đợt 2, 2026-12-05)
+
+Tách khỏi `Document` (category `STATEMENT`, dữ liệu trong `meta` — DEV-130) để đối chiếu giấy ↔ bảng kê cuối tháng. Khuôn giữ đúng `meta` cũ (`statementMeta.validator.ts`). Dữ liệu DB dev đã chuyển bằng `backend/scripts/migrate-statements-to-collections.ts --apply` (9 bảng kê / 854 dòng, giữ nguyên `_id`, mã, ngày tạo; đối chiếu khớp 100%). **Đến hết đợt 2, service/API vẫn đọc ghi bản cũ trong `documents`** — chuyển sang bảng mới ở đợt 3; [CẬP NHẬT 2026-12-05, đợt 5] 9 bản cũ trong `documents` đã xoá (user duyệt; sao lưu ngoài repo), enum `STATEMENT` bỏ khỏi `Document`.
+
+**4.35 `SupplierStatement`** (`models/supplierStatements/supplierStatement.model.ts`) — đầu bảng kê, mỗi (nhà cung cấp, năm, tháng) 1 bản đang hoạt động.
+
+| Field | Type | Required | Ghi chú |
+| --- | --- | --- | --- |
+| `documentCode` | String | ✅ | `BK-<khoa>-<năm>-<số>`, unique; sinh bằng `generateSupplierStatementCode` (đợt 5), dãy số dùng Counter `STATEMENT-<khoa>-<năm>` (giữ số cũ) |
+| `vendor` / `vendorName` | ObjectId 🔗 `Vendor` / String | ✅ |  |
+| `year`, `month` | Number | ✅ |  |
+| `status` | `DRAFT` \| `CONFIRMED` | ✅ | default `DRAFT` |
+| `confirmedBy`, `confirmedAt` | ObjectId 🔗 `User` / Date | ❌ |  |
+| `sourceFileName`, `sourceFile` | String / ObjectId 🔗 `Upload` | ✅ / ❌ | file Excel gốc |
+| `sections[]` | `{key, sheetName, lineCount, totalComputed, totalOriginal}` | ✅ | 2 phần VPP / LINH_KIEN |
+| `totalAmount` | Number | ✅ |  |
+| `ownerDepartment` | ObjectId 🔗 `Department` | ✅ | phòng KHTH-VTTBYT (trước là `Document.department`) |
+| `reconciliation` | `{status OPEN/LOCKED, lockedBy, lockedAt}` | ❌ | chốt đối chiếu tháng (đợt 6) |
+| `isActive`, `deletedAt`, `deletedBy`, `createdBy`, `updatedBy`, timestamps |  |  | xoá mềm |
+
+**Index**: `{documentCode:1}` unique; `{vendor:1, year:1, month:1}` unique partial `{isActive:true}` (`supplier_statement_vendor_month_unique`); `{year:-1, month:-1}`.
+
+**4.36 `SupplierStatementLine`** (`models/supplierStatements/supplierStatementLine.model.ts`) — mỗi dòng bảng kê 1 bản: `statement` 🔗, `vendor`/`year`/`month` (chép từ đầu bảng kê), `section`, `rowNumber`, `date`, `rawDepartment`, `allocations[] {department 🔗 Department, amount}` (rỗng = chưa gán), `description`, `unit`, `quantity`, `unitPrice`, `amount`, `note`, `group`, `warnings[]`. **Index**: `{statement, section, rowNumber}` unique (khoá dòng "VPP-18"); `{year, month, "allocations.department"}`; `{year, month, group}`.
+
+**4.37 `SupplierStatementMatch`** (`models/supplierStatements/supplierStatementMatch.model.ts`) — kết quả đối chiếu: `statement` 🔗, `line` 🔗 `SupplierStatementLine`, `department` 🔗, `documents[]` 🔗 `Document`, `origin` AUTO/MANUAL/GENERATED, `createdBy`. **Index**: `{statement, line, department}` unique; `{documents:1}`. ~~Chưa có dữ liệu (dùng từ đợt 4/6).~~ **[CẬP NHẬT DEV-133 đợt 6, 2026-12-05]** DB dev có 864 bản GENERATED (đợt 4). Ý nghĩa: GENERATED = giấy tạo từ chính dòng; MANUAL = người ghép tay, `documents: []` = xác nhận "không có giấy"; AUTO = gợi ý được lưu khi chốt. Phần chưa có bản ghi được máy gợi ý mỗi lần xem (không ghi DB). Một giấy đã ghép ở bảng kê khác còn hoạt động thì không được ghép nữa. Nhập đè nháp xoá hết liên kết của bảng kê đó; sửa khoa của dòng xoá liên kết của khoa bị gỡ. Service: `supplierStatementReconciliation.service.ts`.
 
 ---
 

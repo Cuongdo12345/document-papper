@@ -33,6 +33,7 @@ medicalDevices — MedicalDeviceProfile, CalibrationRecord, OperatorCertificate
 itDevices      — ItDeviceProfile, SoftwareLicense
 inventory      — ConsumableCategory, ConsumableItem, ConsumableTransaction, ConsumableRequest
 vendors        — Vendor, Contract
+supplierStatements — SupplierStatement, SupplierStatementLine, SupplierStatementMatch   ([2026-12-05, DEV-133] bảng kê công nợ NCC, tách khỏi documents → nay 15 thư mục / 37 model)
 notifications  — Notification
 uploadFiles    — Upload
 importAudit    — ImportHistory

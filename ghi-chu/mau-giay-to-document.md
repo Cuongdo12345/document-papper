@@ -28,5 +28,31 @@ User bảo làm theo kế hoạch đã để sau. Quyết định của user:
 2. **Biên bản tạo trên web chỉ lưu nháp**, chưa mở nút "Gửi duyệt" cho biên bản (duyệt `CHECK_DAMAGE` làm tài sản tự đổi trạng thái; mở sau cùng ô "sửa được/không sửa được").
 Cặp loại cố định theo `DOCUMENT_RULES`: sửa chữa → biên bản kiểm tra hư hỏng, thay mực → biên bản xác nhận tình trạng, mua sắm/dự trù không có biên bản. Biên bản thuộc khoa của giấy đề xuất, nên người khoa khác dùng quyền `DOCUMENT_CREATE_ALL_DEPARTMENTS` (có từ DEV-092).
 
+## Bổ sung 2026-12-04 (DEV-131) — font giấy
+User chốt: nhúng **Tinos** (OFL) cho PDF, cỡ chữ **14** (PDF dùng pt, bản xem trước web dùng 14px). Đầu giấy (quốc hiệu…) cỡ 13 vì ở 14 chữ "NAM" rớt dòng — Claude tự chọn, sửa được. Font ở `backend/src/assets/fonts/Tinos/`. MANUAL (không có mẫu giấy) vẫn Roboto.
+
 ## Nguyên tắc dữ liệu
 Chỉ thêm trường vào `meta`, không xoá trường cũ (`items[].unitPrice`, `totalAmount`, `inspectionResult`, `items[].description` đang được dashboard và Excel dùng). Bản ghi cũ thiếu trường mới thì PDF in dòng chấm để điền tay.
+
+## Bổ sung 2026-12-06 (DEV-134/FE-54) — người kiểm tra mặc định + địa điểm tự điền
+User gửi ảnh biên bản KHTH, bảo: câu "- Ông Đỗ Mạnh Cường - nhân viên phòng KHTH - VTTBYT tiến hành kiểm tra…" là **mặc định, lưu luôn**; tên phòng **tự lấy từ giấy đề xuất**, khỏi nhập tay.
+Quyết định của user (hỏi lại 2026-12-06): áp dụng cho **biên bản mới + nút "Điền hàng loạt"**, ghi vào dữ liệu (không tự in cho biên bản cũ còn trống).
+- Người mặc định là hằng số cố định `DEFAULT_REPORT_INSPECTOR` (frontend `documentMeta.ts`), không phải người đăng nhập; sửa/xoá được trước khi lưu. Nút "Thêm tôi" giữ nguyên (không đoán Ông/Bà).
+- Địa điểm = tên viết tắt khoa của giấy đề xuất, chữ Phòng/Khoa đầu câu viết thường: "Phòng TCKT" → "phòng TCKT".
+
+## Bổ sung 2026-12-06 (đối chiếu biên bản thật của khoa VLTL-PHCN)
+User gửi ảnh biên bản xác nhận tình trạng của khoa VLTL-PHCN, nhờ kiểm tra và sửa cho khớp. Hai chỗ khác với bản web, đã sửa **chỉ cho biên bản** (giấy đề xuất không đổi):
+- Dòng ngày: mẫu thật là "…, tại khoa VLTL-PHCN **bao gồm**:" (web cũ in "gồm:") → `buildReportModel` in "bao gồm:".
+- Đầu trang: mẫu thật là "PHÒNG KHTH **-** VTTBYT" có khoảng trắng quanh dấu gạch (giấy đề xuất vẫn "PHÒNG KHTH-VTTBYT") → hằng riêng `REPORT_UNIT_HEADER` ở `documentForms.ts`, không đổi `KHTH_UNIT_HEADER`.
+Đã khớp sẵn: tiêu đề + phụ đề "Xác nhận tình trạng của thiết bị", ngày "14 tháng 09 năm 2026", địa điểm "khoa VLTL-PHCN", câu "- Ông Đỗ Mạnh Cường - nhân viên phòng KHTH - VTTBYT tiến hành…", "Tên thiết bị:", "Kết quả kiểm tra", "Hướng khắc phục", câu "lập thành 2 bản…". Dòng "- Bà … - đại diện khoa …" là người của khoa, nhập tay (không biết tên nên không điền sẵn).
+
+## Bổ sung 2026-12-06 — điền hàng loạt trên DB dev thật
+User bảo cập nhật dữ liệu cho TOÀN BỘ biên bản. DB chưa có `shortName` khoa nào nên hỏi lại; user duyệt bảng tên viết tắt (xem DEV-134 §7). Đã đặt 18 `shortName` và điền 251 biên bản (địa điểm + người kiểm tra mặc định). Muốn đổi tên viết tắt sau này: sửa ở trang Khoa/phòng — nhưng biên bản đã điền đã lưu cứng địa điểm cũ (cần "Điền hàng loạt" với tắt "chỉ điền ô trống" nếu muốn ghi đè). Bản sao lưu trước khi ghi ở `D:\mongo-backups\ejson_hospital_documents_2026-12-06T03-00-46`.
+
+## Bổ sung 2026-12-06 (DEV-135/FE-55) — 2 loại biên bản theo khoa
+User gửi mẫu biên bản kiểm tra hư hỏng của Phòng Điều dưỡng: có dòng đại diện khoa và "Họ và tên người sử dụng". Quyết định của user: 2 loại biên bản phân theo **khoa của biên bản** (không theo kiểu biên bản).
+- Biên bản của khoa/phòng: dòng "- Bà X - đại diện phòng Y" + dòng "Họ và tên người sử dụng" (mặc định = người đại diện). Biên bản của Phòng KHTH-VTTBYT (và CNTT): chỉ người KHTH, không 2 dòng đó.
+- Người đại diện lưu theo khoa/phòng (trang Khoa/phòng: danh xưng + họ tên), nhập 1 lần. Khoa chưa nhập thì không có dòng đại diện (không bịa tên).
+- **Sửa lại lỗi của tôi ở lượt trước:** mẫu *kiểm tra hư hỏng* in "tại … gồm:", mẫu *xác nhận tình trạng* in "tại … bao gồm:" (2 mẫu thật khác nhau; lượt trước tôi đổi cả hai thành "bao gồm").
+- DB dev lúc làm: 0/18 khoa có người đại diện, 15 khoa/phòng cần nhập (trừ KHTH/CNTT/…); script `backend/scripts/fill-report-defaults.ts --apply` thêm vào biên bản cũ sau khi nhập.
+- Khối ký (ảnh user 2026-12-06): biên bản của khoa/phòng luôn đủ 2 ô "NGƯỜI SỬ DỤNG" + "NGƯỜI KIỂM TRA" (cả mẫu xác nhận tình trạng); biên bản KHTH giữ khối ký theo từng mẫu cũ.
