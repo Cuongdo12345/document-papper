@@ -31,12 +31,12 @@ export function AppModal({ open, onClose, title, description, size = "md", foote
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
         <Dialog.Content
           className={cn(
-            "fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card p-6 shadow-lg",
+            "fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-card p-6 shadow-lg",
             "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
             SIZE_CLASS[size],
           )}
         >
-          <div className="mb-4 flex items-start justify-between gap-4">
+          <div className="mb-4 flex shrink-0 items-start justify-between gap-4">
             <div>
               <Dialog.Title className="text-base font-semibold text-foreground">{title}</Dialog.Title>
               {description && (
@@ -51,9 +51,9 @@ export function AppModal({ open, onClose, title, description, size = "md", foote
             </Dialog.Close>
           </div>
 
-          <div className="max-h-[60vh] overflow-y-auto">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
 
-          {footer && <div className="mt-6 flex justify-end gap-2">{footer}</div>}
+          {footer && <div className="mt-6 flex shrink-0 justify-end gap-2">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

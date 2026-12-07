@@ -75,8 +75,24 @@ export function CreateContractModal({ open, onClose, vendorId: fixedVendorId, ve
   }
 
   return (
-    <AppModal open={open} onClose={onClose} title="Tạo hợp đồng mới" size="lg">
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+    <AppModal
+      open={open}
+      onClose={onClose}
+      title="Tạo hợp đồng mới"
+      size="lg"
+      // Nút ở `footer` (ngoài vùng cuộn) — xem ghi chú ở CreateVendorModal.
+      footer={
+        <>
+          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={createMutation.isPending}>
+            Huỷ
+          </Button>
+          <Button type="submit" form="create-contract-form" size="sm" loading={createMutation.isPending}>
+            Tạo hợp đồng
+          </Button>
+        </>
+      }
+    >
+      <form id="create-contract-form" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         {!fixedVendorId && (
           <div className="space-y-1.5">
             <label htmlFor="c-vendor" className="text-sm font-medium text-foreground">
@@ -181,15 +197,6 @@ export function CreateContractModal({ open, onClose, vendorId: fixedVendorId, ve
             {apiError.message}
           </p>
         )}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={createMutation.isPending}>
-            Huỷ
-          </Button>
-          <Button type="submit" size="sm" loading={createMutation.isPending}>
-            Tạo hợp đồng
-          </Button>
-        </div>
       </form>
     </AppModal>
   );

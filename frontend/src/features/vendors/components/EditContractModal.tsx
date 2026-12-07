@@ -78,8 +78,24 @@ export function EditContractModal({ open, onClose, contract }: EditContractModal
   }
 
   return (
-    <AppModal open={open} onClose={onClose} title="Sửa hợp đồng" size="lg">
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+    <AppModal
+      open={open}
+      onClose={onClose}
+      title="Sửa hợp đồng"
+      size="lg"
+      // Nút ở `footer` (ngoài vùng cuộn) — xem ghi chú ở CreateVendorModal.
+      footer={
+        <>
+          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={updateMutation.isPending}>
+            Huỷ
+          </Button>
+          <Button type="submit" form="edit-contract-form" size="sm" loading={updateMutation.isPending}>
+            Lưu thay đổi
+          </Button>
+        </>
+      }
+    >
+      <form id="edit-contract-form" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <div className="space-y-1.5">
           <span className="text-sm font-medium text-foreground">Tài sản áp dụng</span>
           <AssetMultiPicker value={pickedAssets} onChange={setPickedAssets} error={assetsError} />
@@ -156,15 +172,6 @@ export function EditContractModal({ open, onClose, contract }: EditContractModal
             {apiError.message}
           </p>
         )}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={updateMutation.isPending}>
-            Huỷ
-          </Button>
-          <Button type="submit" size="sm" loading={updateMutation.isPending}>
-            Lưu thay đổi
-          </Button>
-        </div>
       </form>
     </AppModal>
   );

@@ -49,8 +49,24 @@ export function CreateVendorModal({ open, onClose }: CreateVendorModalProps) {
   }
 
   return (
-    <AppModal open={open} onClose={onClose} title="Tạo nhà cung cấp mới">
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+    <AppModal
+      open={open}
+      onClose={onClose}
+      title="Tạo nhà cung cấp mới"
+      // Nút đặt ở `footer` (ngoài vùng cuộn của AppModal) để luôn nhìn thấy — đặt trong form thì khi
+      // màn hình thấp/phóng to, nút bị cuộn khuất dưới đáy modal.
+      footer={
+        <>
+          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={createMutation.isPending}>
+            Huỷ
+          </Button>
+          <Button type="submit" form="create-vendor-form" size="sm" loading={createMutation.isPending}>
+            Tạo nhà cung cấp
+          </Button>
+        </>
+      }
+    >
+      <form id="create-vendor-form" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <div className="space-y-1.5">
           <label htmlFor="v-name" className="text-sm font-medium text-foreground">
             Tên nhà cung cấp
@@ -142,15 +158,6 @@ export function CreateVendorModal({ open, onClose }: CreateVendorModalProps) {
             {apiError.message}
           </p>
         )}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={createMutation.isPending}>
-            Huỷ
-          </Button>
-          <Button type="submit" size="sm" loading={createMutation.isPending}>
-            Tạo nhà cung cấp
-          </Button>
-        </div>
       </form>
     </AppModal>
   );

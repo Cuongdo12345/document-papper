@@ -65,8 +65,23 @@ export function EditVendorModal({ open, onClose, vendor }: EditVendorModalProps)
   }
 
   return (
-    <AppModal open={open} onClose={onClose} title="Sửa thông tin nhà cung cấp">
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+    <AppModal
+      open={open}
+      onClose={onClose}
+      title="Sửa thông tin nhà cung cấp"
+      // Nút ở `footer` (ngoài vùng cuộn) — xem ghi chú ở CreateVendorModal.
+      footer={
+        <>
+          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={updateMutation.isPending}>
+            Huỷ
+          </Button>
+          <Button type="submit" form="edit-vendor-form" size="sm" loading={updateMutation.isPending}>
+            Lưu thay đổi
+          </Button>
+        </>
+      }
+    >
+      <form id="edit-vendor-form" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <div className="space-y-1.5">
           <label htmlFor="ev-name" className="text-sm font-medium text-foreground">
             Tên nhà cung cấp
@@ -163,15 +178,6 @@ export function EditVendorModal({ open, onClose, vendor }: EditVendorModalProps)
             {apiError.message}
           </p>
         )}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={updateMutation.isPending}>
-            Huỷ
-          </Button>
-          <Button type="submit" size="sm" loading={updateMutation.isPending}>
-            Lưu thay đổi
-          </Button>
-        </div>
       </form>
     </AppModal>
   );
