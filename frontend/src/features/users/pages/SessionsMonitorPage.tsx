@@ -5,6 +5,7 @@ import { FilterBar } from "@/components/shared/FilterBar";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { useAllSessions, useRevokeAnySession } from "@/features/users/hooks/useAllSessions";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -36,11 +37,13 @@ export function SessionsMonitorPage() {
     {
       key: "user",
       header: "Người dùng",
+      wrap: true,
       render: (row) => (row.user ? `${row.user.fullName} (${row.user.username})` : "—"),
     },
     {
       key: "browser",
       header: "Thiết bị",
+      wrap: true,
       render: (row) => `${row.browser} trên ${row.os}`,
     },
     { key: "ip", header: "IP", render: (row) => row.ip ?? "—" },
@@ -64,7 +67,7 @@ export function SessionsMonitorPage() {
       />
 
       {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
       <FilterBar
         variant="embedded"
         onReset={() => {
@@ -90,7 +93,6 @@ export function SessionsMonitorPage() {
       </FilterBar>
 
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={sessions}
         keyExtractor={(row) => row._id}
@@ -106,17 +108,17 @@ export function SessionsMonitorPage() {
           </Button>
         )}
       />
-      </div>
-
-      {pagination && (
-        <Pagination
-          page={pagination.page}
-          limit={pagination.limit}
-          total={pagination.total}
-          totalPages={pagination.totalPages}
-          onPageChange={setPage}
-        />
-      )}
+        {pagination && (
+          <Pagination
+            embedded
+            page={pagination.page}
+            limit={pagination.limit}
+            total={pagination.total}
+            totalPages={pagination.totalPages}
+            onPageChange={setPage}
+          />
+        )}
+      </TableCard>
 
       <ConfirmDialog
         open={!!revokeTarget}

@@ -12,5 +12,5 @@ const WORKFLOW_STATUS_MAP: Record<WorkflowStatus, { label: string; variant: "def
 
 export function WorkflowStatusBadge({ status }: { status: WorkflowStatus }) {
   const config = WORKFLOW_STATUS_MAP[status];
-  return <StatusBadge variant={config.variant}>{config.label}</StatusBadge>;
+  return <StatusBadge variant={config.variant} dot>{config.label}</StatusBadge>;
 }

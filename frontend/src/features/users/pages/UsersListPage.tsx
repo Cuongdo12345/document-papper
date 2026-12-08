@@ -7,6 +7,9 @@ import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { BatchActionBar } from "@/components/shared/BatchActionBar";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
+import { TwoLineCell } from "@/components/shared/TwoLineCell";
+import { RowActionsMenu, RowMenuItem, RowMenuSeparator } from "@/components/shared/RowActionsMenu";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { usePermission } from "@/hooks/usePermission";
@@ -32,7 +35,7 @@ import type { GetUsersParams, UserListItem } from "@/types/user.types";
 const LIMIT = 10;
 
 export function UsersListPage() {
-  const { hasPermission } = usePermission();
+  const { hasPermission, hasAnyPermission } = usePermission();
   // [MỞ RỘNG 2026-09-17, DEV-062] 2 permission khác nhau cho 2 nút hàng loạt,
   // khớp đúng guard nút từng dòng (USER_DELETE cho vô hiệu hoá, USER_RESTORE
   // riêng cho khôi phục — khác 5 domain kia đều dùng chung 1 *_UPDATE).
@@ -94,11 +97,28 @@ export function UsersListPage() {
   const roleNameById = new Map((rolesQuery.data ?? []).map((r) => [r._id, r.name]));
 
   const columns: DataTableColumn<UserListItem>[] = [
-    { key: "username", header: "Tên đăng nhập", className: "font-mono", sortKey: "username" },
-    { key: "fullName", header: "Họ tên", sortKey: "fullName" },
-    { key: "email", header: "Email", render: (row) => row.email ?? "—" },
+    // [FE-58 GĐ8] Họ tên + tên đăng nhập gộp 1 ô 2 dòng (bỏ 1 cột); Email/Ngày tạo ẩn khi màn hẹp — email chuyển xuống dòng phụ.
+    {
+      key: "fullName",
+      header: "Người dùng",
+      sortKey: "fullName",
+      className: "max-w-[20rem]",
+      render: (row) => (
+        <TwoLineCell
+          subMono={false}
+          title={row.fullName}
+          sub={
+            <>
+              <span className="font-mono">{row.username}</span>
+              {row.email && <span className="2xl:hidden"> · {row.email}</span>}
+            </>
+          }
+        />
+      ),
+    },
+    { key: "email", header: "Email", hideBelow: "2xl", wrap: true, render: (row) => row.email ?? "—" },
     { key: "role", header: "Vai trò", render: (row) => roleNameById.get(row.role) ?? "—" },
-    { key: "department", header: "Khoa/Phòng", render: (row) => row.department?.name ?? "—" },
+    { key: "department", header: "Khoa/Phòng", wrap: true, render: (row) => row.department?.name ?? "—" },
     {
       key: "isActive",
       header: "Trạng thái",
@@ -109,6 +129,7 @@ export function UsersListPage() {
     {
       key: "createdAt",
       header: "Ngày tạo",
+      hideBelow: "2xl",
       sortKey: "createdAt",
       render: (row) => (row.createdAt ? new Date(row.createdAt).toLocaleDateString("vi-VN") : "—"),
     },
@@ -146,7 +167,7 @@ export function UsersListPage() {
         đúng ranh giới filter/bảng. Chỉ trang này dùng pattern mới — 31 trang
         khác giữ nguyên `FilterBar` "standalone" mặc định.
       */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard title="Danh sách người dùng">
       <FilterBar
         variant="embedded"
         onReset={() => {
@@ -215,7 +236,6 @@ export function UsersListPage() {
       </FilterBar>
 
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={users}
         keyExtractor={(row) => row._id}
@@ -233,6 +253,7 @@ export function UsersListPage() {
             ? { selectedIds: selection.selectedIds, onToggleRow: selection.toggleRow, onToggleAll: selection.toggleAll }
             : undefined
         }
+        // [FE-58 GĐ8] Nút chính "Sửa" để riêng; 6–7 thao tác còn lại gọn vào menu "⋯" (trước đây 8 nút icon → cột Hành động rộng ~300px).
         rowActions={(row) => (
           <div className="flex justify-end gap-1">
             <PermissionGuard permission={PERMISSIONS.USER_UPDATE}>
@@ -240,61 +261,74 @@ export function UsersListPage() {
                 <Pencil />
               </Button>
             </PermissionGuard>
-            {/* [MỚI DEV-079] Dùng lại permission USER_UPDATE — cùng nhóm quyền với nút "Sửa" ở trên. */}
-            <PermissionGuard permission={PERMISSIONS.USER_UPDATE}>
-              <Button variant="ghost" size="sm" onClick={() => setAvatarTarget(row)} aria-label="Ảnh đại diện">
-                <ImageUp />
-              </Button>
-            </PermissionGuard>
-            <PermissionGuard permission={PERMISSIONS.USER_ASSIGN_ROLE}>
-              <Button variant="ghost" size="sm" onClick={() => setAssignRoleTarget(row)} aria-label="Gán role">
-                <ShieldCheck />
-              </Button>
-            </PermissionGuard>
-            <PermissionGuard permission={PERMISSIONS.USER_RESET_PASSWORD}>
-              <Button variant="ghost" size="sm" onClick={() => setResetPasswordTarget(row)} aria-label="Đặt lại mật khẩu">
-                <KeyRound />
-              </Button>
-            </PermissionGuard>
-            {row.twoFactorEnabled && (
-              <PermissionGuard permission={PERMISSIONS.USER_RESET_2FA}>
-                <Button variant="ghost" size="sm" onClick={() => setResetTwoFactorTarget(row)} aria-label="Tắt xác thực 2 lớp">
-                  <ShieldOff />
-                </Button>
-              </PermissionGuard>
-            )}
-            <PermissionGuard permission={PERMISSIONS.SESSION_VIEW_ALL}>
-              <Button variant="ghost" size="sm" onClick={() => setSessionsTarget(row)} aria-label="Xem phiên đăng nhập">
-                <Laptop />
-              </Button>
-            </PermissionGuard>
-            {row.isActive ? (
-              <PermissionGuard permission={PERMISSIONS.USER_DELETE}>
-                <Button variant="ghost" size="sm" onClick={() => setDisableTarget(row)} aria-label="Vô hiệu hoá">
-                  <Ban className="text-destructive" />
-                </Button>
-              </PermissionGuard>
-            ) : (
-              <PermissionGuard permission={PERMISSIONS.USER_RESTORE}>
-                <Button variant="ghost" size="sm" onClick={() => restoreMutation.mutate(row._id)} aria-label="Khôi phục">
-                  <RotateCcw />
-                </Button>
-              </PermissionGuard>
+            {hasAnyPermission([
+              PERMISSIONS.USER_UPDATE,
+              PERMISSIONS.USER_ASSIGN_ROLE,
+              PERMISSIONS.USER_RESET_PASSWORD,
+              ...(row.twoFactorEnabled ? [PERMISSIONS.USER_RESET_2FA] : []),
+              PERMISSIONS.SESSION_VIEW_ALL,
+              row.isActive ? PERMISSIONS.USER_DELETE : PERMISSIONS.USER_RESTORE,
+            ]) && (
+              <RowActionsMenu>
+                {/* [MỚI DEV-079] Dùng lại permission USER_UPDATE — cùng nhóm quyền với nút "Sửa". */}
+                <PermissionGuard permission={PERMISSIONS.USER_UPDATE}>
+                  <RowMenuItem icon={ImageUp} onSelect={() => setAvatarTarget(row)}>
+                    Ảnh đại diện
+                  </RowMenuItem>
+                </PermissionGuard>
+                <PermissionGuard permission={PERMISSIONS.USER_ASSIGN_ROLE}>
+                  <RowMenuItem icon={ShieldCheck} onSelect={() => setAssignRoleTarget(row)}>
+                    Gán role
+                  </RowMenuItem>
+                </PermissionGuard>
+                <PermissionGuard permission={PERMISSIONS.USER_RESET_PASSWORD}>
+                  <RowMenuItem icon={KeyRound} onSelect={() => setResetPasswordTarget(row)}>
+                    Đặt lại mật khẩu
+                  </RowMenuItem>
+                </PermissionGuard>
+                {row.twoFactorEnabled && (
+                  <PermissionGuard permission={PERMISSIONS.USER_RESET_2FA}>
+                    <RowMenuItem icon={ShieldOff} onSelect={() => setResetTwoFactorTarget(row)}>
+                      Tắt xác thực 2 lớp
+                    </RowMenuItem>
+                  </PermissionGuard>
+                )}
+                <PermissionGuard permission={PERMISSIONS.SESSION_VIEW_ALL}>
+                  <RowMenuItem icon={Laptop} onSelect={() => setSessionsTarget(row)}>
+                    Xem phiên đăng nhập
+                  </RowMenuItem>
+                </PermissionGuard>
+                {row.isActive ? (
+                  <PermissionGuard permission={PERMISSIONS.USER_DELETE}>
+                    <RowMenuSeparator />
+                    <RowMenuItem icon={Ban} destructive onSelect={() => setDisableTarget(row)}>
+                      Vô hiệu hoá
+                    </RowMenuItem>
+                  </PermissionGuard>
+                ) : (
+                  <PermissionGuard permission={PERMISSIONS.USER_RESTORE}>
+                    <RowMenuSeparator />
+                    <RowMenuItem icon={RotateCcw} onSelect={() => restoreMutation.mutate(row._id)}>
+                      Khôi phục
+                    </RowMenuItem>
+                  </PermissionGuard>
+                )}
+              </RowActionsMenu>
             )}
           </div>
         )}
       />
-      </div>
-
-      {pagination && (
-        <Pagination
-          page={pagination.page}
-          limit={pagination.limit}
-          total={pagination.total}
-          totalPages={pagination.totalPages}
-          onPageChange={setPage}
-        />
-      )}
+        {pagination && (
+          <Pagination
+            embedded
+            page={pagination.page}
+            limit={pagination.limit}
+            total={pagination.total}
+            totalPages={pagination.totalPages}
+            onPageChange={setPage}
+          />
+        )}
+      </TableCard>
 
       <UserFormDrawer open={formState.open} onClose={() => setFormState({ open: false })} user={formState.user} />
       <AssignRoleModal open={!!assignRoleTarget} onClose={() => setAssignRoleTarget(null)} user={assignRoleTarget} />

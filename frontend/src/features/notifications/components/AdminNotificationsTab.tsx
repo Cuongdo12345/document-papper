@@ -4,6 +4,7 @@ import { FilterBar } from "@/components/shared/FilterBar";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { usePermission } from "@/hooks/usePermission";
@@ -108,7 +109,7 @@ export function AdminNotificationsTab() {
       {canViewAll && (
         <>
           {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+          <TableCard>
           <FilterBar variant="embedded" onReset={resetFilters}>
             {canBrowseUsers && (
               <div className="min-w-44 space-y-1.5">
@@ -177,7 +178,6 @@ export function AdminNotificationsTab() {
           </FilterBar>
 
           <DataTable
-            className="rounded-none border-0"
             columns={columns}
             data={items}
             keyExtractor={(row) => row._id}
@@ -188,11 +188,11 @@ export function AdminNotificationsTab() {
             emptyTitle="Chưa có thông báo nào"
             emptyMessage="Không có bản ghi nào khớp bộ lọc hiện tại."
           />
-          </div>
+            {query.data && query.data.totalPages > 1 && (
+              <Pagination embedded page={query.data.page} limit={query.data.limit} total={query.data.total} totalPages={query.data.totalPages} onPageChange={setPage} />
+            )}
+          </TableCard>
 
-          {query.data && query.data.totalPages > 1 && (
-            <Pagination page={query.data.page} limit={query.data.limit} total={query.data.total} totalPages={query.data.totalPages} onPageChange={setPage} />
-          )}
         </>
       )}
 

@@ -7,6 +7,7 @@ import { LoadingState } from "@/components/shared/LoadingState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
@@ -191,7 +192,7 @@ export function SupplierStatementDetailPage() {
         </div>
       </div>
 
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
         <FilterBar variant="embedded" onReset={filtered ? () => setFilters({}) : undefined}>
           <div className="min-w-40 space-y-1.5">
             <label htmlFor="ssd-section" className="text-xs font-medium text-muted-foreground">
@@ -257,7 +258,7 @@ export function SupplierStatementDetailPage() {
           renderDepartmentCell={renderDepartmentCell}
           emptyMessage="Không có dòng nào khớp bộ lọc."
         />
-      </div>
+      </TableCard>
     </>
   );
 

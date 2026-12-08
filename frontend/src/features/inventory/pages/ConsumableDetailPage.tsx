@@ -37,7 +37,7 @@ export function ConsumableDetailPage() {
         description={`${departmentLabel} · ${item.category?.name ?? "Chưa phân nhóm"}`}
         breadcrumb={[{ label: "Vật tư tiêu hao", to: "/app/inventory" }, { label: item.name }]}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <PermissionGuard permission={PERMISSIONS.CONSUMABLE_TRANSACTION_CREATE}>
               <Button variant="secondary" size="sm" onClick={() => setTransactionType("IN")}>
                 <ArrowDownToLine /> Nhập kho

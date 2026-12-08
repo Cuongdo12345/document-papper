@@ -7,6 +7,7 @@ import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { BatchActionBar } from "@/components/shared/BatchActionBar";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { usePermission } from "@/hooks/usePermission";
@@ -108,22 +109,23 @@ export function AssetCategoriesListPage() {
 
   const columns: DataTableColumn<AssetCategory>[] = [
     { key: "code", header: "Mã danh mục", className: "font-mono" },
-    { key: "name", header: "Tên danh mục" },
-    { key: "parentCategory", header: "Nhóm", render: (row) => row.parentCategory?.name ?? "—" },
+    {
+      key: "name",
+      header: "Tên danh mục",
+      wrap: true,
+      render: (row) => (
+        <>
+          {row.name}
+          {row.isActive === false && <StatusBadge variant="default" className="ml-2 align-middle">Đã ẩn</StatusBadge>}
+        </>
+      ),
+    },
+    { key: "parentCategory", header: "Nhóm", wrap: true, render: (row) => row.parentCategory?.name ?? "—" },
     {
       key: "defaultWarrantyMonths",
       header: "Bảo hành mặc định",
       className: "text-right",
       render: (row) => (row.defaultWarrantyMonths != null ? `${row.defaultWarrantyMonths} tháng` : "—"),
-    },
-    {
-      key: "isActive",
-      header: "Hoạt động",
-      render: (row) => (
-        <StatusBadge variant={row.isActive === false ? "default" : "success"}>
-          {row.isActive === false ? "Đã ẩn" : "Đang hoạt động"}
-        </StatusBadge>
-      ),
     },
   ];
 
@@ -154,7 +156,7 @@ export function AssetCategoriesListPage() {
       )}
 
       {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
       <FilterBar variant="embedded" onReset={resetFilters}>
         <div className="min-w-48 space-y-1.5">
           <label htmlFor="cat-search" className="text-xs font-medium text-muted-foreground">
@@ -230,7 +232,6 @@ export function AssetCategoriesListPage() {
       </FilterBar>
 
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={categories}
         keyExtractor={(row) => row._id}
@@ -270,11 +271,10 @@ export function AssetCategoriesListPage() {
           )
         }
       />
-      </div>
-
-      {pagination && (
-        <Pagination page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
-      )}
+        {pagination && (
+          <Pagination embedded page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
+        )}
+      </TableCard>
 
       <AssetCategoryFormModal
         key={formState.category?._id ?? "create"}

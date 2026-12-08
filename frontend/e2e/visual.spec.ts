@@ -35,7 +35,9 @@ test.describe("FE-17 — Visual regression snapshot", () => {
   test("Modal — Đặt lại mật khẩu", async ({ page }) => {
     await page.goto("/app/users");
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: "Đặt lại mật khẩu" }).first().click();
+    // FE-58 GĐ8: "Đặt lại mật khẩu" nằm trong menu "⋯" của dòng.
+    await page.getByRole("button", { name: "Thao tác khác" }).first().click();
+    await page.getByRole("menuitem", { name: "Đặt lại mật khẩu" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect(page).toHaveScreenshot("reset-password-modal.png");
   });
@@ -82,7 +84,9 @@ test.describe("FE-30 — Dark mode visual regression snapshot", () => {
     await page.goto("/app/users");
     await page.waitForLoadState("networkidle");
     await toggleDarkMode(page);
-    await page.getByRole("button", { name: "Đặt lại mật khẩu" }).first().click();
+    // FE-58 GĐ8: "Đặt lại mật khẩu" nằm trong menu "⋯" của dòng.
+    await page.getByRole("button", { name: "Thao tác khác" }).first().click();
+    await page.getByRole("menuitem", { name: "Đặt lại mật khẩu" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect(page).toHaveScreenshot("reset-password-modal-dark.png");
   });

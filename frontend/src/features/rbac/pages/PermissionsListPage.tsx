@@ -5,6 +5,7 @@ import { FilterBar } from "@/components/shared/FilterBar";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { PERMISSIONS } from "@/constants/permissions";
@@ -57,7 +58,7 @@ export function PermissionsListPage() {
     { key: "name", header: "Tên permission", className: "font-mono" },
     { key: "resource", header: "Resource" },
     { key: "action", header: "Action" },
-    { key: "description", header: "Mô tả", render: (row) => row.description || "—" },
+    { key: "description", header: "Mô tả", wrap: true, render: (row) => row.description || "—" },
   ];
 
   return (
@@ -77,7 +78,7 @@ export function PermissionsListPage() {
       <RbacSectionTabs />
 
       {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
       <FilterBar
         variant="embedded"
         onReset={() => {
@@ -118,7 +119,6 @@ export function PermissionsListPage() {
       </FilterBar>
 
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={permissions}
         keyExtractor={(row) => row._id}
@@ -146,11 +146,10 @@ export function PermissionsListPage() {
           </div>
         )}
       />
-      </div>
-
-      {pagination && (
-        <Pagination page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
-      )}
+        {pagination && (
+          <Pagination embedded page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
+        )}
+      </TableCard>
 
       <RbacPermissionFormModal open={formState.open} onClose={() => setFormState({ open: false })} permission={formState.permission} />
 

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đề xuất giao diện bảng danh sách — Document Papper (dữ liệu minh hoạ)</title>
+<style>
+  *{box-sizing:border-box;margin:0}
+  :root{--bg:#eef3f6;--surface:#fff;--soft:#f5f8fa;--text:#13232f;--muted:#64798a;--border:#e1e9ee;--primary:#0b7a8c;--pfg:#fff;--psoft:#e2f3f6;
+        --ok:#13703f;--okbg:#dcf3e6;--wa:#8a5a00;--wabg:#fdf0d4;--bad:#a8261c;--badbg:#fde4e2;--in:#1f5f9e;--inbg:#e1ecf8;--sh:0 1px 2px rgba(10,40,55,.05),0 6px 18px rgba(10,40,55,.06)}
+  body.dark{--bg:#0f1a21;--surface:#162229;--soft:#1b2a33;--text:#e7eef2;--muted:#8fa5b3;--border:#26363f;--primary:#3fc1d4;--pfg:#06222a;--psoft:#17333b;
+        --ok:#6fd49b;--okbg:#17372a;--wa:#f2c25c;--wabg:#3a2e12;--bad:#ff9a92;--badbg:#3d1d1b;--in:#8fbdf0;--inbg:#18304a;--sh:0 1px 2px rgba(0,0,0,.3)}
+  body{font-family:"Be Vietnam Pro","Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:20px;font-size:14px}
+  .bar{max-width:1280px;margin:0 auto 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .bar b{margin-right:6px;font-size:15px}
+  .bar button{font:600 13px inherit;font-family:inherit;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:10px;padding:8px 14px;cursor:pointer}
+  .bar button[aria-pressed=true]{background:var(--primary);color:var(--pfg);border-color:var(--primary)}
+  .note{max-width:1280px;margin:0 auto 14px;color:var(--muted);line-height:1.55;font-size:13px}
+  .note strong{color:var(--text)}
+  .wrap{max-width:1280px;margin:0 auto;display:grid;gap:16px}
+  .v{display:none}.v.on{display:block}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--sh);overflow:hidden}
+  .head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;gap:12px;flex-wrap:wrap}
+  .head h3{font-size:16px}
+  .tools{display:flex;gap:10px;align-items:center;padding:0 18px 14px;flex-wrap:wrap}
+  .search{flex:1;min-width:220px;max-width:380px;display:flex;align-items:center;gap:8px;background:var(--soft);border:1px solid var(--border);border-radius:10px;padding:8px 12px;color:var(--muted)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;cursor:default}
+  .chip.on{background:var(--psoft);color:var(--primary);border-color:transparent}
+  .chip i{font-style:normal;opacity:.7;margin-left:4px;font-weight:500}
+  .ghost{color:var(--muted);font-weight:600;font-size:13px;padding:6px 8px}
+  .btn{background:var(--primary);color:var(--pfg);border-radius:10px;padding:8px 14px;font-weight:600;font-size:13px}
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:10px 18px;background:var(--soft);border-top:1px solid var(--border);border-bottom:1px solid var(--border);white-space:nowrap}
+  td{padding:0 18px;border-bottom:1px solid var(--border);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  tbody tr{height:64px;transition:background .12s}
+  tbody tr:hover{background:var(--psoft)}
+  .t1{font-weight:600;color:var(--text)}
+  .t2{font-size:12px;color:var(--muted);margin-top:2px;font-family:Consolas,monospace}
+  .mut{color:var(--muted)}
+  .badge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px 3px 8px;font-size:12px;font-weight:600;white-space:nowrap}
+  .badge:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+  .b-ok{background:var(--okbg);color:var(--ok)}.b-wa{background:var(--wabg);color:var(--wa)}.b-in{background:var(--inbg);color:var(--in)}.b-bad{background:var(--badbg);color:var(--bad)}
+  .ico{width:34px;height:34px;border-radius:9px;display:inline-grid;place-items:center;background:var(--psoft);color:var(--primary);font-weight:700;font-size:12px;flex:none}
+  .cell{display:flex;gap:12px;align-items:center}
+  .acts{display:flex;gap:4px;justify-content:flex-end;opacity:0;transition:opacity .12s}
+  tr:hover .acts,.row:hover .acts{opacity:1}
+  .acts span{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted);font-size:15px}
+  .acts span:hover{background:var(--psoft);color:var(--primary)}
+  .foot{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-top:1px solid var(--border);color:var(--muted);font-size:13px}
+  .pg{display:flex;gap:6px;align-items:center}.pg span{border:1px solid var(--border);border-radius:8px;padding:4px 10px;background:var(--soft)}
+  .cb{width:16px;height:16px;border:1.5px solid var(--border);border-radius:5px;display:inline-block;background:var(--surface)}
+  /* B — thẻ-hàng */
+  .rows{display:grid;gap:10px;padding:0 18px 18px}
+  .row{display:grid;grid-template-columns:4px 1.6fr 1fr 1fr 110px 96px;gap:16px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px 14px 0;overflow:hidden;transition:box-shadow .15s,transform .15s}
+  .row:hover{box-shadow:var(--sh);transform:translateY(-1px)}
+  .row .bar4{align-self:stretch;border-radius:0}
+  .s-ok{background:var(--ok)}.s-wa{background:var(--wa)}.s-in{background:var(--in)}
+  .lbl{font-size:11px;color:var(--muted);margin-bottom:2px}
+  /* C — chia đôi */
+  .split{display:grid;grid-template-columns:1fr 340px}
+  .split .list{border-right:1px solid var(--border)}
+  .split tbody tr{height:54px;cursor:pointer}
+  .split tr.sel{background:var(--psoft);box-shadow:inset 3px 0 0 var(--primary)}
+  .pv{padding:18px;display:grid;gap:14px;align-content:start;background:var(--soft)}
+  .pv h4{font-size:16px;line-height:1.35}
+  .kv{display:grid;grid-template-columns:96px 1fr;gap:8px;font-size:13px}.kv span:nth-child(odd){color:var(--muted)}
+  .phone{width:360px;margin:0 auto;border:8px solid #1b2a33;border-radius:30px;background:var(--bg);overflow:hidden}
+  .pcard{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px;margin:10px;display:grid;gap:6px}
+  .two{display:grid;grid-template-columns:1fr 380px;gap:20px;align-items:start}
+  @media(max-width:1000px){.two{grid-template-columns:1fr}.split{grid-template-columns:1fr}.row{grid-template-columns:4px 1fr;}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mẫu bảng danh sách:</b>
+  <button data-v="a" aria-pressed="true">A · Bảng thoáng</button>
+  <button data-v="b" aria-pressed="false">B · Thẻ-hàng</button>
+  <button data-v="c" aria-pressed="false">C · Bảng + xem nhanh</button>
+  <span style="flex:1"></span>
+  <button id="th" aria-pressed="false">🌙 Chế độ tối</button>
+</div>
+<p class="note"><strong>Dữ liệu minh hoạ</strong> (lấy theo ảnh bạn gửi), không phải dữ liệu thật. Cả 3 mẫu cùng giải quyết các vấn đề đang thấy ở bảng hiện tại: <strong>(1)</strong> mã và tiêu đề tách thành 2 cột chữ khác cỡ → gộp 1 ô 2 dòng; <strong>(2)</strong> cột "Hoạt động" hiện nhãn xanh lặp ở MỌI dòng → chỉ báo khi ngừng; <strong>(3)</strong> bảng rộng hơn màn hình, cột Ngày tạo bị cắt → bớt cột, ngày gọn; <strong>(4)</strong> ô chọn gốc, chữ tiêu đề cột quá nhỏ; <strong>(5)</strong> bộ lọc "Hiển thị" là ô chọn → nhãn bấm nhanh; <strong>(6)</strong> nút thao tác chỉ hiện khi rê chuột (đỡ rối). Mẫu A giữ nguyên bản chất bảng nên rủi ro thấp nhất; B đổi cách nhìn nhiều nhất; C hợp người duyệt nhiều tài liệu liên tiếp.</p>
+
+<div class="wrap">
+<!-- ===== A ===== -->
+<section class="v on" id="v-a">
+  <div class="card">
+    <div class="head"><h3>Danh sách tài liệu</h3><span class="btn">+ Tạo đề xuất</span></div>
+    <div class="tools">
+      <div class="search">🔍 Tìm mã, tiêu đề, nội dung…</div>
+      <div class="chips"><span class="chip on">Tất cả</span><span class="chip">Chờ duyệt</span><span class="chip">Hoàn tất</span><span class="chip">Nháp</span><span class="chip">Từ chối</span></div>
+      <span style="flex:1"></span><span class="ghost">⚙ Bộ lọc nâng cao</span><span class="ghost">Xoá lọc</span>
+    </div>
+    <table id="ta"><thead><tr><th style="width:44px"><span class="cb"></span></th><th>Tài liệu</th><th>Loại</th><th>Khoa/Phòng</th><th>Trạng thái</th><th>Ngày tạo</th><th></th></tr></thead><tbody></tbody></table>
+    <div class="foot"><span>Hiển thị 1–7 / 214</span><div class="pg"><span>‹</span><span>Trang 1/27</span><span>›</span></div></div>
+  </div>
+</section>
+
+<!-- ===== B ===== -->
+<section class="v" id="v-b">
+  <div class="card">
+    <div class="head"><h3>Danh sách tài liệu</h3><span class="btn">+ Tạo đề xuất</span></div>
+    <div class="tools">
+      <div class="search">🔍 Tìm mã, tiêu đề, nội dung…</div>
+      <div class="chips"><span class="chip on">Tất cả</span><span class="chip">Chờ duyệt</span><span class="chip">Hoàn tất</span><span class="chip">Nháp</span></div>
+      <span style="flex:1"></span><span class="ghost">⚙ Bộ lọc nâng cao</span>
+    </div>
+    <div class="rows" id="rb"></div>
+    <div class="foot"><span>Hiển thị 1–7 / 214</span><div class="pg"><span>‹</span><span>Trang 1/27</span><span>›</span></div></div>
+  </div>
+</section>
+
+<!-- ===== C ===== -->
+<section class="v" id="v-c">
+  <div class="card">
+    <div class="head"><h3>Danh sách tài liệu</h3><span class="btn">+ Tạo đề xuất</span></div>
+    <div class="tools">
+      <div class="search">🔍 Tìm mã, tiêu đề, nội dung…</div>
+      <div class="chips"><span class="chip on">Tất cả</span><span class="chip">Chờ duyệt</span><span class="chip">Hoàn tất</span></div>
+      <span style="flex:1"></span><span class="ghost">⚙ Bộ lọc nâng cao</span>
+    </div>
+    <div class="split">
+      <div class="list"><table id="tc"><thead><tr><th>Tài liệu</th><th>Trạng thái</th><th>Ngày tạo</th></tr></thead><tbody></tbody></table></div>
+      <aside class="pv" id="pv"></aside>
+    </div>
+    <div class="foot"><span>Bấm một dòng để xem nhanh, không rời trang danh sách</span><div class="pg"><span>‹</span><span>Trang 1/27</span><span>›</span></div></div>
+  </div>
+</section>
+
+<!-- ===== Mobile ===== -->
+<div class="note" style="margin:6px 0 0"><strong>Trên điện thoại</strong> (áp dụng cho cả 3 mẫu): bảng đổi thành danh sách thẻ — mỗi tài liệu một thẻ, không phải cuộn ngang:</div>
+<div class="phone" id="phone"></div>
+</div>
+
+<script>
+const D=[
+ ["Giấy đề xuất thay mực","PR-KDD-2026-0002","Đề xuất","Phòng Dinh dưỡng","wa","Chờ duyệt","7/12/2026","GĐ"],
+ ["Giấy đề xuất thay mực","PR-PTCKT-2026-0379","Đề xuất","Phòng Tài Chính Kế Toán","ok","Hoàn tất","30/9/2026","TC"],
+ ["Giấy đề xuất thay mực","PR-PTCKT-2026-0380","Đề xuất","Phòng Tài Chính Kế Toán","ok","Hoàn tất","30/9/2026","TC"],
+ ["Biên bản xác nhận tình trạng thiết bị","RP-PTCKT-2026-0109","Biên bản","Phòng Tài Chính Kế Toán","ok","Hoàn tất","29/9/2026","TC"],
+ ["Giấy đề xuất thay mực","PR-KKBĐK-HSCC-2026-0269","Đề xuất","Khoa Khám bệnh đa khoa – Hồi sức cấp cứu","ok","Hoàn tất","29/9/2026","KB"],
+ ["Giấy đề xuất thay mực","PR-KCC-DS-2026-0258","Đề xuất","Khoa Châm cứu – Dưỡng sinh","ok","Hoàn tất","29/9/2026","CC"],
+ ["Biên bản xác nhận tình trạng thiết bị","RP-KCC-DS-2026-0146","Biên bản","Khoa Châm cứu – Dưỡng sinh","in","Nháp","28/9/2026","CC"],
+];
+const cls={ok:"b-ok",wa:"b-wa",in:"b-in"};
+const badge=r=>`<span class="badge ${cls[r[4]]}">${r[5]}</span>`;
+const acts=`<div class="acts"><span title="Xem">👁</span><span title="Sửa">✎</span><span title="Thêm">⋯</span></div>`;
+document.querySelector("#ta tbody").innerHTML=D.map(r=>`<tr><td><span class="cb"></span></td><td><div class="cell"><span class="ico">${r[7]}</span><div><div class="t1">${r[0]}</div><div class="t2">${r[1]}</div></div></div></td><td class="mut">${r[2]}</td><td>${r[3]}</td><td>${badge(r)}</td><td class="mut">${r[6]}</td><td>${acts}</td></tr>`).join("");
+document.getElementById("rb").innerHTML=D.map(r=>`<div class="row"><span class="bar4 s-${r[4]}"></span><div><div class="t1">${r[0]}</div><div class="t2">${r[1]}</div></div><div><div class="lbl">Khoa/Phòng</div>${r[3]}</div><div><div class="lbl">Loại</div>${r[2]} · ${r[6]}</div><div>${badge(r)}</div>${acts}</div>`).join("");
+const tc=document.querySelector("#tc tbody"),pv=document.getElementById("pv");
+function show(i){const r=D[i];[...tc.children].forEach((tr,k)=>tr.classList.toggle("sel",k===i));
+ pv.innerHTML=`<div>${badge(r)}</div><h4>${r[0]}</h4><div class="t2">${r[1]}</div><div class="kv"><span>Loại</span><span>${r[2]}</span><span>Khoa/Phòng</span><span>${r[3]}</span><span>Ngày tạo</span><span>${r[6]}</span><span>Người tạo</span><span>Nguyễn Văn A</span></div><div style="display:flex;gap:8px"><span class="btn">Mở chi tiết</span><span class="chip">Sửa</span></div>`;}
+tc.innerHTML=D.map((r,i)=>`<tr data-i="${i}"><td><div class="t1">${r[0]}</div><div class="t2">${r[1]}</div></td><td>${badge(r)}</td><td class="mut">${r[6]}</td></tr>`).join("");
+tc.onclick=e=>{const tr=e.target.closest("tr");if(tr)show(+tr.dataset.i)};show(0);
+document.getElementById("phone").innerHTML=`<div class="tools" style="padding:12px"><div class="search" style="min-width:0">🔍 Tìm tài liệu…</div></div><div class="chips" style="padding:0 12px"><span class="chip on">Tất cả</span><span class="chip">Chờ duyệt</span><span class="chip">Hoàn tất</span></div>`+D.slice(0,4).map(r=>`<div class="pcard"><div style="display:flex;justify-content:space-between;gap:8px"><div class="t1">${r[0]}</div>${badge(r)}</div><div class="t2">${r[1]}</div><div class="mut" style="font-size:12px">${r[3]} · ${r[6]}</div></div>`).join("");
+document.querySelectorAll(".bar [data-v]").forEach(b=>b.onclick=()=>{document.querySelectorAll(".bar [data-v]").forEach(x=>x.setAttribute("aria-pressed",x===b));document.querySelectorAll(".v").forEach(v=>v.classList.toggle("on",v.id==="v-"+b.dataset.v))});
+const th=document.getElementById("th");th.onclick=()=>{const d=document.body.classList.toggle("dark");th.setAttribute("aria-pressed",d);th.textContent=d?"☀ Chế độ sáng":"🌙 Chế độ tối"};
+</script>
+</body>
+</html>

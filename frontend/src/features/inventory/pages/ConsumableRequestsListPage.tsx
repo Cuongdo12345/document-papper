@@ -6,6 +6,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { usePermission } from "@/hooks/usePermission";
@@ -78,7 +79,7 @@ export function ConsumableRequestsListPage() {
 
   const columns: DataTableColumn<ConsumableRequest>[] = [
     { key: "requestMonth", header: "Tháng dự trù" },
-    { key: "department", header: "Khoa/Phòng", render: departmentLabel },
+    { key: "department", header: "Khoa/Phòng", wrap: true, render: departmentLabel },
     { key: "items", header: "Vật tư", render: itemsSummary, className: "max-w-xs truncate" },
     {
       key: "totalAmount",
@@ -114,7 +115,7 @@ export function ConsumableRequestsListPage() {
       <InventorySectionTabs />
 
       {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
       <FilterBar
         variant="embedded"
         onReset={() => {
@@ -169,7 +170,6 @@ export function ConsumableRequestsListPage() {
       </FilterBar>
 
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={requests}
         keyExtractor={(row) => row._id}
@@ -199,17 +199,17 @@ export function ConsumableRequestsListPage() {
           </div>
         )}
       />
-      </div>
-
-      {pagination && (
-        <Pagination
-          page={pagination.page}
-          limit={pagination.limit}
-          total={pagination.total}
-          totalPages={pagination.totalPages}
-          onPageChange={setPage}
-        />
-      )}
+        {pagination && (
+          <Pagination
+            embedded
+            page={pagination.page}
+            limit={pagination.limit}
+            total={pagination.total}
+            totalPages={pagination.totalPages}
+            onPageChange={setPage}
+          />
+        )}
+      </TableCard>
 
       <ConsumableRequestFormModal open={formState.open} onClose={() => setFormState({ open: false })} request={formState.request} />
 

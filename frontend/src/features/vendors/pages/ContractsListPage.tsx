@@ -8,6 +8,7 @@ import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { BatchActionBar } from "@/components/shared/BatchActionBar";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { usePermission } from "@/hooks/usePermission";
@@ -90,13 +91,14 @@ export function ContractsListPage() {
     {
       key: "title",
       header: "Tên hợp đồng",
+      wrap: true,
       render: (row) => (
         <Link to={`/app/contracts/${row._id}`} className="font-medium text-primary hover:underline">
           {row.title}
         </Link>
       ),
     },
-    { key: "vendor", header: "Nhà cung cấp", render: vendorName },
+    { key: "vendor", header: "Nhà cung cấp", wrap: true, render: vendorName },
     { key: "assets", header: "Số tài sản", render: (row) => row.assets.length },
     { key: "endDate", header: "Hết hạn", render: (row) => new Date(row.endDate).toLocaleDateString("vi-VN") },
     { key: "status", header: "Trạng thái", render: contractStatusBadge },
@@ -128,7 +130,7 @@ export function ContractsListPage() {
       )}
 
       {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
       <FilterBar variant="embedded" onReset={resetFilters}>
         <div className="min-w-40 space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">Nhà cung cấp</label>
@@ -183,7 +185,6 @@ export function ContractsListPage() {
       </FilterBar>
 
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={contracts}
         keyExtractor={(row) => row._id}
@@ -223,11 +224,10 @@ export function ContractsListPage() {
           </div>
         )}
       />
-      </div>
-
-      {pagination && (
-        <Pagination page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
-      )}
+        {pagination && (
+          <Pagination embedded page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
+        )}
+      </TableCard>
 
       {createOpen && <CreateContractModal open={createOpen} onClose={() => setCreateOpen(false)} />}
 

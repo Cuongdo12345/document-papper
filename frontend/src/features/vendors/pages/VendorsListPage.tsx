@@ -8,6 +8,7 @@ import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { BatchActionBar } from "@/components/shared/BatchActionBar";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -63,15 +64,16 @@ export function VendorsListPage() {
     {
       key: "name",
       header: "Tên nhà cung cấp",
+      wrap: true,
       render: (row) => (
         <Link to={`/app/vendors/${row._id}`} className="font-medium text-primary hover:underline">
           {row.name}
         </Link>
       ),
     },
-    { key: "contactPerson", header: "Người liên hệ", render: (row) => row.contactPerson || "—" },
+    { key: "contactPerson", header: "Người liên hệ", wrap: true, render: (row) => row.contactPerson || "—" },
     { key: "phone", header: "Điện thoại", render: (row) => row.phone || "—" },
-    { key: "email", header: "Email", render: (row) => row.email || "—" },
+    { key: "email", header: "Email", wrap: true, render: (row) => row.email || "—" },
     {
       key: "isActive",
       header: "Trạng thái",
@@ -108,7 +110,7 @@ export function VendorsListPage() {
       </PermissionGuard>
 
       {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
       <FilterBar variant="embedded" onReset={resetFilters}>
         <div className="min-w-48 space-y-1.5">
           <label htmlFor="v-search" className="text-xs font-medium text-muted-foreground">
@@ -144,7 +146,6 @@ export function VendorsListPage() {
       </FilterBar>
 
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={vendors}
         keyExtractor={(row) => row._id}
@@ -179,11 +180,10 @@ export function VendorsListPage() {
           </div>
         )}
       />
-      </div>
-
-      {pagination && (
-        <Pagination page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
-      )}
+        {pagination && (
+          <Pagination embedded page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
+        )}
+      </TableCard>
 
       {createOpen && <CreateVendorModal open={createOpen} onClose={() => setCreateOpen(false)} />}
 

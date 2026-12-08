@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ClipboardPen, Plus, Eye, Pencil, Trash2, RotateCcw, ListX, Search, ChevronDown, ChevronRight } from "lucide-react";
+import { ClipboardPen, Plus, Eye, Pencil, Trash2, RotateCcw, ListX, Search, ChevronDown, ChevronRight, PanelRight, X } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
@@ -8,7 +8,12 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { BatchActionBar } from "@/components/shared/BatchActionBar";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
+import { TwoLineCell } from "@/components/shared/TwoLineCell";
+import { AppDrawer } from "@/components/shared/AppDrawer";
 import { WorkflowStatusBadge } from "@/features/documents/components/WorkflowStatusBadge";
+import { DocumentQuickView } from "@/features/documents/components/DocumentQuickView";
+import { CATEGORY_LABEL, SUB_TYPE_LABEL, WORKFLOW_STATUS_LABEL } from "@/features/documents/utils/documentLabels";
 import { DocumentEditModal } from "@/features/documents/components/DocumentEditModal";
 import { DeleteByMonthModal } from "@/features/documents/components/DeleteByMonthModal";
 import { DocumentExcelMenu } from "@/features/documents/components/DocumentExcelMenu";
@@ -25,6 +30,8 @@ import { useBulkRestoreDocument } from "@/features/documents/hooks/useBulkRestor
 import { BulkFillReportsModal } from "@/features/documents/components/BulkFillReportsModal";
 import { useDepartments } from "@/features/departments/hooks/useDepartments";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { cn } from "@/lib/utils";
 import { parseApiError } from "@/utils/parseApiError";
 import { splitSelectionByActive } from "@/utils/splitSelectionByActive";
 import {
@@ -38,27 +45,6 @@ import {
 } from "@/types/document.types";
 
 const LIMIT = 10;
-
-const CATEGORY_LABEL: Record<DocumentCategory, string> = {
-  PROPOSAL: "Đề xuất",
-  REPORT: "Biên bản",
-  REFERENCE: "Tham khảo",
-};
-const SUB_TYPE_LABEL: Record<DocumentSubType, string> = {
-  PROPOSE_REPAIR: "Đề xuất sửa chữa",
-  PROPOSE_INK: "Đề xuất thay mực",
-  PROPOSE_PROCUREMENT: "Đề xuất mua sắm/dự trù",
-  CHECK_DAMAGE: "Kiểm tra hư hỏng",
-  CONFIRM_STATUS: "Xác nhận tình trạng",
-  MANUAL: "Hướng dẫn",
-};
-const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
-  pending: "Chờ duyệt",
-  approved: "Đã duyệt",
-  rejected: "Từ chối",
-  cancelled: "Đã huỷ",
-  completed: "Hoàn tất",
-};
 
 export function DocumentsListPage() {
   const navigate = useNavigate();
@@ -107,10 +93,13 @@ export function DocumentsListPage() {
   // nhất (user chọn hướng này qua AskUserQuestion, không phải suy đoán).
   // [FE-37] Mở sẵn khi vào từ link có bộ lọc — để thấy ngay đang lọc gì.
   const [advancedOpen, setAdvancedOpen] = useState(() => !!(category || department));
-  const advancedFilterCount = [category, subType, department, workflowStatus, fromDate, toDate].filter(Boolean).length;
+  const advancedFilterCount = [category, subType, department, fromDate, toDate].filter(Boolean).length;
   const debouncedKeyword = useDebounce(keyword);
   const debouncedContentSearch = useDebounce(contentSearch);
 
+  // [FE-58 GĐ7] Khung xem nhanh: id dòng đang xem. Màn rộng (≥1024px) = cột bên phải trong thẻ bảng; màn hẹp = ngăn kéo.
+  const [quickId, setQuickId] = useState<string | null>(null);
+  const isWide = useMediaQuery("(min-width: 1024px)");
   const [editTarget, setEditTarget] = useState<Document | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Document | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<Document | null>(null);
@@ -176,43 +165,83 @@ export function DocumentsListPage() {
   // [DEV-126/FE-49] Điền hàng loạt chỉ áp dụng cho biên bản (REPORT) đang hoạt động trong số dòng đã chọn.
   const selectedReportIds = documents.filter((d) => selection.selectedIds.has(d._id) && d.isActive && d.category === "REPORT").map((d) => d._id);
 
+  // Bấm dòng đã đổi/ẩn khỏi trang hiện tại (đổi lọc, sang trang khác) thì khung xem nhanh tự đóng.
+  const quickDoc = documents.find((d) => d._id === quickId) ?? null;
+  const quickOpenWide = !!quickDoc && isWide;
+
+  // [FE-58 GĐ7] Mẫu A "Bảng thoáng": mã gộp vào ô tiêu đề (2 dòng); cột "Hoạt động" bỏ — tài liệu bị ẩn chỉ hiện nhãn "Đã ẩn"
+  // cạnh mã (mặc định đã lọc "Đang hoạt động" nên cột này trước đây xanh lặp ở mọi dòng). Khi khung xem nhanh mở ở màn rộng,
+  // bớt "Loại" + "Ngày tạo" (đã có trong khung) để bảng không bị cuộn ngang.
   const columns: DataTableColumn<Document>[] = [
-    { key: "documentCode", header: "Mã", className: "font-mono", sortKey: "documentCode" },
     {
       key: "title",
-      header: "Tiêu đề",
+      header: "Tài liệu",
       sortKey: "title",
+      className: "max-w-[22rem]",
       render: (row) => (
-        <Link to={`/app/documents/${row._id}`} className="font-medium text-primary hover:underline">
-          {row.title}
-        </Link>
+        <TwoLineCell
+          title={
+            <Link to={`/app/documents/${row._id}`} className="hover:text-primary hover:underline" title={row.title}>
+              {row.title}
+            </Link>
+          }
+          sub={
+            <>
+              {row.documentCode}
+              {!row.isActive && <StatusBadge variant="default" className="ml-2 align-middle font-sans">Đã ẩn</StatusBadge>}
+            </>
+          }
+        />
       ),
     },
-    {
-      key: "category",
-      header: "Loại",
-      render: (row) => (
-        <span className="text-xs">
-          {CATEGORY_LABEL[row.category]} · {SUB_TYPE_LABEL[row.subType]}
-        </span>
-      ),
-    },
+    ...(quickOpenWide
+      ? []
+      : [
+          {
+            key: "category",
+            header: "Loại",
+            render: (row: Document) => (
+              <span className="text-xs text-muted-foreground">
+                {CATEGORY_LABEL[row.category]} · {SUB_TYPE_LABEL[row.subType]}
+              </span>
+            ),
+          },
+        ]),
     { key: "department", header: "Khoa/Phòng", render: (row) => row.department?.name ?? "—" },
     { key: "workflowStatus", header: "Trạng thái", render: (row) => <WorkflowStatusBadge status={row.workflowStatus} /> },
-    {
-      key: "isActive",
-      header: "Hoạt động",
-      render: (row) => (
-        <StatusBadge variant={row.isActive ? "success" : "default"}>{row.isActive ? "Đang hoạt động" : "Đã ẩn"}</StatusBadge>
-      ),
-    },
-    {
-      key: "createdAt",
-      header: "Ngày tạo",
-      sortKey: "createdAt",
-      render: (row) => new Date(row.createdAt).toLocaleDateString("vi-VN"),
-    },
+    ...(quickOpenWide
+      ? []
+      : [
+          {
+            key: "createdAt",
+            header: "Ngày tạo",
+            sortKey: "createdAt",
+            render: (row: Document) => <span className="text-muted-foreground">{new Date(row.createdAt).toLocaleDateString("vi-VN")}</span>,
+          },
+        ]),
   ];
+
+  const quickActions = quickDoc && (
+    <>
+      <Button size="sm" onClick={() => navigate(`/app/documents/${quickDoc._id}`)}>
+        <Eye /> Mở chi tiết
+      </Button>
+      {quickDoc.isActive && (
+        <PermissionGuard permission={PERMISSIONS.DOCUMENT_UPDATE}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setEditTarget(quickDoc);
+              if (!isWide) setQuickId(null); // không chồng modal lên ngăn kéo
+            }}
+          >
+            <Pencil /> Sửa
+          </Button>
+        </PermissionGuard>
+      )}
+    </>
+  );
 
   return (
     <div className="space-y-4">
@@ -220,7 +249,7 @@ export function DocumentsListPage() {
         title="Tài liệu"
         description="Quản lý đề xuất, biên bản, tài liệu tham khảo."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {isAdmin && (
               <Button variant="secondary" size="sm" onClick={() => setDeleteByMonthOpen(true)}>
                 <ListX /> Xoá theo tháng
@@ -264,7 +293,7 @@ export function DocumentsListPage() {
 
       {/* [Pass 3b/FE-31, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp khung filter (custom, không dùng
           FilterBar chung) + DataTable vào 1 khung viền ngoài — cùng pattern 17 trang khác. */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard title="Danh sách tài liệu">
       <div className="space-y-3 bg-muted/30 p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-48 flex-1 space-y-1.5">
@@ -340,6 +369,29 @@ export function DocumentsListPage() {
           </div>
         </div>
 
+        {/* [FE-58 GĐ7] Lọc nhanh theo trạng thái duyệt bằng nhãn bấm (thay ô chọn "Trạng thái duyệt" trong bộ lọc nâng cao). */}
+        <div role="group" aria-label="Lọc theo trạng thái duyệt" className="flex flex-wrap gap-1.5">
+          {(["", ...WORKFLOW_STATUSES] as const).map((s) => (
+            <button
+              key={s || "all"}
+              type="button"
+              aria-pressed={workflowStatus === s}
+              onClick={() => {
+                setWorkflowStatus(s);
+                setPage(1);
+              }}
+              className={cn(
+                "rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                workflowStatus === s
+                  ? "border-transparent bg-primary/10 text-primary"
+                  : "border-border bg-card text-muted-foreground hover:border-primary hover:text-primary",
+              )}
+            >
+              {s ? WORKFLOW_STATUS_LABEL[s] : "Tất cả"}
+            </button>
+          ))}
+        </div>
+
         {advancedOpen && (
           <div className="flex flex-wrap items-end gap-3 border-t border-border pt-3">
             <div className="min-w-40 space-y-1.5">
@@ -413,25 +465,6 @@ export function DocumentsListPage() {
               </div>
             )}
 
-            <div className="min-w-36 space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Trạng thái duyệt</label>
-              <select
-                value={workflowStatus}
-                onChange={(e) => {
-                  setWorkflowStatus(e.target.value as WorkflowStatus | "");
-                  setPage(1);
-                }}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="">Tất cả</option>
-                {WORKFLOW_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {WORKFLOW_STATUS_LABEL[s]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             <div className="min-w-32 space-y-1.5">
               <label className="text-xs font-medium text-muted-foreground">Từ ngày</label>
               <input
@@ -460,8 +493,9 @@ export function DocumentsListPage() {
         )}
       </div>
 
+      <div className={cn(quickOpenWide && "grid grid-cols-[minmax(0,1fr)_20rem] divide-x divide-border")}>
+      <div className="min-w-0">
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={documents}
         keyExtractor={(row) => row._id}
@@ -474,6 +508,8 @@ export function DocumentsListPage() {
         sortBy={sortBy}
         order={order}
         onSortChange={handleSortChange}
+        onRowClick={(row) => setQuickId((cur) => (cur === row._id ? null : row._id))}
+        activeRowId={quickDoc?._id}
         selection={
           canBulkAct
             ? { selectedIds: selection.selectedIds, onToggleRow: selection.toggleRow, onToggleAll: selection.toggleAll }
@@ -481,6 +517,9 @@ export function DocumentsListPage() {
         }
         rowActions={(row) => (
           <div className="flex justify-end gap-1">
+            <Button variant="ghost" size="sm" aria-label="Xem nhanh" aria-pressed={quickId === row._id} onClick={() => setQuickId((cur) => (cur === row._id ? null : row._id))}>
+              <PanelRight />
+            </Button>
             <Button variant="ghost" size="sm" aria-label="Xem chi tiết" onClick={() => navigate(`/app/documents/${row._id}`)}>
               <Eye />
             </Button>
@@ -508,10 +547,27 @@ export function DocumentsListPage() {
         )}
       />
       </div>
-
-      {pagination && (
-        <Pagination page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
+      {quickOpenWide && quickDoc && (
+        <aside aria-label="Xem nhanh tài liệu" className="space-y-4 bg-muted/30 p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Xem nhanh</p>
+            <Button variant="ghost" size="sm" aria-label="Đóng xem nhanh" onClick={() => setQuickId(null)}>
+              <X />
+            </Button>
+          </div>
+          <DocumentQuickView document={quickDoc} actions={quickActions} />
+        </aside>
       )}
+      </div>
+        {pagination && (
+          <Pagination embedded page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
+        )}
+      </TableCard>
+
+      {/* Màn hẹp: khung xem nhanh mở dạng ngăn kéo (Radix Dialog: có Esc, khoá focus, nút Đóng). */}
+      <AppDrawer open={!!quickDoc && !isWide} onClose={() => setQuickId(null)} title="Xem nhanh tài liệu" width="sm">
+        {quickDoc && <DocumentQuickView document={quickDoc} actions={quickActions} />}
+      </AppDrawer>
 
       {editTarget && <DocumentEditModal key={editTarget._id} open={!!editTarget} onClose={() => setEditTarget(null)} document={editTarget} />}
 

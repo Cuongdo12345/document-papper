@@ -8,6 +8,8 @@ import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { BatchActionBar } from "@/components/shared/BatchActionBar";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
+import { TwoLineCell } from "@/components/shared/TwoLineCell";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { usePermission } from "@/hooks/usePermission";
@@ -90,29 +92,44 @@ export function ConsumablesListPage() {
   const { activeIds, inactiveIds } = splitSelectionByActive(items, selection.selectedIds, (r) => !!r.isActive);
 
   const columns: DataTableColumn<ConsumableItem>[] = [
+    // [FE-58 GĐ8] Đơn vị gộp vào dòng phụ của ô tên (bỏ 1 cột); "Nhóm" + "Ngưỡng cảnh báo" ẩn khi màn hẹp, giá trị đó chuyển xuống dòng phụ.
     {
       key: "name",
-      header: "Tên vật tư",
+      header: "Vật tư",
+      className: "max-w-[22rem]",
       render: (row) => (
-        <Link to={`/app/inventory/${row._id}`} className="font-medium text-primary hover:underline">
-          {row.name}
-        </Link>
+        <TwoLineCell
+          subMono={false}
+          title={
+            <Link to={`/app/inventory/${row._id}`} className="text-primary hover:underline" title={row.name}>
+              {row.name}
+            </Link>
+          }
+          sub={
+            <span className="inline-flex gap-x-2">
+              <span>Đơn vị: {row.unit}</span>
+              {row.category?.name && <span className="2xl:hidden">{row.category.name}</span>}
+            </span>
+          }
+        />
       ),
     },
-    { key: "unit", header: "Đơn vị" },
-    { key: "category", header: "Nhóm", render: (row) => row.category?.name ?? "—" },
-    { key: "department", header: "Khoa/Phòng", render: departmentLabel },
+    { key: "category", header: "Nhóm", hideBelow: "2xl", wrap: true, render: (row) => row.category?.name ?? "—" },
+    { key: "department", header: "Khoa/Phòng", wrap: true, render: departmentLabel },
     {
       key: "quantityOnHand",
       header: "Tồn kho",
       render: (row) => (
-        <span className="flex items-center gap-2">
-          {row.quantityOnHand}
-          {row.isLowStock && <StatusBadge variant="destructive">Sắp hết</StatusBadge>}
-        </span>
+        <div>
+          <span className="flex items-center gap-2">
+            {row.quantityOnHand}
+            {row.isLowStock && <StatusBadge variant="destructive">Sắp hết</StatusBadge>}
+          </span>
+          <div className="mt-0.5 text-xs text-muted-foreground 2xl:hidden">Ngưỡng cảnh báo: {row.minStockThreshold}</div>
+        </div>
       ),
     },
-    { key: "minStockThreshold", header: "Ngưỡng cảnh báo" },
+    { key: "minStockThreshold", header: "Ngưỡng cảnh báo", hideBelow: "2xl" },
     {
       key: "isActive",
       header: "Trạng thái",
@@ -151,7 +168,7 @@ export function ConsumablesListPage() {
       </PermissionGuard>
 
       {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
       <FilterBar variant="embedded" onReset={resetFilters}>
         <div className="min-w-48 space-y-1.5">
           <label htmlFor="ci-search" className="text-xs font-medium text-muted-foreground">
@@ -242,7 +259,6 @@ export function ConsumablesListPage() {
       </FilterBar>
 
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={items}
         keyExtractor={(row) => row._id}
@@ -277,11 +293,10 @@ export function ConsumablesListPage() {
           </div>
         )}
       />
-      </div>
-
-      {pagination && (
-        <Pagination page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
-      )}
+        {pagination && (
+          <Pagination embedded page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
+        )}
+      </TableCard>
 
       {createOpen && <CreateConsumableItemModal open={createOpen} onClose={() => setCreateOpen(false)} />}
 

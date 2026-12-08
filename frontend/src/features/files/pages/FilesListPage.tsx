@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { AppModal } from "@/components/shared/AppModal";
 import { Button } from "@/components/ui/button";
 import { FileUpload } from "@/components/shared/FileUpload";
+import { TableCard } from "@/components/shared/TableCard";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { PERMISSIONS } from "@/constants/permissions";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
@@ -138,7 +139,7 @@ export function FilesListPage() {
   }
 
   const columns: DataTableColumn<UploadedFile>[] = [
-    { key: "fileName", header: "Tên file", sortKey: "fileName" },
+    { key: "fileName", header: "Tên file", wrap: true, sortKey: "fileName" },
     { key: "mimeType", header: "Loại", render: (row) => row.mimeType },
     { key: "fileSize", header: "Kích thước", sortKey: "fileSize", render: (row) => formatBytes(row.fileSize) },
     {
@@ -165,7 +166,7 @@ export function FilesListPage() {
       />
 
       {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
       <FilterBar variant="embedded" onReset={resetFilters}>
         <div className="min-w-48 space-y-1.5">
           <label htmlFor="file-search" className="text-xs font-medium text-muted-foreground">
@@ -263,7 +264,6 @@ export function FilesListPage() {
       </FilterBar>
 
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={items}
         keyExtractor={(row) => row._id}
@@ -297,17 +297,17 @@ export function FilesListPage() {
           </div>
         )}
       />
-      </div>
-
-      {query.data?.pagination && query.data.pagination.totalPages > 1 && (
-        <Pagination
-          page={query.data.pagination.page}
-          limit={query.data.pagination.limit}
-          total={query.data.pagination.total}
-          totalPages={query.data.pagination.totalPages}
-          onPageChange={setPage}
-        />
-      )}
+        {query.data?.pagination && query.data.pagination.totalPages > 1 && (
+          <Pagination
+            embedded
+            page={query.data.pagination.page}
+            limit={query.data.pagination.limit}
+            total={query.data.pagination.total}
+            totalPages={query.data.pagination.totalPages}
+            onPageChange={setPage}
+          />
+        )}
+      </TableCard>
 
       <AppModal open={uploadOpen} onClose={closeUploadModal} title="Tải file lên" size="sm">
         <div className="space-y-4">

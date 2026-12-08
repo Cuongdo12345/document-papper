@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { FilterBar } from "@/components/shared/FilterBar";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
@@ -99,8 +100,8 @@ export function AuditLogsPage() {
       render: (row) => new Date(row.createdAt).toLocaleString("vi-VN"),
     },
     { key: "action", header: "Hành động", render: (row) => <AuditActionBadge action={row.action} /> },
-    { key: "performedBy", header: "Người thực hiện", render: (row) => formatPerson(row.performedBy) },
-    { key: "user", header: "Đối tượng tác động", render: (row) => formatPerson(row.user) },
+    { key: "performedBy", header: "Người thực hiện", wrap: true, render: (row) => formatPerson(row.performedBy) },
+    { key: "user", header: "Đối tượng tác động", wrap: true, render: (row) => formatPerson(row.user) },
     {
       key: "note",
       header: "Ghi chú",
@@ -119,7 +120,7 @@ export function AuditLogsPage() {
         title="Nhật ký audit"
         description="Lịch sử thao tác trên hệ thống — đăng nhập, tạo/sửa/xoá, gán quyền..."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
               size="sm"
@@ -158,7 +159,7 @@ export function AuditLogsPage() {
 
         <TabsContent value="logs" className="space-y-4">
           {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+          <TableCard>
           <FilterBar variant="embedded" onReset={resetFilters}>
             <div className="min-w-40 space-y-1.5">
               <label htmlFor="audit-from" className="text-xs font-medium text-muted-foreground">
@@ -303,7 +304,6 @@ export function AuditLogsPage() {
           </FilterBar>
 
           <DataTable
-            className="rounded-none border-0"
             columns={columns}
             data={logs}
             keyExtractor={(row) => row._id}
@@ -319,11 +319,11 @@ export function AuditLogsPage() {
               </Button>
             )}
           />
-          </div>
+            {pagination && (
+              <Pagination embedded page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
+            )}
+          </TableCard>
 
-          {pagination && (
-            <Pagination page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
-          )}
         </TabsContent>
 
         <PermissionGuard permission={PERMISSIONS.AUDIT_VIEW_DASHBOARD}>

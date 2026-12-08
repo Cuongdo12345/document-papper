@@ -241,10 +241,18 @@
 /* [FE-37] Cột biểu đồ Dashboard "mọc" từ đáy lên khi mở tab (`animate-bar-grow` + `origin-bottom`). */
 @theme {
   --animate-bar-grow: bar-grow 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-bar-grow-x: bar-grow-x 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
 
   @keyframes bar-grow {
     from {
       transform: scaleY(0);
+    }
+  }
+
+  /* [FE-58] Thanh ngang của RankedBarList mọc từ trái sang (`origin-left`). */
+  @keyframes bar-grow-x {
+    from {
+      transform: scaleX(0);
     }
   }
 }
@@ -256,6 +264,26 @@
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }
+}
+
+/*
+ * [FE-58 GĐ5] Ô chọn (<select>) đồng bộ giao diện teal cho TOÀN app — ~90 select dùng cùng 1 bộ class,
+ * sửa một chỗ thay vì sửa từng form. Vẫn là <select> gốc (bàn phím, đọc màn hình, test selectOption không đổi);
+ * chỉ thay mũi tên mặc định của trình duyệt bằng mũi tên nhỏ + viền teal khi rê chuột/focus.
+ * Cố ý để NGOÀI @layer để thắng class tiện ích (px-3…) khi chừa chỗ cho mũi tên.
+ */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27 fill=%27none%27 stroke=%27%2394a3b8%27 stroke-width=%271.75%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M4 6l4 4 4-4%27/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 1rem;
+  transition: border-color 0.15s;
+}
+select:not([multiple]):not([size]):hover:not(:disabled),
+select:not([multiple]):not([size]):focus-visible {
+  border-color: var(--primary);
 }
 
 /*

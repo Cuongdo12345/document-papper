@@ -52,6 +52,7 @@ export function PendingApprovalsPage() {
     {
       key: "title",
       header: "Tiêu đề",
+      wrap: true,
       render: (row) => (
         <button
           type="button"
@@ -65,11 +66,13 @@ export function PendingApprovalsPage() {
     {
       key: "step",
       header: "Bước hiện tại",
+      wrap: true,
       render: (row) => `Bước ${row.currentStep + 1}: ${row.steps[row.currentStep]?.name ?? "—"}`,
     },
     {
       key: "template",
       header: "Quy trình",
+      wrap: true,
       render: (row) => (typeof row.templateId === "object" ? row.templateId.name : "—"),
     },
     {

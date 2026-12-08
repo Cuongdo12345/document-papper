@@ -7,6 +7,8 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
+import { TwoLineCell } from "@/components/shared/TwoLineCell";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -85,16 +87,32 @@ export function SoftwareLicensesListPage() {
       key: "softwareName",
       header: "Phần mềm",
       sortKey: "softwareName",
+      className: "max-w-[22rem]",
+      // [FE-58 GĐ8] Loại + Nhà cung cấp ẩn dần khi màn hẹp — chuyển xuống dòng phụ của ô tên.
       render: (row) => (
-        <Link to={`/app/software-licenses/${row._id}`} className="font-medium text-primary hover:underline">
-          {row.softwareName}
-          {(row.edition || row.version) && (
-            <span className="font-normal text-muted-foreground"> — {[row.edition, row.version].filter(Boolean).join(" ")}</span>
-          )}
-        </Link>
+        <TwoLineCell
+          subMono={false}
+          title={
+            <>
+              <Link to={`/app/software-licenses/${row._id}`} className="text-primary hover:underline">
+                {row.softwareName}
+                {(row.edition || row.version) && (
+                  <span className="font-normal text-muted-foreground"> — {[row.edition, row.version].filter(Boolean).join(" ")}</span>
+                )}
+              </Link>
+              {row.isActive === false && <StatusBadge variant="default" className="ml-2 align-middle">Đã ẩn</StatusBadge>}
+            </>
+          }
+          sub={
+            <span className="inline-flex gap-x-2">
+              <span className="lg:hidden">{LICENSE_TYPE_LABELS[row.licenseType]}</span>
+              {row.vendor?.name && <span className="2xl:hidden">{row.vendor.name}</span>}
+            </span>
+          }
+        />
       ),
     },
-    { key: "licenseType", header: "Loại", render: (row) => LICENSE_TYPE_LABELS[row.licenseType] },
+    { key: "licenseType", header: "Loại", hideBelow: "lg", render: (row) => LICENSE_TYPE_LABELS[row.licenseType] },
     {
       key: "seats",
       header: "Đã dùng / Tổng",
@@ -105,14 +123,7 @@ export function SoftwareLicensesListPage() {
       ),
     },
     { key: "expiresAt", header: "Hạn dùng", sortKey: "expiresAt", render: (row) => <LicenseExpiryBadge license={row} /> },
-    { key: "vendor", header: "Nhà cung cấp", render: (row) => row.vendor?.name ?? "—" },
-    {
-      key: "isActive",
-      header: "Hoạt động",
-      render: (row) => (
-        <StatusBadge variant={row.isActive === false ? "default" : "success"}>{row.isActive === false ? "Đã ẩn" : "Đang hoạt động"}</StatusBadge>
-      ),
-    },
+    { key: "vendor", header: "Nhà cung cấp", hideBelow: "2xl", wrap: true, render: (row) => row.vendor?.name ?? "—" },
   ];
 
   return (
@@ -121,7 +132,7 @@ export function SoftwareLicensesListPage() {
         title="Bản quyền phần mềm"
         description="Theo dõi bản quyền, số máy được cài và hạn dùng; gán bản quyền cho thiết bị CNTT."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <PermissionGuard permission={PERMISSIONS.SOFTWARE_LICENSE_ALERTS_TRIGGER}>
               <Button variant="secondary" size="sm" loading={alertsMutation.isPending} onClick={() => alertsMutation.mutate()}>
                 <BellRing /> Kiểm tra cảnh báo hết hạn
@@ -136,7 +147,7 @@ export function SoftwareLicensesListPage() {
         }
       />
 
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
         <FilterBar variant="embedded" onReset={resetFilters}>
           <div className="min-w-48 space-y-1.5">
             <label htmlFor="license-search" className="text-xs font-medium text-muted-foreground">
@@ -215,7 +226,6 @@ export function SoftwareLicensesListPage() {
         </FilterBar>
 
         <DataTable
-          className="rounded-none border-0"
           columns={columns}
           data={licenses}
           keyExtractor={(row) => row._id}
@@ -256,11 +266,10 @@ export function SoftwareLicensesListPage() {
             )
           }
         />
-      </div>
-
-      {pagination && (
-        <Pagination page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
-      )}
+        {pagination && (
+          <Pagination embedded page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
+        )}
+      </TableCard>
 
       {createOpen && <SoftwareLicenseFormModal key="create" open={createOpen} onClose={() => setCreateOpen(false)} />}
       {editTarget && <SoftwareLicenseFormModal key={editTarget._id} open onClose={() => setEditTarget(null)} license={editTarget} />}

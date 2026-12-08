@@ -50,7 +50,7 @@ export function ContractDetailPage() {
         breadcrumb={[{ label: "Hợp đồng bảo trì", to: "/app/contracts" }, { label: contract.title }]}
         actions={
           contract.status === "active" ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <PermissionGuard permission={PERMISSIONS.CONTRACT_UPDATE}>
                 <Button variant="secondary" size="sm" onClick={() => setCancelOpen(true)}>
                   <Ban /> Huỷ hợp đồng

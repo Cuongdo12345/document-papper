@@ -7,6 +7,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
@@ -136,7 +137,7 @@ export function NotificationsPage() {
 
         <TabsContent value="my" className="space-y-4">
           {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+          <TableCard>
           <FilterBar variant="embedded" onReset={resetFilters}>
             <div className="min-w-40 space-y-1.5">
               <label htmlFor="notif-isRead" className="text-xs font-medium text-muted-foreground">
@@ -181,7 +182,6 @@ export function NotificationsPage() {
           </FilterBar>
 
           <DataTable
-            className="rounded-none border-0"
             columns={columns}
             data={items}
             keyExtractor={(row) => row._id}
@@ -212,11 +212,11 @@ export function NotificationsPage() {
               );
             }}
           />
-          </div>
+            {query.data && query.data.totalPages > 1 && (
+              <Pagination embedded page={query.data.page} limit={query.data.limit} total={query.data.total} totalPages={query.data.totalPages} onPageChange={setPage} />
+            )}
+          </TableCard>
 
-          {query.data && query.data.totalPages > 1 && (
-            <Pagination page={query.data.page} limit={query.data.limit} total={query.data.total} totalPages={query.data.totalPages} onPageChange={setPage} />
-          )}
         </TabsContent>
 
         <PermissionGuard permission={[PERMISSIONS.NOTIFICATION_BROADCAST, PERMISSIONS.NOTIFICATION_VIEW_ALL]}>

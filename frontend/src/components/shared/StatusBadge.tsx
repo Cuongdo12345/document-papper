@@ -13,7 +13,9 @@ const badgeVariants = cva(
         // Đổi riêng CHỮ sang `--success-strong` (đậm hơn, không đổi
         // border/nền, không đụng token `--success` gốc dùng ở nơi khác).
         success: "border-success/20 bg-success/10 text-success-strong",
-        warning: "border-warning/30 bg-warning/10 text-warning",
+        // [FE-58] Sáng: `text-warning` (vàng) trên nền nhạt chỉ ~2:1 (axe bắt khi có dữ liệu thật: nhãn "Chờ duyệt") → chữ dùng
+        // `--warning-foreground` (nâu đậm); tối: giữ `text-warning` (vàng sáng trên nền tối vốn đã đủ tương phản).
+        warning: "border-warning/30 bg-warning/10 text-warning-foreground dark:text-warning",
         destructive: "border-destructive/20 bg-destructive/10 text-destructive",
         info: "border-info/20 bg-info/10 text-info",
         primary: "border-primary/20 bg-primary/10 text-primary",
@@ -28,6 +30,8 @@ interface StatusBadgeProps extends VariantProps<typeof badgeVariants> {
   className?: string;
   /** Tooltip native (vd hiện permission string kỹ thuật gốc — `PermissionBadge`). */
   title?: string;
+  /** [FE-58 GĐ7] Chấm tròn màu chữ ở đầu nhãn — dùng cho nhãn trạng thái trong bảng (dễ quét bằng mắt). */
+  dot?: boolean;
 }
 
 /**
@@ -43,9 +47,10 @@ interface StatusBadgeProps extends VariantProps<typeof badgeVariants> {
  * <StatusBadge variant="info">System Role</StatusBadge>
  * ```
  */
-export function StatusBadge({ variant, children, className, title }: StatusBadgeProps) {
+export function StatusBadge({ variant, children, className, title, dot }: StatusBadgeProps) {
   return (
     <span className={cn(badgeVariants({ variant }), className)} title={title}>
+      {dot && <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />}
       {children}
     </span>
   );

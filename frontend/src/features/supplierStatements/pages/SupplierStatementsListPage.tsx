@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { FilterBar } from "@/components/shared/FilterBar";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { PERMISSIONS } from "@/constants/permissions";
@@ -67,14 +68,22 @@ export function SupplierStatementsListPage() {
         </div>
       ),
     },
-    { key: "vendorName", header: "Nhà cung cấp", render: (row) => row.vendorName },
-    { key: "vpp", header: "VPP và sửa chữa", className: "text-right", render: (row) => formatMoney(sectionTotal(row.sections, "VPP")) },
-    { key: "lk", header: "Linh kiện", className: "text-right", render: (row) => formatMoney(sectionTotal(row.sections, "LINH_KIEN")) },
+    { key: "vendorName", header: "Nhà cung cấp", wrap: true, render: (row) => row.vendorName },
+    // [FE-58 GĐ8] VPP/Linh kiện ẩn khi màn hẹp — số tiền từng phần xuống dòng phụ dưới "Tổng cộng".
+    { key: "vpp", header: "VPP và sửa chữa", hideBelow: "xl", className: "text-right", render: (row) => formatMoney(sectionTotal(row.sections, "VPP")) },
+    { key: "lk", header: "Linh kiện", hideBelow: "xl", className: "text-right", render: (row) => formatMoney(sectionTotal(row.sections, "LINH_KIEN")) },
     {
       key: "totalAmount",
       header: "Tổng cộng",
       className: "text-right",
-      render: (row) => <span className="font-semibold">{formatMoney(row.totalAmount)}</span>,
+      render: (row) => (
+        <div>
+          <span className="font-semibold">{formatMoney(row.totalAmount)}</span>
+          <div className="mt-0.5 text-xs font-normal text-muted-foreground xl:hidden">
+            VPP {formatMoney(sectionTotal(row.sections, "VPP"))} · LK {formatMoney(sectionTotal(row.sections, "LINH_KIEN"))}
+          </div>
+        </div>
+      ),
     },
     {
       key: "status",
@@ -122,7 +131,7 @@ export function SupplierStatementsListPage() {
         }
       />
 
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
         <FilterBar variant="embedded">
           <div className="min-w-36 space-y-1.5">
             <label htmlFor="ss-year" className="text-xs font-medium text-muted-foreground">
@@ -150,7 +159,6 @@ export function SupplierStatementsListPage() {
         </FilterBar>
 
         <DataTable
-          className="rounded-none border-0"
           columns={columns}
           data={statements}
           keyExtractor={(row) => row.id}
@@ -163,7 +171,7 @@ export function SupplierStatementsListPage() {
           // Không có cột "Hành động": `DataTable` rộng tối thiểu = tổng cột (min-w-max) nên cột cuối bị cắt ở màn 1280px;
           // việc mở chi tiết đã có link ở ô Tháng.
         />
-      </div>
+      </TableCard>
     </div>
   );
 }

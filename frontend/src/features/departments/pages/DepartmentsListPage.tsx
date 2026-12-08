@@ -7,6 +7,8 @@ import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { BatchActionBar } from "@/components/shared/BatchActionBar";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
+import { TwoLineCell } from "@/components/shared/TwoLineCell";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { usePermission } from "@/hooks/usePermission";
@@ -89,26 +91,45 @@ export function DepartmentsListPage() {
 
   const columns: DataTableColumn<Department>[] = [
     { key: "code", header: "Mã", className: "font-mono" },
-    { key: "name", header: "Tên phòng ban" },
-    { key: "shortName", header: "Tên in trên giấy", render: (row) => row.shortName || "—" },
+    // [FE-58 GĐ8] Tên in trên giấy / Người đại diện / Ngày tạo ẩn dần khi màn hẹp — giá trị chuyển xuống dòng phụ của ô tên.
+    {
+      key: "name",
+      header: "Tên phòng ban",
+      className: "max-w-[22rem]",
+      render: (row) => {
+        const representative = row.representativeName ? [row.representativeSalutation, row.representativeName].filter(Boolean).join(" ") : "";
+        return (
+          <TwoLineCell
+            subMono={false}
+            title={
+              <span title={row.name}>
+                {row.name}
+                {row.isActive === false && <StatusBadge variant="default" className="ml-2 align-middle">Đã ẩn</StatusBadge>}
+              </span>
+            }
+            sub={
+              <span className="inline-flex gap-x-2">
+                {row.shortName && <span className="xl:hidden">{row.shortName}</span>}
+                {representative && <span className="lg:hidden">Đại diện: {representative}</span>}
+              </span>
+            }
+          />
+        );
+      },
+    },
+    { key: "shortName", header: "Tên in trên giấy", hideBelow: "xl", wrap: true, render: (row) => row.shortName || "—" },
     {
       key: "representativeName",
       header: "Người đại diện",
+      hideBelow: "lg",
+      wrap: true,
       render: (row) => (row.representativeName ? [row.representativeSalutation, row.representativeName].filter(Boolean).join(" ") : "—"),
     },
     {
       key: "createdAt",
       header: "Ngày tạo",
+      hideBelow: "2xl",
       render: (row) => (row.createdAt ? new Date(row.createdAt).toLocaleDateString("vi-VN") : "—"),
-    },
-    {
-      key: "isActive",
-      header: "Hoạt động",
-      render: (row) => (
-        <StatusBadge variant={row.isActive === false ? "default" : "success"}>
-          {row.isActive === false ? "Đã ẩn" : "Đang hoạt động"}
-        </StatusBadge>
-      ),
     },
   ];
 
@@ -118,7 +139,7 @@ export function DepartmentsListPage() {
         title="Khoa/Phòng"
         description="Quản lý danh sách khoa/phòng ban trong bệnh viện."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <PermissionGuard permission={PERMISSIONS.EXCEL_DEPARTMENT_SYNC}>
               <Button variant="secondary" size="sm" onClick={() => setSyncOpen(true)}>
                 <FileSpreadsheet /> Đồng bộ từ Excel
@@ -144,7 +165,7 @@ export function DepartmentsListPage() {
       )}
 
       {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
       <FilterBar variant="embedded" onReset={resetFilters}>
         <div className="min-w-48 space-y-1.5">
           <label htmlFor="dept-search" className="text-xs font-medium text-muted-foreground">
@@ -183,7 +204,6 @@ export function DepartmentsListPage() {
       </FilterBar>
 
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={departments}
         keyExtractor={(row) => row._id}
@@ -226,17 +246,17 @@ export function DepartmentsListPage() {
           )
         }
       />
-      </div>
-
-      {pagination && (
-        <Pagination
-          page={pagination.page}
-          limit={pagination.limit}
-          total={pagination.total}
-          totalPages={pagination.totalPages}
-          onPageChange={setPage}
-        />
-      )}
+        {pagination && (
+          <Pagination
+            embedded
+            page={pagination.page}
+            limit={pagination.limit}
+            total={pagination.total}
+            totalPages={pagination.totalPages}
+            onPageChange={setPage}
+          />
+        )}
+      </TableCard>
 
       <DepartmentFormModal
         open={formState.open}

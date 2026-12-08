@@ -8,6 +8,8 @@ interface PaginationProps {
   total: number;
   totalPages: number;
   onPageChange: (page: number) => void;
+  /** [FE-58 GĐ5] Đặt BÊN TRONG `TableCard` (làm dòng chân thẻ): thêm padding, bỏ khoảng cách ngoài — đường kẻ trên do `divide-y` của thẻ vẽ. */
+  embedded?: boolean;
   className?: string;
 }
 
@@ -16,14 +18,14 @@ interface PaginationProps {
  * Field `totalPages` (KHÔNG phải `totalPage`) — tên đã thống nhất toàn hệ
  * thống từ DEV-025.
  */
-export function Pagination({ page, limit, total, totalPages, onPageChange, className }: PaginationProps) {
+export function Pagination({ page, limit, total, totalPages, onPageChange, embedded, className }: PaginationProps) {
   if (total === 0) return null;
 
   const from = (page - 1) * limit + 1;
   const to = Math.min(page * limit, total);
 
   return (
-    <div className={cn("flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground", className)}>
+    <div className={cn("flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground", embedded && "px-4 py-3", className)}>
       <p>
         Hiển thị {from}–{to} / {total}
       </p>

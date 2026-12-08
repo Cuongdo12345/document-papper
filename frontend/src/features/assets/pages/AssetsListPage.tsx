@@ -8,6 +8,7 @@ import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { BatchActionBar } from "@/components/shared/BatchActionBar";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TableCard } from "@/components/shared/TableCard";
 import { Button } from "@/components/ui/button";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { usePermission } from "@/hooks/usePermission";
@@ -130,23 +131,18 @@ export function AssetsListPage() {
       key: "name",
       header: "Tên tài sản",
       sortKey: "name",
+      wrap: true,
       render: (row) => (
-        <Link to={`${assetModule.routeBase}/${row._id}`} className="font-medium text-primary hover:underline">
-          {row.name}
-        </Link>
+        <>
+          <Link to={`${assetModule.routeBase}/${row._id}`} className="font-medium text-primary hover:underline">
+            {row.name}
+          </Link>
+          {row.isActive === false && <StatusBadge variant="default" className="ml-2 align-middle">Đã ẩn</StatusBadge>}
+        </>
       ),
     },
-    { key: "department", header: "Khoa/Phòng", render: (row) => row.department?.name ?? "—" },
+    { key: "department", header: "Khoa/Phòng", wrap: true, render: (row) => row.department?.name ?? "—" },
     { key: "status", header: "Trạng thái", render: (row) => <AssetStatusBadge status={row.status} /> },
-    {
-      key: "isActive",
-      header: "Hoạt động",
-      render: (row) => (
-        <StatusBadge variant={row.isActive === false ? "default" : "success"}>
-          {row.isActive === false ? "Đã ẩn" : "Đang hoạt động"}
-        </StatusBadge>
-      ),
-    },
   ];
 
   return (
@@ -155,7 +151,7 @@ export function AssetsListPage() {
         title={assetModule.label}
         description="Quản lý thiết bị, cấp phát/luân chuyển/thu hồi."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {/* Giai đoạn 5 (roadmap A1) — QR code kiểm kê */}
             <PermissionGuard permission={assetModule.permissions.inventoryCheck}>
               <Button variant="secondary" size="sm" onClick={() => navigate(`${assetModule.routeBase}/scan`)}>
@@ -191,7 +187,7 @@ export function AssetsListPage() {
       )}
 
       {/* [Pass 3b, FE-27/FE-28, UI_DESIGN_SYSTEM.md Mục 4/9.3] Gộp FilterBar+DataTable vào 1 khung viền ngoài. */}
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <TableCard>
       <FilterBar variant="embedded" onReset={resetFilters}>
         <div className="min-w-48 space-y-1.5">
           <label htmlFor="asset-search" className="text-xs font-medium text-muted-foreground">
@@ -285,7 +281,6 @@ export function AssetsListPage() {
       </FilterBar>
 
       <DataTable
-        className="rounded-none border-0"
         columns={columns}
         data={assets}
         keyExtractor={(row) => row._id}
@@ -331,11 +326,10 @@ export function AssetsListPage() {
           )
         }
       />
-      </div>
-
-      {pagination && (
-        <Pagination page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
-      )}
+        {pagination && (
+          <Pagination embedded page={pagination.page} limit={pagination.limit} total={pagination.total} totalPages={pagination.totalPages} onPageChange={setPage} />
+        )}
+      </TableCard>
 
       <ConfirmDialog
         open={!!deleteTarget}
