@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { TwoLineCell } from "@/components/shared/TwoLineCell";
+import { WorkflowStatusBadge } from "@/features/documents/components/WorkflowStatusBadge";
 import type { Document, DocumentCategory } from "@/types/document.types";
 
 interface RecentDocumentsListProps {
@@ -16,25 +18,21 @@ const CATEGORY_LABEL: Record<DocumentCategory, string> = {
 
 /** FE-09 — "5 tài liệu mới nhất", dùng cho cả Admin Summary lẫn Department Summary (cùng shape `recentDocuments: Document[]`). */
 export function RecentDocumentsList({ documents }: RecentDocumentsListProps) {
+  // [FE-58] Ô "Tài liệu" 2 dòng (tiêu đề + mã) và nhãn trạng thái duyệt có chấm — cùng kiểu bảng danh sách Tài liệu (GĐ7).
   const columns: DataTableColumn<Document>[] = [
     {
-      key: "documentCode",
-      header: "Mã",
-      className: "font-mono",
-      render: (row) => (
-        <Link to={`/app/documents/${row._id}`} className="font-medium text-foreground hover:underline">
-          {row.documentCode}
-        </Link>
-      ),
-    },
-    {
       key: "title",
-      header: "Tiêu đề",
-      className: "max-w-56 truncate",
+      header: "Tài liệu",
+      className: "max-w-80",
       render: (row) => (
-        <span className="block truncate" title={row.title}>
-          {row.title}
-        </span>
+        <TwoLineCell
+          title={
+            <Link to={`/app/documents/${row._id}`} className="hover:text-primary hover:underline" title={row.title}>
+              {row.title}
+            </Link>
+          }
+          sub={row.documentCode}
+        />
       ),
     },
     { key: "category", header: "Loại", render: (row) => <StatusBadge variant="default">{CATEGORY_LABEL[row.category]}</StatusBadge> },
@@ -48,6 +46,7 @@ export function RecentDocumentsList({ documents }: RecentDocumentsListProps) {
         </span>
       ),
     },
+    { key: "workflowStatus", header: "Trạng thái", render: (row) => <WorkflowStatusBadge status={row.workflowStatus} /> },
     {
       key: "createdBy",
       header: "Người tạo",

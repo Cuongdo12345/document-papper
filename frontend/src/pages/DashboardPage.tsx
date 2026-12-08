@@ -25,6 +25,7 @@ import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { LoadingState } from "@/components/shared/LoadingState";
+import { DashboardPanel } from "@/features/dashboard/components/DashboardPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PERMISSIONS } from "@/constants/permissions";
 import { AdminSummarySection } from "@/features/dashboard/components/AdminSummarySection";
@@ -39,9 +40,10 @@ import { DeviceStatsByMonthWidget } from "@/features/dashboard/components/Device
 import { WarrantyExpiringWidget } from "@/features/dashboard/components/WarrantyExpiringWidget";
 import { MaintenanceOverdueWidget } from "@/features/dashboard/components/MaintenanceOverdueWidget";
 import { CalibrationDueWidget } from "@/features/dashboard/components/CalibrationDueWidget";
+import { TodayTasksCard } from "@/features/dashboard/components/TodayTasksCard";
 import { WorkflowOverdueApprovalsWidget } from "@/features/dashboard/components/WorkflowOverdueApprovalsWidget";
 
-const SECTION_CLASS = "space-y-3 rounded-lg border border-border bg-card p-4";
+const SECTION_CLASS = "space-y-3 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5";
 
 const TAB_VALUES = ["overview", "assets", "medical-devices", "trends", "alerts"] as const;
 type DashboardTab = (typeof TAB_VALUES)[number];
@@ -203,6 +205,9 @@ export function DashboardPage() {
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
+          {/* [FE-58 GĐ3] Việc cần làm hôm nay — gom số chờ duyệt + cảnh báo, bấm là tới đúng chỗ. */}
+          <TodayTasksCard />
+
           {/*
             MỚI (DEV-043, 2026-09-12 — user xác nhận sau khi xem thật: số liệu
             khoa CNTT của IT luôn 0 vì khoa này thật sự không tạo đề xuất/báo
@@ -249,46 +254,31 @@ export function DashboardPage() {
         )}
 
         <TabsContent value="trends" className="space-y-4">
-          <div className={SECTION_CLASS}>
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-              <PieChart className="size-4 text-muted-foreground" aria-hidden="true" />
-              Tỷ lệ chuyển đổi Đề xuất → Báo cáo theo khoa/phòng
-            </h2>
+          <DashboardPanel
+            headingLevel="h2"
+            icon={PieChart}
+            title="Tỷ lệ chuyển đổi Đề xuất → Báo cáo theo khoa/phòng"
+            description="Tỷ lệ đề xuất đã có báo cáo đi kèm, cao nhất ở trên."
+          >
             <ProposalConversionWidget />
-          </div>
+          </DashboardPanel>
 
-          <div className={SECTION_CLASS}>
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-              <BarChart3 className="size-4 text-muted-foreground" aria-hidden="true" />
-              Xu hướng báo cáo hư hỏng theo tháng
-            </h2>
+          <DashboardPanel headingLevel="h2" icon={BarChart3} title="Xu hướng báo cáo hư hỏng theo tháng" description="12 tháng gần nhất.">
             <DeviceDamageTrendWidget />
-          </div>
+          </DashboardPanel>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className={SECTION_CLASS}>
-              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                <Trophy className="size-4 text-muted-foreground" aria-hidden="true" />
-                Top thiết bị hỏng nhiều nhất
-              </h2>
+            <DashboardPanel headingLevel="h2" icon={Trophy} title="Top thiết bị hỏng nhiều nhất">
               <TopDamagedDevicesWidget />
-            </div>
-            <div className={SECTION_CLASS}>
-              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                <Trophy className="size-4 text-muted-foreground" aria-hidden="true" />
-                Top mực hỏng nhiều nhất
-              </h2>
+            </DashboardPanel>
+            <DashboardPanel headingLevel="h2" icon={Trophy} title="Top mực hỏng nhiều nhất">
               <TopDamagedInkWidget />
-            </div>
+            </DashboardPanel>
           </div>
 
-          <div className={SECTION_CLASS}>
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-              <CalendarRange className="size-4 text-muted-foreground" aria-hidden="true" />
-              Thống kê vật tư/thiết bị theo tháng
-            </h2>
+          <DashboardPanel headingLevel="h2" icon={CalendarRange} title="Thống kê vật tư/thiết bị theo tháng">
             <DeviceStatsByMonthWidget />
-          </div>
+          </DashboardPanel>
         </TabsContent>
 
         <TabsContent value="alerts" className="space-y-4">

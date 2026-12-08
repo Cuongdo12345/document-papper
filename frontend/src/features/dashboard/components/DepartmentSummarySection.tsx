@@ -52,14 +52,15 @@ export function DepartmentSummarySection({ departmentId, emptyMessage }: Departm
       // "Người dùng" CỐ TÌNH không có link: trang Người dùng chưa lọc được theo
       // khoa/phòng nên con số trên thẻ sẽ không khớp danh sách mở ra.
       kpiCards={[
-        { label: "Tổng tài liệu", value: d.totalDocuments, icon: FileText, tone: "primary", to: docLink() },
-        { label: "Đề xuất", value: d.totalProposals, icon: ClipboardList, tone: "info", group: "documents", to: docLink("PROPOSAL") },
-        { label: "Báo cáo", value: d.totalReports, icon: FileBarChart, tone: "success", group: "documents", to: docLink("REPORT") },
+        { label: "Tổng tài liệu", value: d.totalDocuments, icon: FileText, tone: "primary", to: docLink(), trendOf: "total" },
+        { label: "Đề xuất", value: d.totalProposals, icon: ClipboardList, tone: "info", group: "documents", to: docLink("PROPOSAL"), trendOf: "proposals" },
+        { label: "Báo cáo", value: d.totalReports, icon: FileBarChart, tone: "success", group: "documents", to: docLink("REPORT"), trendOf: "reports" },
         { label: "Người dùng", value: d.totalUsers, icon: Users, tone: "default", group: "org" },
       ]}
       proposalsByMonth={d.proposalsByMonth}
       reportsByMonth={d.reportsByMonth}
       recentDocuments={d.recentDocuments}
+      viewAllLink={docLink()}
     />
   );
 }

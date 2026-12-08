@@ -1,34 +1,39 @@
 import { useState } from "react";
-import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
+import { LoadingState } from "@/components/shared/LoadingState";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { RankedBarList } from "@/features/dashboard/components/RankedBarList";
 import { Pagination } from "@/components/shared/Pagination";
 import { useProposalConversion } from "@/features/dashboard/hooks/useProposalConversion";
 import { parseApiError } from "@/utils/parseApiError";
-import type { ProposalConversionItem } from "@/types/dashboard.types";
-
-const columns: DataTableColumn<ProposalConversionItem>[] = [
-  { key: "departmentName", header: "Khoa/Phòng", className: "max-w-56 truncate" },
-  { key: "totalProposals", header: "Tổng đề xuất", className: "text-right" },
-  { key: "converted", header: "Đã có báo cáo", className: "text-right" },
-  { key: "conversionRate", header: "Tỷ lệ chuyển đổi", className: "text-right", render: (row) => `${row.conversionRate}%` },
-];
 
 /** FE-09 — `GET /dashboard/kpi/proposal-conversion`: "Đề xuất nào đã có Báo cáo (`referenceTo`) đi kèm?" theo khoa/phòng. */
 export function ProposalConversionWidget() {
   const [page, setPage] = useState(1);
   const query = useProposalConversion({ page, limit: 10, sortBy: "conversionRate", sortOrder: "desc" });
+  const items = query.data?.items ?? [];
 
   return (
     <div className="space-y-3">
-      <DataTable
-        columns={columns}
-        data={query.data?.items ?? []}
-        keyExtractor={(row) => row.departmentId}
-        isLoading={query.isLoading}
-        isError={query.isError}
-        errorMessage={query.error ? parseApiError(query.error).message : undefined}
-        onRetry={() => query.refetch()}
-        emptyTitle="Chưa có đề xuất nào"
-      />
+      {query.isLoading ? (
+        <LoadingState variant="skeleton-table" />
+      ) : query.isError ? (
+        <ErrorState message={query.error ? parseApiError(query.error).message : undefined} onRetry={() => query.refetch()} />
+      ) : items.length === 0 ? (
+        <EmptyState title="Chưa có đề xuất nào" />
+      ) : (
+        <RankedBarList
+          label="Tỷ lệ chuyển đổi đề xuất sang báo cáo theo khoa/phòng"
+          max={100}
+          items={items.map((row) => ({
+            id: row.departmentId,
+            label: row.departmentName,
+            value: row.conversionRate,
+            valueText: `${row.conversionRate}%`,
+            sub: `${row.converted}/${row.totalProposals} đề xuất đã có báo cáo`,
+          }))}
+        />
+      )}
       {query.data?.pagination && query.data.pagination.totalPages > 1 && (
         <Pagination
           page={query.data.pagination.page}

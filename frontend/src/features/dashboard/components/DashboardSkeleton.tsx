@@ -9,8 +9,8 @@ export function SummarySkeleton({ label }: { label: string }) {
   return (
     <div className="space-y-4" role="status" aria-label={label}>
       <div className="flex flex-col gap-4 sm:flex-row">
-        <div className={`h-[92px] sm:w-72 sm:shrink-0 ${BLOCK}`} />
-        <div className={`h-[92px] flex-1 ${BLOCK}`} />
+        <div className={`h-[148px] sm:w-72 sm:shrink-0 ${BLOCK}`} />
+        <div className={`h-[148px] flex-1 ${BLOCK}`} />
       </div>
       <div className={`h-60 ${BLOCK}`} />
       <div className={`h-44 ${BLOCK}`} />

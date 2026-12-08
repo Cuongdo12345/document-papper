@@ -1,7 +1,10 @@
 import type { ComponentType, ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { useCountUp } from "@/hooks/useCountUp";
 import { cn } from "@/lib/utils";
+import { Sparkline } from "@/features/dashboard/components/Sparkline";
+import type { MonthlyTrend } from "@/features/dashboard/utils/monthlyTrend";
 
 type KpiTone = "primary" | "success" | "warning" | "destructive" | "info" | "default";
 
@@ -26,6 +29,11 @@ interface KpiCardProps {
   to?: string;
   /** [FE-37] Số nguyên "đếm tăng" khi hiện ra — chỉ các widget Dashboard bật; `AuditStatsTab` giữ hiện ngay. */
   countUp?: boolean;
+  /**
+   * [FE-58 GĐ3] Xu hướng "tạo mới theo tháng, năm nay" từ dữ liệu backend đã trả (`buildMonthlyTrend`).
+   * Không truyền = thẻ như cũ. Màu mũi tên TRUNG TÍNH (không xanh/đỏ): tài liệu nhiều hơn không tự nó tốt hay xấu.
+   */
+  trend?: MonthlyTrend | null;
 }
 
 const TONE_ICON_CLASS: Record<KpiTone, string> = {
@@ -47,26 +55,40 @@ const VALUE_SIZE_CLASS: Record<NonNullable<KpiCardProps["size"]>, string> = {
  * quét nhanh bằng mắt (dataviz skill: "status colors reserved, ship with
  * icon + label — never color alone" — tone ở đây KHÔNG thay thế label, chỉ
  * hỗ trợ thêm). Roadmap Mục 15: "Không tự bịa trend/percentage nếu backend
- * không trả" — CỐ TÌNH không có prop `trend`/`delta`, không endpoint nào
- * trả dữ liệu so sánh kỳ trước (đã đọc toàn bộ 3 service file dashboard).
+ * không trả" — không có endpoint so sánh kỳ trước; `trend` (FE-58 GĐ3) chỉ dựng từ số theo tháng backend
+ * ĐÃ trả (`proposalsByMonth`/`reportsByMonth`), không suy diễn thêm. Thẻ không có dữ liệu tháng (Khoa/Phòng,
+ * Người dùng) không truyền `trend`.
+ *
+ * [FE-58] `size="display"` (KPI chính) = thẻ nền màu chính (teal) chữ sáng, có vòng tròn mờ trang trí; các thẻ khác là thẻ trắng bo lớn.
  */
-export function KpiCard({ label, value, icon: Icon, tone = "default", className, size = "default", to, countUp }: KpiCardProps) {
+export function KpiCard({ label, value, icon: Icon, tone = "default", className, size = "default", to, countUp, trend }: KpiCardProps) {
+  const hero = size === "display";
   const content = (
     <>
-      {Icon && (
-        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-md", TONE_ICON_CLASS[tone])} aria-hidden="true">
-          <Icon className="size-5" />
-        </span>
-      )}
-      <div className="min-w-0">
-        <p className="truncate text-xs text-muted-foreground">{label}</p>
-        <p className={cn("mt-0.5 tracking-tight tabular-nums text-foreground", VALUE_SIZE_CLASS[size])}>
-          {typeof value !== "number" ? value : countUp && Number.isInteger(value) ? <AnimatedNumber value={value} /> : value.toLocaleString("vi-VN")}
-        </p>
+      {hero && <span aria-hidden="true" className="pointer-events-none absolute -top-8 -right-8 size-32 rounded-full bg-primary-foreground/10" />}
+      <div className="relative flex items-start gap-3">
+        {Icon && (
+          <span
+            className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", hero ? "bg-primary-foreground/15 text-primary-foreground" : TONE_ICON_CLASS[tone])}
+            aria-hidden="true"
+          >
+            <Icon className="size-5" />
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className={cn("truncate text-xs", hero ? "text-primary-foreground" : "text-muted-foreground")}>{label}</p>
+          <p className={cn("mt-0.5 tracking-tight tabular-nums", hero ? "text-primary-foreground" : "text-foreground", VALUE_SIZE_CLASS[size])}>
+            {typeof value !== "number" ? value : countUp && Number.isInteger(value) ? <AnimatedNumber value={value} /> : value.toLocaleString("vi-VN")}
+          </p>
+        </div>
       </div>
+      {trend && <KpiTrendRow trend={trend} hero={hero} />}
     </>
   );
-  const baseClass = "flex items-start gap-3 rounded-lg border border-border bg-card p-4 transition-shadow hover:shadow-sm";
+  const baseClass = cn(
+    "relative flex flex-col gap-3 overflow-hidden rounded-xl border p-4 shadow-xs transition-all",
+    hero ? "border-transparent bg-primary text-primary-foreground" : "border-border bg-card",
+  );
 
   if (to) {
     return (
@@ -75,7 +97,8 @@ export function KpiCard({ label, value, icon: Icon, tone = "default", className,
         title={`Xem danh sách ${label.toLowerCase()}`}
         className={cn(
           baseClass,
-          "transition-colors hover:border-primary/40 hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          !hero && "hover:border-primary/40",
           className,
         )}
       >
@@ -85,6 +108,43 @@ export function KpiCard({ label, value, icon: Icon, tone = "default", className,
   }
 
   return <div className={cn(baseClass, className)}>{content}</div>;
+}
+
+/**
+ * [FE-58 GĐ3] Dòng xu hướng: đường mini + chữ so với tháng trước (chữ mới là thông tin chính, đường chỉ để liếc).
+ * [FE-58] Thêm viên thuốc chênh lệch (↑ +26) bên phải đường; vẫn trung tính (không xanh/đỏ).
+ */
+function KpiTrendRow({ trend, hero }: { trend: MonthlyTrend; hero: boolean }) {
+  const { thisMonth, lastMonth, points } = trend;
+  const diff = lastMonth === null ? null : thisMonth - lastMonth;
+  const DiffIcon = diff === null || diff === 0 ? Minus : diff > 0 ? ArrowUp : ArrowDown;
+  const muted = hero ? "text-primary-foreground" : "text-muted-foreground";
+  return (
+    <div className="relative space-y-1.5">
+      <div className="flex items-end justify-between gap-2">
+        <Sparkline points={points} className={hero ? "text-primary-foreground" : "text-primary"} />
+        {diff !== null && (
+          <span
+            className={cn(
+              "flex shrink-0 items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
+              hero ? "bg-primary-foreground text-primary" : "bg-muted text-foreground",
+            )}
+          >
+            <DiffIcon className="size-3.5" aria-hidden="true" />
+            {diff > 0 ? "+" : ""}
+            {diff.toLocaleString("vi-VN")}
+            <span className="sr-only"> so với tháng trước</span>
+          </span>
+        )}
+      </div>
+      <p className={cn("text-xs", muted)}>
+        <span className="whitespace-nowrap">
+          Tháng này <span className={cn("font-semibold tabular-nums", hero ? "text-primary-foreground" : "text-foreground")}>{thisMonth.toLocaleString("vi-VN")}</span>
+        </span>
+        {lastMonth !== null && <span className="whitespace-nowrap tabular-nums"> · tháng trước {lastMonth.toLocaleString("vi-VN")}</span>}
+      </p>
+    </div>
+  );
 }
 
 /** [FE-37] Số nguyên đếm tăng khi hiện ra + định dạng phân cách hàng nghìn kiểu Việt Nam (12.345). */
