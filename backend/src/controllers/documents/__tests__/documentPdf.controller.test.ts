@@ -46,6 +46,18 @@ describe("documentPdf.controller — exportDocumentPdf", () => {
     expect(res.setHeader).toHaveBeenCalledWith("Content-Type", "application/pdf");
     expect(res.setHeader).toHaveBeenCalledWith("Content-Disposition", expect.stringContaining('filename="PR-001.pdf"'));
     expect(res.send).toHaveBeenCalledWith(Buffer.from("pdf"));
+    expect(mockedExportService).toHaveBeenCalledWith("doc1", "user1", { includeReports: true });
+  });
+
+  it("[DEV-143] ?withReports=false → includeReports=false; giá trị khác → vẫn kèm biên bản", async () => {
+    mockedExportService.mockResolvedValue({ buffer: Buffer.from("pdf"), fileName: "PR-001.pdf" });
+    for (const [value, expected] of [["false", false], ["true", true], ["abc", true]] as const) {
+      const req: any = { params: { id: "doc1" }, user: { _id: "user1" }, query: { withReports: value } };
+      const res = makeRes();
+      exportDocumentPdf(req, res, jest.fn(() => res.__resolveOnNext()));
+      await res.__settled;
+      expect(mockedExportService).toHaveBeenLastCalledWith("doc1", "user1", { includeReports: expected });
+    }
   });
 
   it("KHÔNG gọi next(error) với fileName có dấu tiếng Việt (regression bug thật) — header vẫn được set", async () => {

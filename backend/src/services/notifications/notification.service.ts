@@ -14,6 +14,7 @@ import { toOptionalObjectId } from "../../shared/utils/Mongoid.util";
 import { sendMail } from "../../shared/utils/mailer";
 import { escapeHtml } from "../../shared/utils/html.util";
 import type { BroadcastNotificationInput } from "../../dto/notifications/notification.dto";
+import { logger } from "../../shared/logger/logger";
 
 /* =====================================================================
    TẠO NOTIFICATION (điểm gọi từ CÁC SERVICE KHÁC)
@@ -76,12 +77,12 @@ export const createNotification = async (
     if (params.sendEmail) {
       sendEmailForNotification(recipientId, params.title, params.message, doc._id).catch(
         (err) => {
-          console.error("[notification.service] Gửi email thất bại:", err);
+          logger.error("[notification.service] Gửi email thất bại:", err);
         },
       );
     }
   } catch (err) {
-    console.error("[notification.service] createNotification thất bại:", err);
+    logger.error("[notification.service] createNotification thất bại:", err);
   }
 };
 
@@ -123,14 +124,20 @@ const sendEmailForNotification = async (
 export const notifyUsersByRoleName = async (
   roleName: string,
   payload: Omit<CreateNotificationParams, "recipient">,
+  // DEV-149 (L2-01): bước duyệt "cùng khoa" chỉ báo người thuộc đúng khoa/phòng của tài liệu.
+  // Có tham số nhưng giá trị rỗng (tài liệu không có khoa) → không báo ai, thay vì báo cả role.
+  options: { departmentId?: string | Types.ObjectId | null } = {},
 ): Promise<void> => {
   try {
     const role = await Role.findOne({ name: roleName }).select("_id");
     if (!role) return;
 
-    const users = await User.find({ role: role._id, isActive: true }).select(
-      "_id",
-    );
+    const userFilter: Record<string, unknown> = { role: role._id, isActive: true };
+    if ("departmentId" in options) {
+      if (!options.departmentId) return;
+      userFilter.department = options.departmentId;
+    }
+    const users = await User.find(userFilter).select("_id");
 
     // `Promise.allSettled` thay vì `Promise.all`: 1 user gửi lỗi (vd thiếu
     // email) không được làm dừng việc gửi cho các user còn lại trong danh
@@ -139,7 +146,7 @@ export const notifyUsersByRoleName = async (
       users.map((u) => createNotification({ ...payload, recipient: u._id })),
     );
   } catch (err) {
-    console.error("[notification.service] notifyUsersByRoleName thất bại:", err);
+    logger.error("[notification.service] notifyUsersByRoleName thất bại:", err);
   }
 };
 
@@ -171,7 +178,7 @@ export const notifyUsersByRoleNames = async (
     );
     return uniqueIds.length;
   } catch (err) {
-    console.error("[notification.service] notifyUsersByRoleNames thất bại:", err);
+    logger.error("[notification.service] notifyUsersByRoleNames thất bại:", err);
     return 0;
   }
 };
@@ -200,7 +207,7 @@ export const notifyUsersByDepartment = async (
       users.map((u) => createNotification({ ...payload, recipient: u._id })),
     );
   } catch (err) {
-    console.error("[notification.service] notifyUsersByDepartment thất bại:", err);
+    logger.error("[notification.service] notifyUsersByDepartment thất bại:", err);
   }
 };
 
@@ -219,7 +226,7 @@ export const notifyUserIds = async (
       userIds.map((id) => createNotification({ ...payload, recipient: id })),
     );
   } catch (err) {
-    console.error("[notification.service] notifyUserIds thất bại:", err);
+    logger.error("[notification.service] notifyUserIds thất bại:", err);
   }
 };
 

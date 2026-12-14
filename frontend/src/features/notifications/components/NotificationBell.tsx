@@ -78,7 +78,7 @@ export function NotificationBell() {
                 type="button"
                 onClick={() => markAllReadMutation.mutate()}
                 disabled={markAllReadMutation.isPending}
-                className="flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50"
+                className="flex items-center gap-1 text-xs text-primary link-hover disabled:opacity-50"
               >
                 <CheckCheck className="size-3.5" />
                 Đánh dấu tất cả đã đọc

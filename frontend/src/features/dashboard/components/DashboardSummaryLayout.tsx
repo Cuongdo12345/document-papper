@@ -13,7 +13,7 @@ interface KpiCardInput {
   label: string;
   value: ReactNode;
   icon?: ComponentType<{ className?: string }>;
-  tone?: "primary" | "success" | "warning" | "destructive" | "info" | "default";
+  tone?: "primary" | "chart" | "success" | "warning" | "destructive" | "info" | "default";
   /**
    * [MỚI FE-18, UI_DESIGN_SYSTEM.md Mục 4] Nhóm dữ liệu THẬT — 2 card liền
    * kề cùng `group` không có divider giữa; đổi `group` mới chèn 1 border
@@ -38,6 +38,8 @@ interface DashboardSummaryLayoutProps {
   extra?: ReactNode;
   /** [FE-58] Link "Xem tất cả" ở khối Tài liệu mới nhất — caller bỏ trống nếu user không có quyền mở trang Tài liệu. */
   viewAllLink?: string;
+  /** [FE-67] Số liệu của đúng 1 khoa/phòng → bảng Tài liệu mới nhất bỏ cột Khoa/Phòng. */
+  hideDepartmentColumn?: boolean;
 }
 
 const MONTH_LABELS = Array.from({ length: 12 }, (_, i) => `Th${i + 1}`);
@@ -54,7 +56,7 @@ function fillMonths(data: MonthCount[]) {
  * proposalsByMonth,reportsByMonth,recentDocuments}` — chỉ khác `totalUsers`/
  * `totalDepartments` xử lý ở KPI cards do caller tự truyền vào).
  */
-export function DashboardSummaryLayout({ kpiCards, proposalsByMonth, reportsByMonth, recentDocuments, extra, viewAllLink }: DashboardSummaryLayoutProps) {
+export function DashboardSummaryLayout({ kpiCards, proposalsByMonth, reportsByMonth, recentDocuments, extra, viewAllLink, hideDepartmentColumn }: DashboardSummaryLayoutProps) {
   const [primary, ...secondary] = kpiCards;
   // Tháng hiện tại theo giờ máy người dùng (ở VN trùng APP_TIMEZONE của backend dùng để gom tháng).
   const currentMonth = new Date().getMonth() + 1;
@@ -66,6 +68,7 @@ export function DashboardSummaryLayout({ kpiCards, proposalsByMonth, reportsByMo
     return groups;
   }, []);
   const trendSources = { proposals: [proposalsByMonth], reports: [reportsByMonth], total: [proposalsByMonth, reportsByMonth] };
+  let revealCounter = 0; // so le thời điểm hiện dần theo thứ tự thẻ (thẻ chính = 0)
   const trendFor = (of: KpiCardInput["trendOf"]) => (of ? buildMonthlyTrend(trendSources[of], currentMonth) : undefined);
 
   return (
@@ -88,6 +91,7 @@ export function DashboardSummaryLayout({ kpiCards, proposalsByMonth, reportsByMo
             to={primary.to}
             countUp
             trend={trendFor(primary.trendOf)}
+            revealIndex={0}
             className="sm:col-span-2 lg:min-w-0 lg:flex-[1.25]"
           />
         )}
@@ -104,6 +108,7 @@ export function DashboardSummaryLayout({ kpiCards, proposalsByMonth, reportsByMo
               to={card.to}
               countUp
               trend={trendFor(card.trendOf)}
+              revealIndex={++revealCounter}
               className={className}
             />
           );
@@ -118,6 +123,7 @@ export function DashboardSummaryLayout({ kpiCards, proposalsByMonth, reportsByMo
 
       <DashboardPanel
         icon={TrendingUp}
+        revealIndex={kpiCards.length}
         title="Xu hướng Đề xuất / Báo cáo theo tháng (năm nay)"
         description="Số tài liệu tạo mới mỗi tháng. Rê chuột hoặc chạm vào cột để xem số liệu."
       >
@@ -141,13 +147,13 @@ export function DashboardSummaryLayout({ kpiCards, proposalsByMonth, reportsByMo
         description="5 tài liệu tạo gần đây nhất."
         action={
           viewAllLink && (
-            <Link to={viewAllLink} className="flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-              Xem tất cả <ArrowRight className="size-3.5" aria-hidden="true" />
+            <Link to={viewAllLink} className="group/all flex items-center gap-1 text-xs font-medium text-primary link-hover">
+              Xem tất cả <ArrowRight className="size-3.5 transition-transform motion-safe:group-hover/all:translate-x-px" aria-hidden="true" />
             </Link>
           )
         }
       >
-        <RecentDocumentsList documents={recentDocuments} />
+        <RecentDocumentsList documents={recentDocuments} hideDepartment={hideDepartmentColumn} />
       </DashboardPanel>
     </div>
   );

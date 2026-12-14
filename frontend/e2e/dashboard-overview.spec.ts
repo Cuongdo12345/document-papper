@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { AxeBuilder } from "@axe-core/playwright";
 
 /**
  * FE-58 GĐ3 — Tổng quan: đường xu hướng trên thẻ KPI + thẻ "Việc cần làm hôm nay".
@@ -97,5 +98,77 @@ test.describe("FE-58 GĐ3 — Tổng quan", () => {
     await expect(card.getByRole("link", { name: /Tài liệu chờ bạn duyệt/ })).toHaveCount(0);
     await page.waitForLoadState("networkidle");
     expect(pendingCalls).toBe(0);
+  });
+
+  // FE-66: thẻ chào nền teal + ô icon tròn + biểu đồ cam. Quét axe cả sáng/tối với số liệu THẬT (có mục việc, có cột biểu đồ),
+  // vì quét a11y.spec.ts chạy trên DB trống nên không thấy các dòng việc và viên số.
+  for (const mode of ["sáng", "tối"] as const) {
+    test(`FE-66 — màu thẻ chào/biểu đồ đạt tương phản WCAG AA (${mode})`, async ({ page }) => {
+      await mockOverview(page, { pending: 3, warranty: 5, maintenance: 2, calibration: 1, overdue: 2 });
+      await page.goto("/app");
+      await expect(page.getByRole("region", { name: "Việc cần làm hôm nay" })).toBeVisible();
+      if (mode === "tối") {
+        await page.getByRole("button", { name: "Chuyển sang giao diện tối" }).click();
+        await expect(page.locator("html")).toHaveClass(/dark/);
+      }
+      await page.waitForLoadState("networkidle");
+      const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      const contrast = results.violations.filter((v) => v.id === "color-contrast");
+      expect(contrast.map((v) => v.nodes.map((n) => n.html.slice(0, 120)))).toEqual([]);
+    });
+  }
+
+  // FE-67: một bộ widget + ô chọn phạm vi (trước đây khối "Xem theo khoa/phòng khác" vẽ lại cả dashboard lần hai).
+  test("FE-67 — chọn khoa đổi CHÍNH bộ widget, không còn khối thứ hai; bấm thanh xếp hạng cũng chọn khoa", async ({ page }) => {
+    await mockOverview(page, { pending: 0, warranty: 0, maintenance: 0, calibration: 0, overdue: 0 });
+    const emptyMonths: unknown[] = [];
+    await page.route(`${API}/dashboard/admin-summary`, (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          data: {
+            totalDocuments: 128, totalProposals: 70, totalReports: 58, totalDepartments: 12, totalUsers: 45,
+            proposalsByMonth: emptyMonths, reportsByMonth: emptyMonths,
+            documentsByDepartment: [{ departmentId: "d1", departmentName: "Khoa Nội tổng hợp", count: 9 }],
+            recentDocuments: [],
+          },
+        },
+      }),
+    );
+    // Regex, KHÔNG dùng glob `**/api/departments*`: glob đó khớp cả file nguồn `/src/api/departments.api.ts` do dev server phục vụ.
+    await page.route(/\/api\/departments(\?|$)/, (route) =>
+      route.fulfill({ json: { success: true, data: [{ _id: "d1", code: "KNTH", name: "Khoa Nội tổng hợp" }], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 } } }),
+    );
+    await page.route(`${API}/dashboard/department/d1`, (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          data: {
+            totalDocuments: 84, totalProposals: 64, totalReports: 20, totalUsers: 3,
+            proposalsByMonth: emptyMonths, reportsByMonth: emptyMonths,
+            recentDocuments: [{ _id: "doc1", documentCode: "PR-KNTH-2026-0001", title: "Giấy đề xuất thay mực", category: "PROPOSAL", workflowStatus: "completed", createdAt: "2026-09-24T00:00:00.000Z", createdBy: { fullName: "ADMIN" } }],
+          },
+        },
+      }),
+    );
+    await page.goto("/app");
+
+    const scope = page.getByLabel("Phạm vi số liệu");
+    await expect(scope).toHaveValue("");
+    await expect(scope.locator("option").first()).toHaveText("Toàn hệ thống");
+    await expect(page.getByText("Xem theo khoa/phòng khác")).toHaveCount(0);
+    await expect(page.getByText("Khoa/Phòng", { exact: true }).first()).toBeVisible(); // thẻ KPI toàn hệ thống
+
+    // Bấm tên khoa trong thanh xếp hạng → chọn khoa, bộ widget đổi sang số liệu khoa.
+    await page.getByRole("button", { name: "Khoa Nội tổng hợp" }).click();
+    await expect(scope).toHaveValue("d1");
+    await expect(page.getByText("84", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Tài liệu mới nhất/ })).toHaveCount(1); // chỉ MỘT khối, không lặp
+    await expect(page.getByRole("columnheader", { name: "Khoa/Phòng" })).toHaveCount(0); // cột Khoa/Phòng bị bỏ khi đã chọn khoa
+    await expect(page.getByRole("columnheader", { name: "Loại" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Về toàn hệ thống" }).click();
+    await expect(scope).toHaveValue("");
+    await expect(page.getByText("128", { exact: true })).toBeVisible();
   });
 });

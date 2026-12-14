@@ -130,7 +130,8 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
 
     // Giấy mua sắm/dự trù không có biên bản → không có nút.
     await page.goto(`/app/documents/${procurementId}`);
-    await expect(page.getByRole("heading", { name: "Biên bản liên quan" })).toBeVisible();
+    // FE-62: "Biên bản" là tab ở cột phải (trước đây là khối riêng có tiêu đề "Biên bản liên quan").
+    await page.getByRole("tab", { name: /^Biên bản/ }).click();
     await expect(page.getByText("Chưa có biên bản nào tham chiếu tới đề xuất này.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Lập biên bản" })).toHaveCount(0);
 
@@ -168,7 +169,12 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     await paper.screenshot({ path: testInfo.outputPath("10-bien-ban-vua-lap.png") });
 
     // Quay lại giấy đề xuất: biên bản hiện trong danh sách, nút lập biên bản ẩn (mỗi đề xuất 1 biên bản).
-    await page.goto(`/app/documents/${inkId}`);
+    // FE-62: trang biên bản có nút về thẳng giấy đề xuất mà nó tham chiếu (cả liên kết ở thẻ tóm tắt).
+    const backLink = page.getByRole("link", { name: "Về giấy đề xuất" });
+    await expect(backLink).toHaveAttribute("href", `/app/documents/${inkId}`);
+    await backLink.click();
+    await expect(page).toHaveURL(new RegExp(`/app/documents/${inkId}$`));
+    await page.getByRole("tab", { name: /^Biên bản/ }).click(); // FE-62: "Biên bản" là tab ở cột phải
     await expect(page.getByRole("button", { name: /Biên bản xác nhận tình trạng thiết bị/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Lập biên bản" })).toHaveCount(0);
 
@@ -423,7 +429,9 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     await dialog.getByRole("button", { name: "Lưu thay đổi" }).click();
     await expect(dialog).toHaveCount(0);
 
-    const content = page.locator("div", { has: page.getByRole("heading", { name: "Nội dung", exact: true }) }).last();
+    // FE-62: tài liệu có bản giấy thì mặc định mở tab "Bản giấy"; chuyển sang tab "Nội dung" để kiểm khối dữ liệu.
+    await page.getByRole("tab", { name: "Nội dung" }).click();
+    const content = page.locator("#doc-content");
     await expect(content.getByText(`Địa điểm: khoa MG-${suffix}`)).toBeVisible();
     await expect(content.getByText(`Bà Hồ Thị Thu Lan - đại diện khoa MG-${suffix}`)).toBeVisible();
     await expect(content.getByText("Tên thiết bị: Hộp mực")).toBeVisible();
@@ -459,7 +467,9 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     await page.getByRole("button", { name: "Tạo mới" }).click();
 
     await page.waitForURL(/\/app\/documents\/[a-f0-9]{24}$/);
-    const content = page.locator("div", { has: page.getByRole("heading", { name: "Nội dung", exact: true }) }).last();
+    // FE-62: tài liệu có bản giấy thì mặc định mở tab "Bản giấy"; chuyển sang tab "Nội dung" để kiểm khối dữ liệu.
+    await page.getByRole("tab", { name: "Nội dung" }).click();
+    const content = page.locator("#doc-content");
     await expect(content.getByRole("columnheader", { name: "Tình trạng" })).toBeVisible();
     await expect(content.getByRole("cell", { name: "Máy in HP 107a" })).toBeVisible();
     await expect(content.getByRole("cell", { name: "Hết mực" })).toBeVisible();
@@ -481,9 +491,9 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     await expect(content.getByRole("cell", { name: "Hết mực, in mờ" })).toBeVisible();
     await expect(content.getByText("Bộ phận công nghệ thông tin")).toBeVisible();
 
-    // 404 DỰ KIẾN, có từ trước FE-48: trang chi tiết hỏi workflow của tài liệu chưa gửi duyệt
-    // (`GET /api/workflows/document/:id` → 404 "chưa được submit workflow nào"); trình duyệt
-    // in kèm 1 dòng console "Failed to load resource ... 404". Mọi lỗi HTTP khác vẫn làm test đỏ.
+    // 404 DỰ KIẾN với backend cũ (trước DEV-154): trang chi tiết hỏi workflow của tài liệu chưa gửi duyệt
+    // (`GET /api/workflows/document/:id` → 404 "chưa được submit workflow nào"); từ DEV-154 trả 200 `data: null` nên
+    // không còn 404 này, bộ lọc giữ lại vô hại. Mọi lỗi HTTP khác vẫn làm test đỏ.
     const isExpectedWorkflow404 = (r: string) => /^404 GET .*\/api\/workflows\/document\/[a-f0-9]{24}$/.test(r);
     expect(failedRequests.filter((r) => !isExpectedWorkflow404(r))).toEqual([]);
     expect(consoleErrors.filter((e) => !/Failed to load resource: .*status of 404/.test(e))).toEqual([]);
@@ -654,6 +664,7 @@ test.describe("Tài liệu — giấy đề xuất theo mẫu giấy (FE-48)", (
     expect(saved.meta.inspectionResult).toBe("Hỏng trống từ, cần thay");
     expect(saved.meta.inspectedDevices).toEqual([`Máy in ${tag} B`]);
     expect(saved.meta.location).toBe(`Khoa MG-${suffix}`);
+    await page.getByRole("tab", { name: /^Biên bản/ }).click(); // FE-62: "Biên bản" là tab ở cột phải
     await expect(page.getByRole("button", { name: /Biên bản xác nhận tình trạng thiết bị/ })).toBeVisible();
 
     // Giấy sửa chữa: biên bản kiểm tra hư hỏng; thiết bị bị lỗi nhập ở biên bản → KHÔNG lưu gì (kiểm trước khi lưu giấy).

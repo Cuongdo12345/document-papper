@@ -147,6 +147,15 @@ export const MODULE_DESCRIPTIONS: Record<string, ModuleDescription> = {
       "Đối chiếu cuối tháng giấy đề xuất ↔ dòng bảng kê (DEV-133 đợt 6)",
     ],
   },
+  signatures: {
+    description:
+      "Thư viện chữ ký khoa/phòng (DEV-145): ảnh chữ ký cắt từ bản scan, mỗi chữ ký thuộc một khoa/phòng và một vai trò ký; giấy đề xuất chọn chữ ký để in lên PDF.",
+    features: [
+      "Nhập chữ ký (ảnh PNG, chống trùng), ẩn/hiện, sửa tên; ảnh chỉ lấy qua API có xác thực",
+      "Gán chữ ký vào ô ký của giấy đề xuất: chỉ chữ ký của khoa mình; ô trưởng khoa cần quyền riêng; ghi nhật ký ai gán gì",
+      "Chữ ký đã gán in ở bản giấy trên web và file PDF xuất",
+    ],
+  },
   vendors: {
     description: "Quản lý nhà cung cấp (Vendor) và hợp đồng bảo trì (Contract) gắn với tài sản, kèm cảnh báo hợp đồng sắp hết hạn.",
     features: [

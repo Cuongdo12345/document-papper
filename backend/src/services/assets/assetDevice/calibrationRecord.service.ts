@@ -14,6 +14,8 @@ import ApiError from "../../../shared/errors/ApiError";
 import { Upload } from "../../../models/uploadFiles/upload.model";
 import { withTransaction } from "../../../shared/utils/withTransaction";
 import { resolveUploadedFilePath } from "../../../shared/utils/uploadStorage.util";
+import { logger } from "../../../shared/logger/logger";
+import { decodeUploadFileName } from "../../../shared/utils/uploadFileName.util";
 
 const CALIBRATION_RECORD_POPULATE = {
   path: "recordedBy",
@@ -121,7 +123,7 @@ export const createCalibrationRecordService = async (
       payload.calibratedAt <= profile.lastCalibrationDate
     ) {
       throw ApiError.conflict(
-        `calibratedAt (${payload.calibratedAt.toISOString()}) phải mới hơn lần kiểm định gần nhất đã ghi nhận (${profile.lastCalibrationDate.toISOString()}). Nếu cần bổ sung/sửa 1 bản ghi kiểm định trong quá khứ, hãy dùng chức năng sửa trực tiếp bản ghi đó (chưa có ở Giai đoạn 2 — cần bổ sung riêng nếu có nhu cầu), không tạo bản ghi mới.`,
+        `calibratedAt (${payload.calibratedAt.toISOString()}) phải mới hơn lần kiểm định gần nhất đã ghi nhận (${profile.lastCalibrationDate.toISOString()}). Hiện chưa có chức năng sửa/xoá bản ghi kiểm định — nếu cần bổ sung bản ghi trong quá khứ hoặc sửa bản ghi nhập nhầm, hãy liên hệ quản trị viên.`,
       );
     }
 
@@ -158,7 +160,7 @@ export const createCalibrationRecordService = async (
         const [uploadDoc] = await Upload.create(
           [
             {
-              fileName: certificateFile.originalname,
+              fileName: decodeUploadFileName(certificateFile.originalname),
               fileUrl: `/uploads/${certificateFile.filename}`,
               fileSize: certificateFile.size,
               mimeType: certificateFile.mimetype,
@@ -207,7 +209,7 @@ export const createCalibrationRecordService = async (
           // Best-effort — không throw lỗi dọn file, chỉ log để không che
           // mất lỗi GỐC (lý do thật khiến request thất bại) bằng 1 lỗi phụ
           // (dọn file thất bại) ít quan trọng hơn.
-          console.error(
+          logger.error(
             `[calibrationRecord] Không xoá được file mồ côi "${certificateFile.path}":`,
             unlinkErr,
           );
@@ -392,7 +394,7 @@ export const updateCalibrationCertificateService = async (
         const [uploadDoc] = await Upload.create(
           [
             {
-              fileName: certificateFile.originalname,
+              fileName: decodeUploadFileName(certificateFile.originalname),
               fileUrl: `/uploads/${certificateFile.filename}`,
               fileSize: certificateFile.size,
               mimeType: certificateFile.mimetype,
@@ -433,7 +435,7 @@ export const updateCalibrationCertificateService = async (
     if (certificateFile && !committed) {
       fs.unlink(certificateFile.path, (unlinkErr) => {
         if (unlinkErr) {
-          console.error(
+          logger.error(
             `[calibrationRecord] Không xoá được file mồ côi "${certificateFile.path}":`,
             unlinkErr,
           );

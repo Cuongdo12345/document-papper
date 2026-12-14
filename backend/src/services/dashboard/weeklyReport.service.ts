@@ -18,6 +18,7 @@ import { sendMail } from "../../shared/utils/mailer";
 import { buildWeeklyReportEmail } from "../../shared/helpers/weeklyReport.template";
 import { adminDashboardSummaryService, departmentDashboardService } from "./dashboard.service";
 import { getPendingApprovalsForRole } from "../documents/workflow.service";
+import { logger } from "../../shared/logger/logger";
 
 /** Đúng 2 role user chỉ định trong mô tả gốc B7 — KHÔNG tự ý thêm DIEU_DUONG_TRUONG dù cùng permission set với TRUONG_KHOA. */
 const WEEKLY_REPORT_ROLE_NAMES = ["BAN_GIAM_DOC", "TRUONG_KHOA"] as const;
@@ -30,7 +31,7 @@ const WEEKLY_REPORT_ROLE_NAMES = ["BAN_GIAM_DOC", "TRUONG_KHOA"] as const;
 export const sendWeeklyReportsService = async () => {
   const roles = await Role.find({ name: { $in: WEEKLY_REPORT_ROLE_NAMES } }).select("_id name");
   if (roles.length === 0) {
-    console.warn(
+    logger.warn(
       `[weeklyReport] Không tìm thấy role nào trong [${WEEKLY_REPORT_ROLE_NAMES.join(", ")}] trong DB — bỏ qua.`,
     );
     return { sent: 0, failed: 0, skipped: 0 };
@@ -47,7 +48,7 @@ export const sendWeeklyReportsService = async () => {
     .populate("department", "name");
 
   if (users.length === 0) {
-    console.warn("[weeklyReport] Không có user nào đang bật nhận báo cáo tuần (đủ điều kiện) — bỏ qua.");
+    logger.warn("[weeklyReport] Không có user nào đang bật nhận báo cáo tuần (đủ điều kiện) — bỏ qua.");
     return { sent: 0, failed: 0, skipped: 0 };
   }
 
@@ -68,15 +69,17 @@ export const sendWeeklyReportsService = async () => {
     // TRUONG_KHOA chưa gán khoa/phòng — không có phạm vi để báo cáo, bỏ qua
     // (không phải lỗi hệ thống, ghi log để biết cần cấu hình lại user đó).
     if (!isOrgWide && !user.department) {
-      console.warn(`[weeklyReport] User ${user._id} (TRUONG_KHOA) chưa gán khoa/phòng — bỏ qua.`);
+      logger.warn(`[weeklyReport] User ${user._id} (TRUONG_KHOA) chưa gán khoa/phòng — bỏ qua.`);
       skipped++;
       continue;
     }
 
     try {
       const [summary, pendingResult] = await Promise.all([
-        isOrgWide ? adminDashboardSummaryService() : departmentDashboardService((user.department as any)._id),
-        getPendingApprovalsForRole(roleName, { limit: 1 }),
+        isOrgWide
+          ? adminDashboardSummaryService({ fromStartOfYear: true })
+          : departmentDashboardService((user.department as any)._id, { fromStartOfYear: true }),
+        getPendingApprovalsForRole(roleName, { limit: 1 }, (user.department as any)?._id),
       ]);
 
       const { subject, html, text } = buildWeeklyReportEmail({
@@ -94,7 +97,7 @@ export const sendWeeklyReportsService = async () => {
     } catch (err) {
       // KHÔNG throw — 1 user gửi lỗi (SMTP tạm thời, department bị xoá giữa
       // chừng...) không được chặn các user còn lại trong cùng lượt gửi.
-      console.error(`[weeklyReport] Gửi báo cáo tuần thất bại cho user ${user._id}:`, err);
+      logger.error(`[weeklyReport] Gửi báo cáo tuần thất bại cho user ${user._id}:`, err);
       failed++;
     }
   }

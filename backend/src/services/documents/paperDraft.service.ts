@@ -14,6 +14,8 @@ import { canCreateInDepartment } from "./documents.scope";
 import { findActiveReportForProposal, findProposalIdsWithActiveReports } from "./documents.query";
 import { buildPaperModel, getProposalRows, type PaperModel } from "./documentForm.template";
 import { hasPrinterPartRow, suggestProposalHints, type ProposalHint } from "./proposalTypeHints";
+import { allowedSignatureSlots } from "../../shared/constants/documentForms";
+import { applySignaturesToMeta, loadPaperSignatureImages, type PaperSignatureImages } from "../signatures/signatures.service";
 
 export interface PaperDraftInput {
   category: DocumentCategory;
@@ -29,6 +31,10 @@ export interface PaperDraftInput {
   callerDepartment?: any;
   isAdmin: boolean;
   canCreateAllDepartments: boolean;
+  /** DEV-145 — người gọi + quyền gán chữ ký, để kiểm `meta.signatures` đúng luật như lúc lưu thật. */
+  userId?: any;
+  canAttachHeadSignature?: boolean;
+  canAttachAnyDepartmentSignature?: boolean;
 }
 
 export interface DraftDocumentRef {
@@ -112,12 +118,34 @@ export const buildPaperDraftService = async (input: PaperDraftInput): Promise<Pa
   }
 
   const meta = (input.meta ?? {}) as Record<string, any>;
+
+  // DEV-145: giấy đề xuất đang gõ có thể đã chọn chữ ký — kiểm quyền đúng như lúc lưu rồi nạp ảnh để xem trước. Không kiểm
+  // thì xem trước thành đường vòng đọc ảnh chữ ký của khoa khác.
+  let signatureImages: PaperSignatureImages = {};
+  const allowedSlots = allowedSignatureSlots(subType);
+  if ("signatures" in meta && allowedSlots.length > 0) {
+    const { signatures } = await applySignaturesToMeta({
+      allowedSlots,
+      incoming: meta.signatures,
+      caller: {
+        userId: input.userId,
+        isAdmin: input.isAdmin,
+        department: input.callerDepartment,
+        canAttachHead: input.canAttachHeadSignature === true,
+        canAttachAnyDepartment: input.canAttachAnyDepartmentSignature === true,
+      },
+      documentDepartmentId: department,
+    });
+    signatureImages = await loadPaperSignatureImages({ signatures });
+  }
+
   const paper = buildPaperModel({
     subType,
     createdAt,
     meta,
     department: dept as any,
     referencedProposalMeta,
+    signatureImages,
   });
   if (!paper) throw ApiError.badRequest("Loại tài liệu này không có bản giấy");
 

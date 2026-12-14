@@ -25,6 +25,7 @@ import {
   POLICY_CREATE_WHITELIST,
   pickWhitelisted,
 } from "./rbac.constants";
+import { logger } from "../../shared/logger/logger";
 
 /**
  * Helper: clear permission cache cho TẤT CẢ user đang thuộc một role.
@@ -197,7 +198,7 @@ export const updatePermissionService = async (id: any, payload: any) => {
       );
     })
     .catch((err) => {
-      console.error(
+      logger.error(
         "[rbac.service] Notify RBAC_CHANGED sau updatePermissionService thất bại:",
         err,
       );

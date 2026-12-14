@@ -182,7 +182,14 @@ export function DataTable<T>({
               return (
                 <th
                   key={col.key}
-                  className={cn(col.wrap ? "min-w-40" : "whitespace-nowrap", "px-4 py-3", col.hideBelow && HIDE_BELOW_CLASS[col.hideBelow], isSortable && "cursor-pointer select-none", col.className)}
+                  className={cn(
+                    col.wrap ? "min-w-40" : "whitespace-nowrap",
+                    "px-4 py-3",
+                    col.hideBelow && HIDE_BELOW_CLASS[col.hideBelow],
+                    // [FE-59] Cột sắp xếp được: chữ đậm màu lên + mũi tên rõ dần khi rê chuột (mũi tên chưa chọn mờ 40% → 80%).
+                    isSortable && "group/sort cursor-pointer select-none transition-colors hover:text-foreground",
+                    col.className,
+                  )}
                   onClick={isSortable ? () => onSortChange!(key) : undefined}
                 >
                   <span className="inline-flex items-center gap-1">
@@ -195,7 +202,7 @@ export function DataTable<T>({
                           <ArrowDown className="size-3.5" aria-hidden="true" />
                         )
                       ) : (
-                        <ArrowUpDown className="size-3.5 opacity-40" aria-hidden="true" />
+                        <ArrowUpDown className="size-3.5 opacity-40 transition-opacity group-hover/sort:opacity-80" aria-hidden="true" />
                       ))}
                   </span>
                 </th>
@@ -216,7 +223,8 @@ export function DataTable<T>({
               data-active={activeRowId === keyExtractor(row) ? "true" : undefined}
               onClick={onRowClick ? (e) => !(e.target as HTMLElement).closest("a,button,input,label,select,textarea") && onRowClick(row) : undefined}
               className={cn(
-                "group/row transition-colors hover:bg-accent/40 data-[active=true]:bg-accent/60 data-[active=true]:shadow-[inset_3px_0_0_var(--primary)]",
+                // [FE-59] Rê chuột: nền teal nhạt + vạch teal 3px (mờ 35%) trượt vào mép trái; dòng đang xem nhanh giữ vạch đậm 100%.
+                "group/row transition-[background-color,box-shadow] hover:bg-accent/40 hover:shadow-[inset_3px_0_0_color-mix(in_oklab,var(--primary)_35%,transparent)] data-[active=true]:bg-accent/60 data-[active=true]:shadow-[inset_3px_0_0_var(--primary)]",
                 onRowClick && "cursor-pointer",
               )}
             >
@@ -240,7 +248,7 @@ export function DataTable<T>({
                 // [FE-58 GĐ4] Nút chỉ có biểu tượng (có aria-label) hiện nền/màu chủ đạo nhạt khi rê chuột hoặc focus — áp tập trung ở đây.
                 // [GĐ8] Cột ghim mép phải + nút LUÔN hiện (GĐ7 từng làm mờ hẳn tới khi rê chuột → khi cột nằm ngoài màn hình người dùng không thấy nút nào).
                 // Nền đặc theo trạng thái dòng (thường / rê chuột / đang xem nhanh) vì ô ghim không được trong suốt.
-                <td className="sticky right-0 z-[1] whitespace-nowrap bg-card px-4 py-3 text-right group-hover/row:bg-[color-mix(in_oklab,var(--accent)_40%,var(--card))] group-data-[active=true]/row:bg-[color-mix(in_oklab,var(--accent)_60%,var(--card))] group-data-[overflow=true]/table:shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.18)] [&_button[aria-label]:focus-visible]:bg-primary/10 [&_button[aria-label]:hover]:bg-primary/10 [&_button[aria-label]:hover]:text-primary">
+                <td className="sticky right-0 z-[1] whitespace-nowrap bg-card px-4 py-3 text-right group-hover/row:bg-[color-mix(in_oklab,var(--accent)_40%,var(--card))] group-data-[active=true]/row:bg-[color-mix(in_oklab,var(--accent)_60%,var(--card))] group-data-[overflow=true]/table:shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.18)] [&_button[aria-label]]:transition-[color,background-color,scale] [&_button[aria-label]:focus-visible]:bg-primary/10 [&_button[aria-label]:hover]:bg-primary/10 [&_button[aria-label]:hover]:text-primary motion-safe:[&_button[aria-label]:hover]:scale-105 motion-safe:[&_button[aria-label]:active]:scale-[0.97]">
                   {rowActions(row)}
                 </td>
               )}

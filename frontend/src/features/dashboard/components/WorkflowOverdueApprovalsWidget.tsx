@@ -13,7 +13,7 @@ const columns: DataTableColumn<OverdueApprovalItem>[] = [
     header: "Tài liệu",
     className: "max-w-56 truncate",
     render: (row) => (
-      <Link to={`/app/documents/${row.documentId}`} className="font-medium text-foreground hover:underline" title={row.documentTitle}>
+      <Link to={`/app/documents/${row.documentId}`} className="font-medium text-foreground link-hover" title={row.documentTitle}>
         {row.documentCode} — {row.documentTitle}
       </Link>
     ),

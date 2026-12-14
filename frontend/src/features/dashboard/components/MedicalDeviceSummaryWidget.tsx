@@ -58,7 +58,7 @@ export function MedicalDeviceSummaryWidget() {
               type="button"
               onClick={() => setOpenClass(cls.deviceClass)}
               aria-label={`Xem ${cls.count} thiết bị y tế ${config.label}`}
-              className="flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-sm transition-colors hover:border-primary/40 hover:bg-accent"
+              className="flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-sm hover-raise hover:border-primary/40 hover:bg-accent"
             >
               <StatusBadge variant={config.variant}>{config.label}</StatusBadge>
               <span className="font-medium text-foreground">{cls.count}</span>

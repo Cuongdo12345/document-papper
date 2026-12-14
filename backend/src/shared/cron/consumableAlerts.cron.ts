@@ -6,6 +6,7 @@
 
 import cron from "node-cron";
 import { runConsumableAlertsService } from "../../services/inventory/consumableAlerts.service";
+import { logger } from "../logger/logger";
 
 /**
  * Giờ chạy: 08:15 sáng mỗi ngày (giờ server) — SAU cron Asset (08:00),
@@ -18,16 +19,16 @@ export const registerConsumableAlertsCron = () => {
   cron.schedule(
     CONSUMABLE_ALERTS_CRON_SCHEDULE,
     async () => {
-      console.log("[cron] Bắt đầu kiểm tra cảnh báo tồn kho thấp...");
+      logger.info("[cron] Bắt đầu kiểm tra cảnh báo tồn kho thấp...");
       try {
         const result = await runConsumableAlertsService();
-        console.log(
+        logger.info(
           `[cron] Hoàn tất — kiểm tra ${result.lowStock.checked} vật tư, cảnh báo ${result.lowStock.notified}.`,
         );
       } catch (err) {
         // KHÔNG throw — cùng lý do đã giải thích ở assetAlerts.cron.ts:
         // 1 lần cron lỗi không được làm crash cả server.
-        console.error("[cron] Lỗi khi chạy kiểm tra cảnh báo tồn kho thấp:", err);
+        logger.error("[cron] Lỗi khi chạy kiểm tra cảnh báo tồn kho thấp:", err);
       }
     },
     {
@@ -35,7 +36,7 @@ export const registerConsumableAlertsCron = () => {
     },
   );
 
-  console.log(
+  logger.info(
     `[cron] Đã đăng ký cron cảnh báo tồn kho thấp (lịch: "${CONSUMABLE_ALERTS_CRON_SCHEDULE}", timezone: Asia/Ho_Chi_Minh).`,
   );
 };

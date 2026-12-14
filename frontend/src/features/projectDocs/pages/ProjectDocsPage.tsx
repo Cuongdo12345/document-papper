@@ -50,7 +50,7 @@ export function ProjectDocsPage() {
                   href={docQuery.data.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="mb-4 inline-block text-xs text-muted-foreground underline-offset-2 hover:text-primary hover:underline"
+                  className="mb-4 inline-block text-xs text-muted-foreground underline-offset-2 hover:text-primary link-hover"
                 >
                   Xem trên GitHub — {docQuery.data.path}
                 </a>

@@ -20,7 +20,10 @@ import { objectId } from "../common.dto";
  */
 export const CreateCalibrationRecordDTO = z
   .object({
-    calibratedAt: z.coerce.date(),
+    // DEV-152 (L5-03): ngày kiểm định không ở tương lai (chừa 1 ngày bù múi giờ) — gõ nhầm năm làm kẹt cả hồ sơ vì không có route sửa/xoá bản ghi.
+    calibratedAt: z.coerce.date().refine((d) => d.getTime() <= Date.now() + 24 * 60 * 60 * 1000, {
+      message: "Ngày kiểm định không được ở tương lai",
+    }),
     calibratedBy: z
       .string()
       .trim()

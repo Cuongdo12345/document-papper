@@ -11,7 +11,9 @@ import { catchAsync } from "../../shared/utils/catchAsync";
    EXPORT PDF (Roadmap B5)
 =============================== */
 export const exportDocumentPdf = catchAsync(async (req: Request, res: Response) => {
-  const { buffer, fileName } = await exportDocumentPdfService(req.params.id, req.user!._id);
+  // [DEV-143] `?withReports=false` = chỉ tờ giấy, không in kèm biên bản; mặc định (kể cả giá trị lạ) vẫn kèm.
+  const includeReports = req.query?.withReports !== "false";
+  const { buffer, fileName } = await exportDocumentPdfService(req.params.id, req.user!._id, { includeReports });
 
   res.setHeader("Content-Type", "application/pdf");
   // ⚠️ SỬA BUG (user báo qua ảnh chụp Network tab, 2026-09-18): `fileName` là
@@ -69,6 +71,10 @@ export const getPaperDraft = catchAsync(async (req: Request, res: Response) => {
     callerDepartment: req.user!.department,
     isAdmin: req.user!.role.isSystemRole === true,
     canCreateAllDepartments: userPermissions.includes(PERMISSIONS.DOCUMENT_CREATE_ALL_DEPARTMENTS),
+    // DEV-145: để kiểm chữ ký đã chọn trong `meta.signatures` đúng luật như lúc lưu.
+    userId: req.user!._id,
+    canAttachHeadSignature: userPermissions.includes(PERMISSIONS.SIGNATURE_ATTACH_HEAD),
+    canAttachAnyDepartmentSignature: userPermissions.includes(PERMISSIONS.SIGNATURE_ATTACH_ANY_DEPARTMENT),
   });
 
   res.json({

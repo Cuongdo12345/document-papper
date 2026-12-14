@@ -96,7 +96,7 @@ export function ReconcileMatchModal({ part, departmentName, documents, isSaving,
           {visible.length === 0 && <p className="p-3 text-sm text-muted-foreground">Không có giấy cùng khoa trong khoảng ngày đang xét.</p>}
         </div>
         {hiddenCount > 0 && (
-          <button type="button" className="text-xs text-primary hover:underline" onClick={() => setShowAllTypes(true)}>
+          <button type="button" className="text-xs text-primary link-hover" onClick={() => setShowAllTypes(true)}>
             Hiện thêm {hiddenCount} giấy khác loại
           </button>
         )}

@@ -4,6 +4,7 @@ import { Types } from "mongoose";
 import { User } from "../models/users/user.model";
 import { Role } from "../models/rbac/role.model";
 import ApiError from "../shared/errors/ApiError";
+import { logger } from "../shared/logger/logger";
 
 /**
  * AUTHENTICATE (RBAC READY)
@@ -97,7 +98,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     const isExpectedAuthFailure =
       error instanceof ApiError || (error instanceof jwt.JsonWebTokenError && Boolean(process.env.JWT_SECRET));
     if (!isExpectedAuthFailure) {
-      console.error("[authenticate] Lỗi xác thực:", error);
+      logger.error("[authenticate] Lỗi xác thực:", error);
     }
     next(ApiError.unauthorized("Token không hợp lệ"));
   }

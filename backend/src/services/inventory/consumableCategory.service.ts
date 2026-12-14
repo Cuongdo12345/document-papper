@@ -105,15 +105,28 @@ export const updateConsumableCategoryService = async (id: any, payload: any) => 
 
   const safePayload: Record<string, unknown> = {};
   if (payload.name !== undefined) safePayload.name = payload.name;
-  if (payload.parentCategory !== undefined) safePayload.parentCategory = payload.parentCategory;
+  // DEV-153 (F6-01): `null`/"" = bỏ nhóm cha (đưa về nhóm gốc).
+  if (payload.parentCategory !== undefined) safePayload.parentCategory = payload.parentCategory || null;
 
   if (safePayload.parentCategory) {
-    if (safePayload.parentCategory === id) {
+    if (String(safePayload.parentCategory) === String(id)) {
       throw ApiError.badRequest("Nhóm không thể là cha của chính nó");
     }
     const parentExists = await ConsumableCategory.findOne({ _id: safePayload.parentCategory, isActive: true });
     if (!parentExists) {
       throw ApiError.badRequest("Nhóm cha không tồn tại");
+    }
+    // DEV-153 (L6-07a): đi ngược lên từ cha mới — gặp lại chính nhóm này tức là đang chọn nhóm con/cháu làm cha (vòng A↔B),
+    // giống `assertValidParent` của nhóm tài sản.
+    const visited = new Set<string>();
+    let cursor: any = (parentExists as any).parentCategory;
+    while (cursor && !visited.has(String(cursor))) {
+      if (String(cursor) === String(id)) {
+        throw ApiError.badRequest("Không thể chọn nhóm con/cháu của chính nó làm nhóm cha");
+      }
+      visited.add(String(cursor));
+      const next: any = await ConsumableCategory.findById(cursor).select("parentCategory").lean();
+      cursor = next?.parentCategory;
     }
   }
 

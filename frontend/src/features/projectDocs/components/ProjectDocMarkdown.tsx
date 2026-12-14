@@ -18,7 +18,7 @@ const components: Components = {
   h4: ({ children }) => <h4 className="mt-4 mb-2 text-base font-semibold text-foreground">{children}</h4>,
   p: ({ children }) => <p className="mb-3 text-sm leading-relaxed text-foreground">{children}</p>,
   a: ({ children, href }) => (
-    <a href={href} target="_blank" rel="noreferrer" className="text-primary underline-offset-2 hover:underline">
+    <a href={href} target="_blank" rel="noreferrer" className="text-primary underline-offset-2 link-hover">
       {children}
     </a>
   ),

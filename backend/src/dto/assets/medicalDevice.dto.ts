@@ -26,10 +26,13 @@ export const CreateMedicalDeviceProfileDTO = z.object({
  * đoạn 2), không cho client tự set tuỳ ý qua PUT thường. Cùng nguyên tắc
  * `ASSET_UPDATE_WHITELIST` đã áp dụng xuyên suốt module Asset.
  */
+// DEV-152 (L5-10): `registrationNumber`/`licenseExpiredAt` nhận ""/null = xoá giá trị (service `$unset`).
+const emptyToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
+
 export const UpdateMedicalDeviceProfileDTO = z.object({
   deviceClass: z.nativeEnum(MedicalDeviceClass).optional(),
-  registrationNumber: z.string().trim().optional(),
-  licenseExpiredAt: z.coerce.date().optional(),
+  registrationNumber: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
+  licenseExpiredAt: z.preprocess(emptyToNull, z.coerce.date().nullable().optional()),
   requiresCalibration: z.boolean().optional(),
   calibrationIntervalMonths: z.coerce.number().int().min(1).optional(),
   operatorCertificateRequired: z.boolean().optional(),

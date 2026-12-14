@@ -28,3 +28,18 @@ export const uploadExcel = multer({
   fileFilter,
 });
 
+
+// DEV-145 (2026-12-11): ảnh chữ ký (PNG đã cắt ở trình duyệt). Chỉ lọc sơ bộ theo đuôi/mimetype client khai; nội dung thật
+// (magic bytes PNG, kích thước) được kiểm lại ở `signatures.service.ts` — không tin mimetype từ client.
+const SIGNATURE_MAX_FILE_SIZE = 400 * 1024;
+
+export const uploadSignatureImage = multer({
+  storage,
+  limits: { fileSize: SIGNATURE_MAX_FILE_SIZE, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (path.extname(file.originalname).toLowerCase() !== ".png" || file.mimetype !== "image/png") {
+      return cb(ApiError.badRequest("Ảnh chữ ký phải là file PNG"));
+    }
+    cb(null, true);
+  },
+});

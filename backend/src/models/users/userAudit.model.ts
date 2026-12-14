@@ -38,7 +38,22 @@ const UserAuditSchema = new Schema<IUserAudit>(
         "DISABLE_2FA",
         "RESET_2FA",
         // Roadmap C2 (Quản lý phiên đăng nhập, DEV-069, 2026-09-19).
-        "REVOKE_SESSION"
+        "REVOKE_SESSION",
+        // DEV-145 (2026-12-11) — thư viện chữ ký khoa/phòng: nhập, sửa, ẩn/xoá và GÁN chữ ký vào giấy (ai chọn chữ ký nào).
+        "SIGNATURE_UPLOAD",
+        "SIGNATURE_UPDATE",
+        "SIGNATURE_DELETE",
+        "SIGNATURE_ATTACH",
+        // DEV-151 (2026-12-13) — bảng kê công nợ + đối chiếu: ai nhập / xác nhận / huỷ xác nhận / xoá nháp / sửa dòng /
+        // ghép tay / chốt / huỷ chốt (huỷ xác nhận và huỷ chốt xoá tên người xác nhận/chốt cũ ở bảng kê, nên nhật ký là nơi giữ dấu vết).
+        "STATEMENT_IMPORT",
+        "STATEMENT_CONFIRM",
+        "STATEMENT_UNCONFIRM",
+        "STATEMENT_DELETE",
+        "STATEMENT_LINE_UPDATE",
+        "STATEMENT_RECONCILE_UPDATE",
+        "STATEMENT_RECONCILE_LOCK",
+        "STATEMENT_RECONCILE_UNLOCK"
       ],
       required: true,
     },

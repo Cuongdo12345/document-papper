@@ -137,6 +137,60 @@ describe("documentMeta — formValuesToMeta", () => {
   });
 });
 
+describe("documentMeta — formValuesToMeta giữ tiền đã lưu (DEV-150, F3-01)", () => {
+  // Giấy lập từ bảng kê: 3 × 66.667 nhưng thành tiền lưu 200.000, tổng giấy 200.000 (DEV-138: số đã lưu là chuẩn).
+  const stored = {
+    items: [{ deviceName: "Ổ cứng", quantity: 3, unitPrice: 66667, totalPrice: 200000 }],
+    totalAmount: 200000,
+  };
+
+  it("sửa giấy mà không đổi dòng hàng → giữ nguyên thành tiền và tổng đã lưu, không tính lại SL × đơn giá", () => {
+    const values = metaToFormValues("PROPOSE_PROCUREMENT", stored);
+    expect(formValuesToMeta("PROPOSE_PROCUREMENT", values, stored)).toEqual(stored);
+  });
+
+  it("giấy lưu thành tiền 0 dù đơn giá > 0 (PR-PTCHC-2026-0050) vẫn giữ 0", () => {
+    const zero = { items: [{ deviceName: "Chuyển máy", quantity: 1, unitPrice: 500000, totalPrice: 0 }], totalAmount: 0 };
+    expect(formValuesToMeta("PROPOSE_REPAIR", metaToFormValues("PROPOSE_REPAIR", zero), zero)).toEqual(zero);
+  });
+
+  it("đổi số lượng của dòng đó thì tính lại như cũ; dòng khác không đổi vẫn giữ tiền đã lưu", () => {
+    const two = {
+      items: [
+        { deviceName: "Ổ cứng", quantity: 3, unitPrice: 66667, totalPrice: 200000 },
+        { deviceName: "RAM", quantity: 2, unitPrice: 100, totalPrice: 200 },
+      ],
+      totalAmount: 200200,
+    };
+    const values = metaToFormValues("PROPOSE_PROCUREMENT", two);
+    values.items![0].quantity = 4;
+    const result = formValuesToMeta("PROPOSE_PROCUREMENT", values, two) as { items: { totalPrice: number }[]; totalAmount: number };
+    expect(result.items.map((i) => i.totalPrice)).toEqual([266668, 200]);
+    expect(result.totalAmount).toBe(266868);
+  });
+
+  it("thêm hoặc xoá dòng → tổng cộng lại từ các dòng, không dùng tổng cũ", () => {
+    const values = metaToFormValues("PROPOSE_PROCUREMENT", stored);
+    values.items = [...values.items!, { name: "Cáp", quantity: 2, unitPrice: 50, note: "" }];
+    const added = formValuesToMeta("PROPOSE_PROCUREMENT", values, stored) as { totalAmount: number };
+    expect(added.totalAmount).toBe(200100);
+    const removed = formValuesToMeta("PROPOSE_PROCUREMENT", { ...values, items: [] }, stored) as { totalAmount: number };
+    expect(removed.totalAmount).toBe(0);
+  });
+
+  it("biên bản: linh kiện không đổi giữ tiền đã lưu", () => {
+    const report = { inspectionResult: "x", items: [{ description: "Drum", quantity: 3, unitPrice: 66667, totalPrice: 200000 }], totalAmount: 200000 };
+    const result = formValuesToMeta("CONFIRM_STATUS", metaToFormValues("CONFIRM_STATUS", report), report) as { items: unknown[]; totalAmount: number };
+    expect(result.items).toEqual(report.items);
+    expect(result.totalAmount).toBe(200000);
+  });
+
+  it("lập giấy mới (không có meta cũ) vẫn tính SL × đơn giá", () => {
+    const result = formValuesToMeta("PROPOSE_REPAIR", { items: [{ name: "Máy in", quantity: 2, unitPrice: 100, note: "" }] }) as { totalAmount: number };
+    expect(result.totalAmount).toBe(200);
+  });
+});
+
 describe("documentMeta — metaToFormValues (round-trip với dữ liệu thật)", () => {
   it("🔒 giấy sửa chữa dạng items (từ Excel) mở form sửa KHÔNG mất bảng thiết bị (lỗi trước FE-48)", () => {
     const meta = {

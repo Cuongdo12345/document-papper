@@ -10,6 +10,7 @@
 import { AssetType } from "../../interfaces/assets/asset.interface";
 import { Role } from "../../models/rbac/role.model";
 import { User } from "../../models/users/user.model";
+import { logger } from "../../shared/logger/logger";
 
 export const IT_ROLE_NAME = "IT";
 export const MATERIALS_ROLE_NAME = "PHONG_VAT_TU_TTB";
@@ -28,12 +29,12 @@ export const ALERT_RECIPIENT_ROLES: Record<AssetType, string[]> = {
 export const hasValidAlertRecipients = async (roleNames: string[], logTag: string): Promise<boolean> => {
   const roles = await Role.find({ name: { $in: roleNames } }).select("_id name");
   if (roles.length === 0) {
-    console.warn(`[${logTag}] Không tìm thấy role nào trong [${roleNames.join(", ")}] — bỏ qua cảnh báo để tránh đánh dấu "đã gửi" nhầm.`);
+    logger.warn(`[${logTag}] Không tìm thấy role nào trong [${roleNames.join(", ")}] — bỏ qua cảnh báo để tránh đánh dấu "đã gửi" nhầm.`);
     return false;
   }
   const count = await User.countDocuments({ role: { $in: roles.map((r) => r._id) }, isActive: true });
   if (count === 0) {
-    console.warn(`[${logTag}] Các role [${roleNames.join(", ")}] chưa có user nào đang active — bỏ qua cảnh báo để tránh đánh dấu "đã gửi" nhầm.`);
+    logger.warn(`[${logTag}] Các role [${roleNames.join(", ")}] chưa có user nào đang active — bỏ qua cảnh báo để tránh đánh dấu "đã gửi" nhầm.`);
     return false;
   }
   return true;

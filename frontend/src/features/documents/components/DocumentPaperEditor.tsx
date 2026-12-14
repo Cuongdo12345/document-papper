@@ -1,11 +1,28 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { SignaturePicker } from "@/features/signatures/components/SignaturePicker";
+import { paperSlotLabels } from "@/features/signatures/utils/slotLabels";
+import type { SignaturePick } from "@/types/signature.types";
+import type { SignatureSlot } from "@/types/document.types";
 import { PaperEditSurface } from "@/features/documents/components/PaperEditSurface";
 import { useUpdateDocument } from "@/features/documents/hooks/useUpdateDocument";
 import { initPaperEditState, isPaperEditDirty, paperEditToMeta, type PaperEditState } from "@/features/documents/utils/paperEdit";
 import { parseApiError } from "@/utils/parseApiError";
 import { toast } from "@/stores/toastStore";
 import type { Document, PaperModel } from "@/types/document.types";
+
+/** Id chữ ký đang gán ở từng ô (`meta.signatures` lưu dạng { slot: { signatureId, ... } }). */
+function storedSignaturePicks(document: Document): SignaturePick {
+  const raw = (document.meta as { signatures?: Record<string, { signatureId?: string } | null> } | undefined)?.signatures ?? {};
+  const picks: SignaturePick = {};
+  for (const slot of ["khth", "head", "preparer"] as SignatureSlot[]) {
+    const id = raw[slot]?.signatureId;
+    if (id) picks[slot] = String(id);
+  }
+  return picks;
+}
+
+const samePicks = (a: SignaturePick, b: SignaturePick) => (["khth", "head", "preparer"] as SignatureSlot[]).every((k) => (a[k] ?? null) === (b[k] ?? null));
 
 interface DocumentPaperEditorProps {
   document: Document;
@@ -27,8 +44,13 @@ export function DocumentPaperEditor({ document, paper, onClose }: DocumentPaperE
   const [initial] = useState(() => initPaperEditState(paper));
   const [state, setState] = useState<PaperEditState>(initial);
   const [errors, setErrors] = useState<string[]>([]);
+  const [initialPicks] = useState(() => storedSignaturePicks(document));
+  const [picks, setPicks] = useState<SignaturePick>(initialPicks);
+  const pickSignature = useCallback((slot: SignatureSlot, id: string | null) => setPicks((prev) => ({ ...prev, [slot]: id })), []);
+  const picksChanged = !samePicks(initialPicks, picks);
+  const departmentId = document.department?._id;
 
-  const dirty = isPaperEditDirty(initial, state);
+  const dirty = isPaperEditDirty(initial, state) || picksChanged;
   const apiError = updateMutation.error ? parseApiError(updateMutation.error) : null;
 
   function handleSave() {
@@ -39,7 +61,7 @@ export function DocumentPaperEditor({ document, paper, onClose }: DocumentPaperE
     }
     setErrors([]);
     updateMutation.mutate(
-      { id: document._id, body: { meta: result.meta } },
+      { id: document._id, body: { meta: picksChanged ? { ...result.meta, signatures: picks } : result.meta } },
       {
         onSuccess: () => {
           toast.success("Đã cập nhật bản giấy");
@@ -77,6 +99,12 @@ export function DocumentPaperEditor({ document, paper, onClose }: DocumentPaperE
             <p key={m}>{m}</p>
           ))}
           {apiError && <p>{apiError.message}</p>}
+        </div>
+      )}
+
+      {departmentId && paper.signerSlots && paper.signerSlots.length > 0 && (
+        <div className="hidden rounded-md border border-border bg-card p-3 has-[fieldset]:block" data-testid="paper-signature-pickers">
+          <SignaturePicker department={departmentId} slots={paper.signerSlots} value={picks} onPick={pickSignature} labels={paperSlotLabels(paper)} />
         </div>
       )}
 

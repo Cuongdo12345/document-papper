@@ -66,7 +66,7 @@ export function VendorsListPage() {
       header: "Tên nhà cung cấp",
       wrap: true,
       render: (row) => (
-        <Link to={`/app/vendors/${row._id}`} className="font-medium text-primary hover:underline">
+        <Link to={`/app/vendors/${row._id}`} className="font-medium text-primary link-hover">
           {row.name}
         </Link>
       ),

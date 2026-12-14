@@ -1,5 +1,6 @@
 import multer from "multer";
 import path from "path";
+import { decodeUploadFileName } from "../../shared/utils/uploadFileName.util";
 import fs from "fs";
 import ApiError from "../../shared/errors/ApiError";
 
@@ -29,7 +30,7 @@ const storage = multer.diskStorage({
   // (Calibration, `medicalDevice.routes.ts`) vì cả 2 dùng chung `storage` này
   // qua `createUploader()`.
   filename: (_, file, cb) => {
-    const safeOriginalName = path.basename(file.originalname);
+    const safeOriginalName = path.basename(decodeUploadFileName(file.originalname));
     const uniqueName = `${Date.now()}-${safeOriginalName}`;
     cb(null, uniqueName);
   }

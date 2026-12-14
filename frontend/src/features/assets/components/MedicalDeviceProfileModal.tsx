@@ -1,4 +1,5 @@
 import { useForm, useWatch } from "react-hook-form";
+import { FormDateInput } from "@/components/shared/FormDateInput";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AppModal } from "@/components/shared/AppModal";
@@ -77,8 +78,9 @@ export function MedicalDeviceProfileModal({ open, onClose, assetId, profile }: M
   function onSubmit(values: ProfileFormValues) {
     const body = {
       deviceClass: values.deviceClass,
-      registrationNumber: values.registrationNumber || undefined,
-      licenseExpiredAt: values.licenseExpiredAt || undefined,
+      // DEV-152 (L5-10): khi SỬA, ô để trống gửi `null` = xoá giá trị đã lưu; khi TẠO bỏ qua (DTO tạo không nhận null).
+      registrationNumber: values.registrationNumber || (profile ? null : undefined),
+      licenseExpiredAt: values.licenseExpiredAt || (profile ? null : undefined),
       requiresCalibration: values.requiresCalibration,
       calibrationIntervalMonths: values.calibrationIntervalMonths ? Number(values.calibrationIntervalMonths) : undefined,
       operatorCertificateRequired: values.operatorCertificateRequired,
@@ -96,7 +98,7 @@ export function MedicalDeviceProfileModal({ open, onClose, assetId, profile }: M
       );
     } else {
       createMutation.mutate(
-        { assetId, body },
+        { assetId, body: { ...body, registrationNumber: body.registrationNumber ?? undefined, licenseExpiredAt: body.licenseExpiredAt ?? undefined } },
         {
           onSuccess: () => {
             toast.success("Đã tạo hồ sơ thiết bị y tế");
@@ -143,12 +145,7 @@ export function MedicalDeviceProfileModal({ open, onClose, assetId, profile }: M
             <label htmlFor="mdp-license" className="text-sm font-medium text-foreground">
               Hạn giấy phép lưu hành
             </label>
-            <input
-              id="mdp-license"
-              type="date"
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("licenseExpiredAt")}
-            />
+            <FormDateInput id="mdp-license" control={control} name="licenseExpiredAt" />
           </div>
         </div>
 

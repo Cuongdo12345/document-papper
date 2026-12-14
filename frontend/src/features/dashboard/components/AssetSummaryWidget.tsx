@@ -86,7 +86,7 @@ export function AssetSummaryWidget({ assetType }: { assetType: AssetType }) {
             key={s.status}
             to={`${assetModule.routeBase}?status=${s.status}`}
             aria-label={`Xem ${s.count} thiết bị trạng thái ${ASSET_STATUS_MAP[s.status].label}`}
-            className="flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-sm transition-colors hover:border-primary/40 hover:bg-accent"
+            className="flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-sm hover-raise hover:border-primary/40 hover:bg-accent"
           >
             <AssetStatusBadge status={s.status} />
             <span className="font-medium text-foreground">{s.count}</span>

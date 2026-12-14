@@ -1,5 +1,6 @@
 import { User } from "../../models/users/user.model"
 import ApiError from "../../shared/errors/ApiError";
+import { logger } from "../../shared/logger/logger";
 
 /**
  * ⚠️ SỬA (review RBAC module):
@@ -46,7 +47,7 @@ export const getUserEffectivePermissions = async (userId: string) => {
     // chặn cứng thành lỗi, vì đây là dữ liệu tồn tại thật, không phải lỗi
     // input của request hiện tại — trả mảng rỗng cho phần role là hợp lý
     // hơn ném lỗi 500/400 giữa chừng 1 request không liên quan).
-    console.warn(`[getUserEffectivePermissions] User ${userId} có role null/đã bị xoá.`);
+    logger.warn(`[getUserEffectivePermissions] User ${userId} có role null/đã bị xoá.`);
   }
 
   const rolePermissions: string[] =

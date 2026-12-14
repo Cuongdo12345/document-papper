@@ -1,4 +1,5 @@
 import { useForm, useWatch } from "react-hook-form";
+import { FormDateInput } from "@/components/shared/FormDateInput";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AppModal } from "@/components/shared/AppModal";
@@ -185,7 +186,7 @@ export function SoftwareLicenseFormModal({ open, onClose, license }: SoftwareLic
             <label htmlFor="sl-purchase" className="text-sm font-medium text-foreground">
               Ngày mua
             </label>
-            <input id="sl-purchase" type="date" className={INPUT_CLASS} {...register("purchaseDate")} />
+            <FormDateInput id="sl-purchase" control={control} name="purchaseDate" />
           </div>
 
           {licenseType === "SUBSCRIPTION" && (
@@ -193,7 +194,7 @@ export function SoftwareLicenseFormModal({ open, onClose, license }: SoftwareLic
               <label htmlFor="sl-expires" className="text-sm font-medium text-foreground">
                 Ngày hết hạn
               </label>
-              <input id="sl-expires" type="date" aria-invalid={!!errors.expiresAt} className={INPUT_CLASS} {...register("expiresAt")} />
+              <FormDateInput id="sl-expires" control={control} name="expiresAt" invalid={!!errors.expiresAt} />
               {errors.expiresAt && <p className="text-xs text-destructive">{errors.expiresAt.message}</p>}
             </div>
           )}

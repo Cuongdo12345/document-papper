@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useAuthStore } from "@/stores/authStore";
 import { tokenStorage } from "@/utils/tokenStorage";
 import { refreshAccessToken } from "@/api/axios";
+import { isRefreshRejected } from "@/utils/isRefreshRejected";
 
 /**
  * Module-level singleton promise — tránh chạy bootstrap 2 lần khi React
@@ -25,11 +26,12 @@ function runBootstrap(): Promise<void> {
       // công → isAuthenticated=true → useCurrentUser() (enabled theo
       // isAuthenticated) tự fetch GET /users/me ngay khi router render.
       await refreshAccessToken();
-    } catch {
-      // refreshToken hết hạn/không hợp lệ — clear để lần sau khỏi thử lại,
-      // giữ trạng thái unauthenticated (KHÔNG throw tiếp, KHÔNG loop).
+    } catch (error) {
+      // DEV-148 (L1-10): giữ refreshToken khi chỉ là lỗi mạng/timeout/5xx — xoá sẽ làm mất phiên còn
+      // hợp lệ do sự cố tạm (user phải đăng nhập lại). Vẫn ở trạng thái unauthenticated cho lần tải này.
       useAuthStore.getState().logout();
-      tokenStorage.clearRefreshToken();
+      // refreshToken hết hạn/không hợp lệ — clear để lần sau khỏi thử lại (KHÔNG throw tiếp, KHÔNG loop).
+      if (isRefreshRejected(error)) tokenStorage.clearRefreshToken();
     }
   })();
 

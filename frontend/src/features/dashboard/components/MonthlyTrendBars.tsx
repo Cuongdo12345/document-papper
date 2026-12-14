@@ -23,7 +23,7 @@ interface MonthlyTrendBarsProps {
  * `primary`/`chart-2` — KHÔNG dùng `info`: `--primary` (H240) và `--info`
  * (H235) quá gần hue, đã đo bằng `validate_palette.js` (dataviz skill) —
  * normal-vision ΔE 11.3, dưới ngưỡng bắt buộc 15 (không phân biệt được kể
- * cả mắt thường). `--chart-2` (H185, xem `index.css`) đã validate PASS.
+ * cả mắt thường). `--chart-2` (cam, H50 từ FE-66 — số đo ở `index.css`).
  */
 const COLOR_CLASS: Record<TrendSeries["color"], { bar: string; dot: string }> = {
   primary: { bar: "bg-primary", dot: "bg-primary" },

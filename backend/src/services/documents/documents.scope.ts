@@ -73,8 +73,10 @@ export const canCreateInDepartment = (
 /**
  * DEV-126 (2026-12-03): có được SỬA (title/meta) document của `department` này
  * không. ADMIN hoặc permission `DOCUMENT_UPDATE_ALL_DEPARTMENTS` → khoa bất
- * kỳ; còn lại CHỈ khoa của chính mình. Giữ ĐÚNG hành vi cũ khi người gọi thiếu
- * `callerDepartment` (không chặn ở đây — xem ghi chú ở `updateDocumentService`).
+ * kỳ; còn lại CHỈ khoa của chính mình.
+ * DEV-144 (B1, 2026-12-10, user chốt): fail-closed khi người gọi thiếu
+ * `callerDepartment` (qua `isSameDepartment`) — giống `canCreateInDepartment`.
+ * Trước đó thiếu khoa thì cho qua → user chưa gán khoa sửa được tài liệu mọi khoa.
  * KHÔNG đọc `canViewAllDepartments`/`canCreateAllDepartments`: quyền XEM/TẠO
  * không kéo theo quyền SỬA. Khoá "đã duyệt/hoàn tất" nằm ở service, KHÔNG
  * được bỏ qua bởi hàm này.
@@ -83,10 +85,7 @@ export const canUpdateInDepartment = (
   actor: { isAdmin: boolean; canUpdateAllDepartments?: boolean; callerDepartment?: any },
   department: any,
 ): boolean =>
-  actor.isAdmin ||
-  !!actor.canUpdateAllDepartments ||
-  !actor.callerDepartment ||
-  isSameDepartment(department, actor.callerDepartment);
+  actor.isAdmin || !!actor.canUpdateAllDepartments || isSameDepartment(department, actor.callerDepartment);
 
 /**
  * Áp `filter.department` cho query danh sách Document — ép về đúng khoa
@@ -104,3 +103,10 @@ export const applyDepartmentFilter = (
     filter.department = actor.callerDepartment ?? null;
   }
 };
+
+/**
+ * DEV-149 (L2-01): đối số thêm cho `notifyUsersByRoleName` (dùng bằng spread). Bước quy trình đặt `sameDepartment` (trưởng
+ * khoa) chỉ báo người thuộc đúng khoa của tài liệu; bước liên khoa → không thêm đối số (báo cả role như cũ).
+ */
+export const stepNotifyArgs = (step: any, documentDepartment: any): [] | [{ departmentId: any }] =>
+  step?.sameDepartment ? [{ departmentId: documentDepartment ?? null }] : [];

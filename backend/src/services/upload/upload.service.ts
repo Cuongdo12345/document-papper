@@ -1,4 +1,5 @@
 import { Upload } from "../../models/uploadFiles/upload.model";
+import { decodeUploadFileName } from "../../shared/utils/uploadFileName.util";
 import { escapeRegex } from "../../shared/utils/regex.util";
 import { parseDateRangeBound } from "../../shared/utils/Queryparsing.util";
 
@@ -8,7 +9,7 @@ import { parseDateRangeBound } from "../../shared/utils/Queryparsing.util";
 // ownership). Nay bắt buộc truyền `userId` để gán khi lưu.
 export const saveFilesToDB = async (files: Express.Multer.File[], userId: any) => {
   const data = files.map((file: Express.Multer.File) => ({
-    fileName: file.originalname,
+    fileName: decodeUploadFileName(file.originalname),
     fileUrl: `/uploads/${file.filename}`,
     fileSize: file.size,
     mimeType: file.mimetype,

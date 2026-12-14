@@ -5,6 +5,7 @@ import { Policy } from "../models/rbac/policy.model";
 import UserAudit from "../models/users/userAudit.model";
 import { evaluatePolicyConditionSafely } from "../shared/utils/Policycondition.evaluator";
 import type { Permission } from "../shared/constants/permission.constant";
+import { logger } from "../shared/logger/logger";
 
 /**
  *  AUTHORIZE PERMISSION
@@ -113,7 +114,7 @@ export const authorizePermission =
           Array.isArray(permissions) ? permissions : [permissions],
           options?.requireAll,
         ).catch((err) => {
-          console.error("[authorizePermission] Ghi audit ADMIN bypass thất bại:", err);
+          logger.error("[authorizePermission] Ghi audit ADMIN bypass thất bại:", err);
         });
         return next();
       }
@@ -167,7 +168,7 @@ export const authorizePermission =
               return next();
             }
           } catch (err) {
-            console.error("Policy execute error:", err);
+            logger.error("Policy execute error:", err);
           }
         }
       }

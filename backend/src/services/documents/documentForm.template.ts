@@ -31,8 +31,11 @@ import {
   isProposalFormSubType,
   isReportFormSubType,
   proposalSigners,
+  reportSignerSlots,
 } from "../../shared/constants/documentForms";
 import { DocumentSubType } from "../../models/documents/document.model";
+import type { SignatureSlot } from "../../shared/constants/signatureSlots";
+import type { PaperSignatureImage, PaperSignatureImages } from "../signatures/signatures.service";
 
 export interface FormDepartment {
   name?: string;
@@ -52,6 +55,8 @@ export interface FormDocumentInput {
   relatedAssetName?: string | null;
   /** `meta` của giấy đề xuất mà biên bản tham chiếu: lấy tên thiết bị khi biên bản chưa ghi. */
   referencedProposalMeta?: Record<string, any> | null;
+  /** [DEV-145] Ảnh chữ ký đã gắn vào giấy đề xuất (`meta.signatures`), do nơi gọi nạp từ DB — hàm này vẫn thuần. */
+  signatureImages?: PaperSignatureImages | null;
 }
 
 export interface ProposalRow {
@@ -204,10 +209,21 @@ export interface PaperModel {
   signers: string[];
   /** Giấy đề xuất ký chữ đậm, biên bản chữ thường (đúng mẫu giấy). */
   signersBold: boolean;
+  /**
+   * [DEV-145] Song song với `signers`: ô ký nào chọn được chữ ký trong thư viện (`null` = không có, VD ô trống của biên bản).
+   * Giấy đề xuất (khth/head/preparer) và biên bản (preparer = "Người sử dụng", khth = "Người kiểm tra", DEV-146) đều có.
+   */
+  signerSlots?: (SignatureSlot | null)[];
+  /** [DEV-145] Song song với `signers`: ảnh chữ ký đã gắn ở ô đó (`null` = chưa gắn, in chỗ trống để ký tay). */
+  signatures?: (PaperSignatureImage | null)[];
 }
 
 const NATIONAL_TITLE = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM";
 const NATIONAL_MOTTO = "Độc lập - Tự do - Hạnh phúc";
+
+/** [DEV-145] Ô ký của giấy đề xuất, cùng thứ tự với `proposalSigners()`: 3 ô của khoa/phòng, 2 ô khi đầu trang là KHTH-VTTBYT. */
+const PROPOSAL_SLOTS: SignatureSlot[] = ["khth", "head", "preparer"];
+const PROPOSAL_SLOTS_KHTH: SignatureSlot[] = ["khth", "preparer"];
 
 /** Ký tự đánh dấu chỗ đơn vị trong câu dẫn (không bao giờ xuất hiện trên giấy). */
 const UNIT_MARK = "\u0001";
@@ -252,6 +268,8 @@ function buildProposalModel(input: FormDocumentInput, subType: keyof typeof PROP
     ],
     signers: proposalSigners(asKhth),
     signersBold: true,
+    signerSlots: asKhth ? PROPOSAL_SLOTS_KHTH : PROPOSAL_SLOTS,
+    signatures: (asKhth ? PROPOSAL_SLOTS_KHTH : PROPOSAL_SLOTS).map((slot) => input.signatureImages?.[slot] ?? null),
   };
 }
 
@@ -286,6 +304,7 @@ function buildReportModel(input: FormDocumentInput, subType: keyof typeof REPORT
   const deviceValues = devices.length > 0 ? devices : [""];
   const locationText = text(meta.location);
   const dateLead = `Hôm nay, ${dateText}, tại `;
+  const reportSigners = isDepartmentReport(input.department) ? DEPARTMENT_REPORT_SIGNERS : spec.signers;
 
   return {
     kind: "report",
@@ -352,8 +371,11 @@ function buildReportModel(input: FormDocumentInput, subType: keyof typeof REPORT
       },
       { type: "line", text: REPORT_COPIES_NOTE, indent: 1 },
     ],
-    signers: isDepartmentReport(input.department) ? DEPARTMENT_REPORT_SIGNERS : spec.signers,
+    signers: reportSigners,
     signersBold: false,
+    // [DEV-146] "Người sử dụng" = chữ ký người lập của khoa, "Người kiểm tra" = chữ ký Phòng KHTH-VTTBYT.
+    signerSlots: reportSignerSlots(reportSigners),
+    signatures: reportSignerSlots(reportSigners).map((slot) => (slot ? (input.signatureImages?.[slot] ?? null) : null)),
   };
 }
 
@@ -475,7 +497,14 @@ export function buildFormContent(input: FormDocumentInput): any[] | null {
       return node;
     }),
     {
-      columns: model.signers.map((s) => ({ width: "*", text: s, alignment: "center", bold: model.signersBold })),
+      columns: model.signers.map((s, i) => {
+        const label = { text: s, alignment: "center", bold: model.signersBold };
+        const signature = model.signatures?.[i];
+        // [DEV-145] Ảnh chữ ký (gồm cả tên in dưới nét ký) đặt ngay dưới nhãn ô ký; chưa gắn thì ô vẫn để trống như cũ.
+        return signature
+          ? { width: "*", stack: [label, { image: signature.dataUri, fit: [150, 90], alignment: "center", margin: [0, 4, 0, 0] }] }
+          : { width: "*", ...label };
+      }),
       margin: [0, 36, 0, 0],
     },
   ];

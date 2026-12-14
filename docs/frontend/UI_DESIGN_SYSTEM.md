@@ -1,6 +1,6 @@
 # UI_DESIGN_SYSTEM.md
 
-> **[2026-12-07, FE-58] GIÁ TRỊ TOKEN TRONG TÀI LIỆU NÀY CÓ THỂ ĐÃ LỖI THỜI:** user yêu cầu làm lại giao diện (phương án D Teal Dashboard) — màu chủ đạo đổi xanh dương → teal, `--chart-2` đổi sang chàm, sidebar luôn tối, font Be Vietnam Pro, bo góc 10px. Nguồn sự thật là `frontend/src/index.css` + `docs/frontend/tasks/FE-58.md`; các số đo contrast/ΔE cũ ở dưới là của bảng màu trước FE-58.
+> **[2026-12-07, FE-58] GIÁ TRỊ TOKEN TRONG TÀI LIỆU NÀY CÓ THỂ ĐÃ LỖI THỜI:** user yêu cầu làm lại giao diện (phương án D Teal Dashboard) — màu chủ đạo đổi xanh dương → teal, `--chart-2` đổi sang chàm (rồi sang CAM hue 50 ở FE-66, 2026-12-10), sidebar luôn tối, font Be Vietnam Pro, bo góc 10px. Nguồn sự thật là `frontend/src/index.css` + `docs/frontend/tasks/FE-58.md`; các số đo contrast/ΔE cũ ở dưới là của bảng màu trước FE-58.
 
 **Trạng thái:** PROPOSAL cho phần rollout Mục 4 ra ngoài Dashboard — Pass 3 **ĐÃ MỞ KHOÁ** (user duyệt
 bản thí điểm 2026-09-23, xem `FE-18.md`), implementation ở `FE-27.md`. **NGOẠI LỆ đã triển khai thật**:
@@ -110,6 +110,13 @@ component còn lại dùng cả `FilterBar`+`DataTable` (KHÔNG PHẢI 31 — s�
 filter box riêng) — vẫn để nguyên, cần quyết định riêng nếu muốn đồng bộ sau này.
 
 ## 5. Chuyển động — giữ nguyên, không thêm
+
+> **[CẬP NHẬT 2026-12-09, FE-59 — user yêu cầu trực tiếp "thêm hiệu ứng hover đẹp mắt và mượt hơn cho UI"]** Quy tắc "không thêm hover ở card/row"
+> bên dưới là quyết định giai đoạn FE-16 (2026-09), **nay được thay thế**: toàn app dùng bộ hover thống nhất — chuyển động mặc định 220ms +
+> ease-out-cubic (chỉnh nhẹ hơn ở lần 2), lớp nền chuyển màu cho phần tử tương tác, tiện ích `link-hover` / `hover-lift` / `hover-raise` ở
+> `frontend/src/index.css`, vạch teal trượt vào dòng bảng, nút đổi bóng/lún nhẹ, ô nhập đổi viền khi hover/focus (ô lỗi `aria-invalid="true"`
+> luôn viền đỏ, không bị che). Giới hạn vẫn giữ: tiết chế (không gradient/glow), dịch chuyển chỉ khi `motion-safe`
+> và thiết bị có chuột (`hover: hover`). Chi tiết `docs/frontend/tasks/FE-59.md`. Đoạn gốc giữ nguyên bên dưới làm lịch sử.
 
 Không thêm hover/fade-in mới ở card/row — đây là dấu hiệu rõ nhất của giao diện tràn lan
 hiệu ứng không chủ đích. Giữ nguyên transition mở `AppModal`/`AppDrawer` qua Radix hiện có —

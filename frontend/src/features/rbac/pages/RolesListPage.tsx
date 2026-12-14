@@ -54,7 +54,7 @@ export function RolesListPage() {
       key: "name",
       header: "Tên role",
       render: (row) => (
-        <Link to={`/app/rbac/roles/${row._id}`} className="font-medium text-foreground hover:underline">
+        <Link to={`/app/rbac/roles/${row._id}`} className="font-medium text-foreground link-hover">
           {row.name}
         </Link>
       ),

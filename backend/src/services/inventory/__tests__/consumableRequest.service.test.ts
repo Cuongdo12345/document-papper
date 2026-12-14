@@ -157,6 +157,48 @@ describe("createConsumableRequestService (Roadmap B8)", () => {
   });
 });
 
+describe("createConsumableRequestService — DEV-153 (L6-10)", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("2 dòng cùng 1 vật tư → 400, không tạo", async () => {
+    mockedDepartment.findById.mockResolvedValue({ _id: DEPT_ID, name: "Khoa Nội" });
+
+    await expect(
+      createConsumableRequestService({
+        department: DEPT_ID,
+        requestMonth: "2026-10",
+        items: [
+          { consumableItem: ITEM_ID, quantity: 1, unitPrice: 5000 },
+          { consumableItem: ITEM_ID, quantity: 2, unitPrice: 5000 },
+        ],
+      }),
+    ).rejects.toMatchObject({ status: 400, message: expect.stringContaining("nhiều hơn một dòng") });
+    expect(mockedRequest.create).not.toHaveBeenCalled();
+  });
+
+  it("tiền làm tròn 2 chữ số, không lưu dạng 0.9000000000000001", async () => {
+    mockedDepartment.findById.mockResolvedValue({ _id: DEPT_ID, name: "Khoa Nội" });
+    mockedItem.find.mockResolvedValue([
+      makeConsumableItemDoc({ _id: ITEM_ID }),
+      makeConsumableItemDoc({ _id: "507f1f77bcf86cd799439012", name: "Găng tay" }),
+    ]);
+    mockedRequest.create.mockResolvedValue(makeRequestDoc());
+
+    await createConsumableRequestService({
+      department: DEPT_ID,
+      requestMonth: "2026-10",
+      items: [
+        { consumableItem: ITEM_ID, quantity: 1, unitPrice: 0.1 },
+        { consumableItem: "507f1f77bcf86cd799439012", quantity: 1, unitPrice: 0.2 },
+      ],
+    });
+
+    const arg = mockedRequest.create.mock.calls[0][0];
+    expect(arg.totalAmount).toBe(0.3); // 0.1 + 0.2 = 0.30000000000000004 nếu không làm tròn
+    expect(arg.items.map((i: any) => i.totalPrice)).toEqual([0.1, 0.2]);
+  });
+});
+
 describe("getConsumableRequestByIdService (Roadmap B8)", () => {
   beforeEach(() => jest.clearAllMocks());
 

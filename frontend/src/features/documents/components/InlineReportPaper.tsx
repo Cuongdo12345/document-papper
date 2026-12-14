@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState, type MutableRefObject } from "react";
+import { SignaturePicker } from "@/features/signatures/components/SignaturePicker";
+import { useSignaturePicks } from "@/features/signatures/hooks/useSignaturePicks";
+import { paperSlotLabels } from "@/features/signatures/utils/slotLabels";
 import { PaperEditSurface } from "@/features/documents/components/PaperEditSurface";
 import { usePaperDraft } from "@/features/documents/hooks/usePaperDraft";
 import { REPORT_DEFAULT_TITLE, formValuesToMeta, reportDefaultsFromProposal } from "@/features/documents/utils/documentMeta";
@@ -44,9 +47,12 @@ export function InlineReportPaper({ reportSubType, department, departmentInfo, p
     () => formValuesToMeta(reportSubType, { ...reportDefaultsFromProposal(undefined, departmentInfo), inspectedDevices: [] }),
     [reportSubType, departmentInfo],
   );
+  // [DEV-146/FE-73] Chữ ký của biên bản (người sử dụng = người lập của khoa, người kiểm tra = Phòng KHTH-VTTBYT), chọn tách khỏi
+  // chữ ký của giấy đề xuất ở trên.
+  const signatures = useSignaturePicks();
   const request = useMemo<PaperDraftRequest>(
-    () => ({ category: "REPORT", subType: reportSubType, department, createdAt: date, referenceMeta: proposalMeta, meta: defaultsMeta }),
-    [reportSubType, department, date, proposalMeta, defaultsMeta],
+    () => ({ category: "REPORT", subType: reportSubType, department, createdAt: date, referenceMeta: proposalMeta, meta: { ...defaultsMeta, ...signatures.meta } }),
+    [reportSubType, department, date, proposalMeta, defaultsMeta, signatures.meta],
   );
   const draft = usePaperDraft(request);
   const paper = draft.data?.paper;
@@ -62,13 +68,29 @@ export function InlineReportPaper({ reportSubType, department, departmentInfo, p
   // Trạng thái gõ khởi tạo MỘT LẦN từ bản giấy đầu tiên; các lần dựng lại sau (đổi ngày, đổi thiết bị ở giấy đề xuất)
   // chỉ đổi `paper`, không làm mất chữ đã gõ.
   return (
-    <ReportForm
-      reportSubType={reportSubType}
-      paper={paper}
-      defaultsMeta={defaultsMeta}
-      dimmed={draft.isPlaceholderData}
-      handleRef={handleRef}
-    />
+    <div className="space-y-3">
+      {paper.signerSlots && (
+        <div className="hidden rounded-md border border-border bg-background p-3 has-[fieldset]:block" data-testid="inline-report-signature-pickers">
+          <SignaturePicker
+            department={department}
+            slots={paper.signerSlots}
+            value={signatures.picks}
+            onPick={signatures.pick}
+            labels={paperSlotLabels(paper)}
+            autoSelect
+          />
+        </div>
+      )}
+      <ReportForm
+        reportSubType={reportSubType}
+        paper={paper}
+        defaultsMeta={defaultsMeta}
+        signatureMeta={signatures.meta}
+        onResetSignatures={signatures.reset}
+        dimmed={draft.isPlaceholderData}
+        handleRef={handleRef}
+      />
+    </div>
   );
 }
 
@@ -76,11 +98,15 @@ interface ReportFormProps {
   reportSubType: DocumentSubType;
   paper: PaperModel;
   defaultsMeta: Record<string, unknown>;
+  /** Chữ ký đã chọn (`{ signatures }` hoặc `{}`) — ghép vào meta khi lưu. */
+  signatureMeta: Record<string, unknown>;
+  /** "Lưu và nhập giấy tiếp": bỏ lựa chọn chữ ký cũ (ô chỉ có 1 chữ ký sẽ tự chọn lại). */
+  onResetSignatures: () => void;
   dimmed: boolean;
   handleRef: MutableRefObject<InlineReportHandle | null>;
 }
 
-function ReportForm({ reportSubType, paper, defaultsMeta, dimmed, handleRef }: ReportFormProps) {
+function ReportForm({ reportSubType, paper, defaultsMeta, signatureMeta, onResetSignatures, dimmed, handleRef }: ReportFormProps) {
   const [state, setState] = useState<PaperEditState>(() => initPaperEditState(paper));
   /** null = thiết bị theo giấy đề xuất (đang in trên `paper`); có giá trị = người nhập đã sửa tay. */
   const [devicesOverride, setDevicesOverride] = useState<PaperEditDevice[] | null>(null);
@@ -105,12 +131,14 @@ function ReportForm({ reportSubType, paper, defaultsMeta, dimmed, handleRef }: R
         // Ghi rõ danh sách thiết bị vào biên bản (như form "Lập biên bản" cũ), thay vì chỉ trông vào giấy đề xuất.
         const names = effectiveState.devices.map((d) => d.name.trim()).filter(Boolean);
         const hasOwnDevices = Array.isArray(result.meta.inspectedDevices) && result.meta.inspectedDevices.length > 0;
-        return { ok: true, title: title.trim(), meta: hasOwnDevices || names.length === 0 ? result.meta : { ...result.meta, inspectedDevices: names } };
+        const meta = hasOwnDevices || names.length === 0 ? result.meta : { ...result.meta, inspectedDevices: names };
+        return { ok: true, title: title.trim(), meta: { ...meta, ...signatureMeta } };
       },
       reset: () => {
         setState(initPaperEditState(paper));
         setDevicesOverride(null);
         setTitle(REPORT_DEFAULT_TITLE[reportSubType] ?? "");
+        onResetSignatures();
       },
     };
   });

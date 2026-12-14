@@ -1,6 +1,6 @@
 # CLAUDE.md — PROJECT DEVELOPMENT RULES
 
-> **Rulebook đã rà soát khớp thực tế project đến: DEV-120 / FE-45 (2026-10-10; lần trước: DEV-099 / FE-40, 2026-09-30; trước nữa: DEV-056 / FE-16, 2026-09-16). Lần rà 2026-10-10 đối chiếu §1/§4/§9/§36/§41 với source: §36 khớp (14 thư mục / 34 model — **[CẬP NHẬT 2026-12-05, DEV-133] nay 15 thư mục / 37 model: thêm domain `supplierStatements`**), danh sách doc §4 khớp; đã bổ sung `ASSET_MODULE_SPLIT_PLAN.md` vào §4. [CẬP NHẬT 2026-09-19] Nếu task mới nhất trong docs/development/tasks/ hoặc docs/frontend/tasks/ lệch quá ~15 task so với 2 mốc này, DỪNG lại và báo cho user: rulebook có thể đã lệch thực tế trở lại (đúng mô hình đã xảy ra trước đây), nên audit lại §4/§9/§36/§41 (từ 2026-11-02 nội dung §4/§36/§41 nằm ở `docs/rules/KNOWLEDGE_BASE_MAP.md`, `docs/rules/MODULE_EXTENSION_RULE.md`, `docs/development/FEATURE_DEVELOPMENT_ROADMAP.md`) trước khi tiếp tục nhận task mới — không tự ý coi rulebook là đúng tuyệt đối chỉ vì nó đang được auto-load.
+> **Rulebook đã rà soát khớp thực tế project đến: DEV-146 / FE-73 (2026-12-13; lần trước: DEV-141 / FE-59, 2026-12-09; trước nữa: DEV-120 / FE-45, 2026-10-10; trước nữa: DEV-099 / FE-40, 2026-09-30; DEV-056 / FE-16, 2026-09-16). Lần rà 2026-12-13 (user yêu cầu, task lệch 5 DEV / 14 FE, sát ngưỡng ~15) khớp §1 (remote), §9 (DEV 001→146 và FE 44→73 liền số), 16 key `moduleDescriptions.ts` khớp 1-1 với 16 thư mục model, lệnh §28, hook §28, đường dẫn; **§36 nay 16 thư mục / 38 model** (thêm `signatures`, DEV-145) nên đã sửa dòng §36 ở bảng §4 bên dưới + `32_PROJECT_FEATURE_GUIDE.md` (thiếu module Chữ ký, số 17 route/18 feature) + `04_DATABASE_ANALYSIS.md` (thiếu model 4.38) + `00_PROJECT_MEMORY.md` (thiếu DEV-145/146) + `FRONTEND_MEMORY.md` (thiếu FE-70→73); chi tiết `ghi-chu/audit-rulebook-2026-12-13.md`. Lần rà 2026-12-09 (user yêu cầu, sau khi task lệch 21 DEV / 14 FE) đối chiếu §1/§4/§9/§36/§41 với source: §1 khớp (remote `document-papper.git`); §9 khớp (DEV 001→141 và FE 44→59 liền số, chỉ 2 hậu tố `001A`/`009A`); §36 khớp **15 thư mục / 37 model** và 15 key `moduleDescriptions.ts` (số cũ 14/34 còn sót ở bảng §4 và `MODULE_EXTENSION_RULE.md` — đã sửa); §41 khớp (A1→C3 xong, NHÓM D chưa làm); mọi đường dẫn file nêu trong CLAUDE.md/SKILL.md/docs/rules đều tồn tại (trừ `06_FRONTEND_ANALYSIS.md`, đã ghi rõ là không tồn tại). Phát hiện + sửa: `32_PROJECT_FEATURE_GUIDE.md` đứng yên từ FE-45 (thiếu module Bảng kê công nợ), `00_PROJECT_MEMORY.md` dừng ở DEV-133, `FRONTEND_MEMORY.md` thiếu FE-54/55/58/59, `KNOWLEDGE_BASE_MAP.md` thiếu `ghi-chu/`, `dang-lam.md`, CI. Chi tiết: `ghi-chu/audit-rulebook-2026-12-09.md`. Lần rà 2026-10-10 từng thêm `ASSET_MODULE_SPLIT_PLAN.md` vào §4. [CẬP NHẬT 2026-09-19] Nếu task mới nhất trong docs/development/tasks/ hoặc docs/frontend/tasks/ lệch quá ~15 task so với 2 mốc này, DỪNG lại và báo cho user: rulebook có thể đã lệch thực tế trở lại (đúng mô hình đã xảy ra trước đây), nên audit lại §4/§9/§36/§41 (từ 2026-11-02 nội dung §4/§36/§41 nằm ở `docs/rules/KNOWLEDGE_BASE_MAP.md`, `docs/rules/MODULE_EXTENSION_RULE.md`, `docs/development/FEATURE_DEVELOPMENT_ROADMAP.md`) trước khi tiếp tục nhận task mới — không tự ý coi rulebook là đúng tuyệt đối chỉ vì nó đang được auto-load.
 
 ---
 
@@ -138,7 +138,7 @@ Kiến thức project nằm trong `docs/`. Không đọc toàn bộ tài liệu 
 | §20, §21 | Frontend/UI và contract frontend ↔ backend | `docs/rules/FRONTEND_UI_RULES.md` |
 | §30 (danh sách trường handoff) | Mẫu `SESSION_HANDOFF.md` | `docs/rules/SESSION_HANDOFF_TEMPLATE.md` |
 | §33, §34, §35, §38, §39, §40 | Chất lượng, bằng chứng, độ tin cậy, vai trò, quy tắc cuối | `docs/rules/EVIDENCE_AND_QUALITY.md` |
-| §36 | Danh sách 14 domain + checklist thêm module mới | `docs/rules/MODULE_EXTENSION_RULE.md` |
+| §36 | Danh sách 16 domain (38 model) + checklist thêm module mới | `docs/rules/MODULE_EXTENSION_RULE.md` |
 | §41 | Trạng thái roadmap tính năng (A1→C3 đã xong, còn NHÓM D) | đầu file `docs/development/FEATURE_DEVELOPMENT_ROADMAP.md` |
 
 Quy tắc §4 còn hiệu lực: khi tạo thư mục/file doc MỚI ở cấp cao phải thêm con trỏ vào `docs/rules/KNOWLEDGE_BASE_MAP.md` (nguồn duy nhất của danh sách tài liệu; `SKILL.md` §3 chỉ trỏ tới đó) ngay trong task đó.
@@ -462,6 +462,8 @@ Ghi rõ:
 
 Không được skip/disable/comment-out một test đang FAIL để né lỗi hoặc để báo cáo "test passed" — kể cả .skip(), .only() trên test khác che test fail, hay xoá assertion. Nếu test fail và không rõ nguyên nhân trong phạm vi task, PHẢI báo cáo rõ: test nào fail, lỗi gì, nghi ngờ do đâu — không tự ý tắt test để né. Chỉ được skip/xoá test khi user xác nhận rõ ràng test đó không còn hợp lệ.
 
+**[2026-12-10] Dọn file test.** Test e2e (Jest, Playwright) tạo DB tạm `%TEMP%mongo-mem-*` ~300 MB mỗi cái, và bị bỏ lại khi test bị dừng giữa chừng (từng chiếm ~21 GB). Hook `Stop`/`SessionEnd` ở `.claude/settings.local.json` tự chạy `node .claude/hooks/clean-test-temp.mjs` để dọn (bỏ qua DB đang được test dùng). Sau khi chạy test xong: không cần dọn tay, nhưng PHẢI xoá spec/ảnh/file tạm do chính mình tạo ra. Chi tiết: `ghi-chu/don-file-test-tam.md`.
+
 ---
 
 # 29. DOCUMENTATION SYNCHRONIZATION
@@ -508,7 +510,7 @@ docs/SESSION_HANDOFF.md
 
 **[CẬP NHẬT 2026-09-16]** Điều kiện trên là KHÔNG ĐỦ trên thực tế — đã có bằng chứng file `SESSION_HANDOFF.md` bị đứng yên nhiều tuần liên tục (trễ 28+ task backend, 12+ task frontend) vì các task DONE gọn trong 1 phiên không rơi vào điều kiện "chưa hoàn thành". Quy tắc đúng: cập nhật tối thiểu phần "Task hiện tại / Next Task" của `SESSION_HANDOFF.md` sau **MỌI** task, kể cả khi DONE trọn vẹn trong cùng phiên — không cần chép lại narrative chi tiết (đã có ở PROJECT_MEMORY/FRONTEND_MEMORY/file task riêng), chỉ cần con trỏ ngắn luôn đúng.
 
-**[2026-12-04]** `docs/SESSION_HANDOFF.md` đã rất dài (~1500 dòng). Khi cập nhật sau mỗi task, KHÔNG đọc cả file: dùng Grep tìm mục "Task hiện tại / Next Task" rồi Read có `offset`/`limit` và Edit đúng đoạn đó. *(user duyệt, 2026-12-04)*
+**[2026-12-04]** `docs/SESSION_HANDOFF.md` đã rất dài (~1600 dòng). Khi cập nhật sau mỗi task, KHÔNG đọc cả file: dùng Grep tìm mục "Task hiện tại / Next Task" rồi Read có `offset`/`limit` và Edit đúng đoạn đó. *(user duyệt, 2026-12-04)*
 
 Mẫu các trường của handoff: `docs/rules/SESSION_HANDOFF_TEMPLATE.md`.
 

@@ -22,6 +22,9 @@ export const NOTIFICATION_TYPES = [
   // Roadmap B1 (SLA & nhắc việc Workflow) — xem trigger `workflowSlaAlerts.service.ts` (backend).
   "WORKFLOW_SLA_REMINDER",
   "WORKFLOW_SLA_ESCALATED",
+  // DEV-154/FE-80 (F7-01): backend đã gửi 2 loại này từ lâu (cron vật tư tồn kho thấp, hợp đồng sắp hết hạn) nhưng FE thiếu → cột "Loại" hiện mã tiếng Anh.
+  "CONSUMABLE_LOW_STOCK",
+  "CONTRACT_EXPIRING",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -29,13 +32,20 @@ export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
  * `resourceType` dùng để build deep-link — CHỈ `Document`/`Asset` có route
  * chi tiết thật ở FE hiện tại (`/app/documents/:id`, `/app/assets/:id`).
  * `WorkflowInstance` (dùng cho `WORKFLOW_STEP_ASSIGNED`/`WORKFLOW_APPROVED`/
- * `WORKFLOW_REJECTED` — xem `workflow.service.ts`) trỏ tới ID của
+ * `WORKFLOW_REJECTED`/nhắc SLA — xem `workflow.service.ts`) trỏ tới ID của
  * WorkflowInstance, KHÔNG PHẢI Document — FE chưa có trang chi tiết theo ID
- * này (chỉ có `/app/workflows/pending`, một danh sách, không phải detail
- * theo ID). `ImportHistory` cũng chưa có trang nào (Upload/Excel UI chưa
- * làm). 2 loại này KHÔNG build được link — xem `resolveNotificationLink.ts`.
+ * này nên link tới danh sách `/app/workflows/pending` (DEV-154/FE-80). `ImportHistory`
+ * chưa có trang nào → không build được link. `ConsumableItem`/`Contract` có trang chi tiết
+ * (`/app/inventory/:id`, `/app/contracts/:id`) — xem `resolveNotificationLink.ts`.
  */
-export type NotificationResourceType = "Document" | "WorkflowInstance" | "ImportHistory" | "Asset" | "SoftwareLicense";
+export type NotificationResourceType =
+  | "Document"
+  | "WorkflowInstance"
+  | "ImportHistory"
+  | "Asset"
+  | "SoftwareLicense"
+  | "ConsumableItem"
+  | "Contract";
 
 export type NotificationPriority = "low" | "normal" | "high";
 

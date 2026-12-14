@@ -48,6 +48,11 @@ export const createOperatorCertificateService = async (
     throw ApiError.badRequest("Chứng chỉ người vận hành chỉ áp dụng cho danh mục thuộc nhánh Thiết bị y tế");
   }
 
+  // DEV-152 (L5-11): tài sản chỉ nằm ở danh mục lá và điều kiện cấp phát so khớp đúng danh mục của tài sản, nên chứng chỉ gắn danh mục nhóm không bao giờ có tác dụng.
+  if (await AssetCategory.exists({ parentCategory: category._id, isActive: true })) {
+    throw ApiError.badRequest("Chứng chỉ vận hành phải gắn với danh mục thiết bị cấp cuối (danh mục không có danh mục con)");
+  }
+
   const certificate = await OperatorCertificate.create({
     user: payload.user,
     deviceCategory: payload.deviceCategory,

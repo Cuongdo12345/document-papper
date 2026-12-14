@@ -68,7 +68,8 @@ router.post("/refresh-token", authRateLimiter, validateBody(RefreshTokenDTO), re
 // error.middleware.ts thay vì 400 rõ ràng. Tái dùng `RefreshTokenDTO` có sẵn
 // (cùng shape `{refreshToken}` như "/refresh-token") — không tạo DTO mới.
 router.post("/logout", authenticate, validateBody(RefreshTokenDTO), logout);
-router.post("/forgot-password", validateBody(ForgotPasswordDTO), forgotPassword);
+// DEV-148 (L1-04): gắn thêm `authRateLimiter` (theo IP). Giới hạn theo user ở service (3 lần/15 phút) kết hợp với giới hạn IP này.
+router.post("/forgot-password", authRateLimiter, validateBody(ForgotPasswordDTO), forgotPassword);
 // DEV-023/ARCH-26: `authLimiter` chung (app.ts) đã bị gỡ (hợp nhất 2
 // rate-limiter trùng cấu hình) — route này trước đây CHỈ được bảo vệ NGẦM
 // qua limiter chung đó (không có limiter riêng nào ở đây, khác

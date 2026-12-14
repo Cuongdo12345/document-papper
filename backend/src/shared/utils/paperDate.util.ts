@@ -24,6 +24,12 @@ export const vnDayRange = (dateKey: string): { start: Date; end: Date } => {
 };
 
 /**
+ * DEV-153 (L6-09): 00:00 giờ VN của ngày hôm nay. Ngày kết thúc lưu 00:00Z (= 07:00 VN) nên "hết hạn ngày X" phải còn hiệu lực
+ * suốt ngày X: coi là đã hết hạn khi `endDate < startOfVnToday(now)` thay vì `endDate < now` (hết hạn từ 07:00 sáng ngày X).
+ */
+export const startOfVnToday = (now: Date = new Date()): Date => vnDayRange(toVnDateKey(now)).start;
+
+/**
  * Ngày giấy → thời điểm lưu vào `createdAt`. Không truyền → `now`.
  * Ném 400 khi sai định dạng, ngày không có thật (30/02) hoặc ngày tương lai.
  */

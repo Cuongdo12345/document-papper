@@ -91,7 +91,7 @@ export function ItDeviceSection({ assetId }: { assetId: string }) {
             <ul className="mt-1 list-disc pl-5 text-xs">
               {duplicate.assets.map((a) => (
                 <li key={a._id}>
-                  <Link to={assetDetailPath("IT", a._id)} className="text-primary hover:underline">
+                  <Link to={assetDetailPath("IT", a._id)} className="text-primary link-hover">
                     {a.assetCode} — {a.name}
                   </Link>
                 </li>

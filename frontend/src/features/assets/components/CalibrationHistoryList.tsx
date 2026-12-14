@@ -59,7 +59,7 @@ export function CalibrationHistoryList({ assetId }: { assetId: string }) {
                       type="button"
                       onClick={() => downloadMutation.mutate(r)}
                       disabled={downloadMutation.isPending && downloadMutation.variables?._id === r._id}
-                      className="text-primary hover:underline disabled:cursor-wait disabled:opacity-60"
+                      className="text-primary link-hover disabled:cursor-wait disabled:opacity-60"
                     >
                       {downloadMutation.isPending && downloadMutation.variables?._id === r._id
                         ? "Đang tải..."
@@ -70,7 +70,7 @@ export function CalibrationHistoryList({ assetId }: { assetId: string }) {
                 {!r.certificateFileId && r.certificateFileUrl && (
                   <>
                     {" — "}
-                    <a href={r.certificateFileUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                    <a href={r.certificateFileUrl} target="_blank" rel="noreferrer" className="text-primary link-hover">
                       Giấy chứng nhận
                     </a>
                   </>
@@ -78,7 +78,7 @@ export function CalibrationHistoryList({ assetId }: { assetId: string }) {
                 {/* Bổ sung sau A2 (yêu cầu user): sửa lại được nếu upload nhầm file — cùng permission ghi nhận kiểm định (MEDICAL_DEVICE_CALIBRATE), không phải quyền xem. */}
                 <PermissionGuard permission={PERMISSIONS.MEDICAL_DEVICE_CALIBRATE}>
                   {" — "}
-                  <button type="button" onClick={() => setEditingRecord(r)} className="text-primary hover:underline">
+                  <button type="button" onClick={() => setEditingRecord(r)} className="text-primary link-hover">
                     {r.certificateFileId || r.certificateFileUrl ? "Sửa chứng nhận" : "Thêm chứng nhận"}
                   </button>
                 </PermissionGuard>

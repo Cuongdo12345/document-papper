@@ -2,7 +2,7 @@
 // `consumableAlerts.service.ts`. Mock Model + notification helpers — không
 // dùng DB thật, cùng pattern `workflowSlaAlerts.service.test.ts`.
 jest.mock("../../../models/inventory/consumableItem.model", () => ({
-  ConsumableItem: { find: jest.fn() },
+  ConsumableItem: { find: jest.fn(), updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }) },
 }));
 jest.mock("../../../models/rbac/role.model", () => ({
   Role: { findOne: jest.fn() },
@@ -38,7 +38,6 @@ const makeLowStockItem = (overrides: any = {}) => ({
   quantityOnHand: 2,
   minStockThreshold: 5,
   lowStockAlertSentAt: null,
-  save: jest.fn().mockResolvedValue(undefined),
   ...overrides,
 });
 
@@ -81,9 +80,28 @@ describe("checkLowStockService (Roadmap B3)", () => {
       expect.objectContaining({ type: "CONSUMABLE_LOW_STOCK" }),
     );
     expect(mockedNotifyByDept).toHaveBeenCalledWith("dept-1", expect.objectContaining({ type: "CONSUMABLE_LOW_STOCK" }));
-    expect(item.lowStockAlertSentAt).toBeInstanceOf(Date);
-    expect(item.save).toHaveBeenCalledTimes(1);
+    // DEV-153 (L6-12b): đánh dấu CÓ ĐIỀU KIỆN (cờ còn null và tồn vẫn ≤ ngưỡng) — nhập kho giữa chừng không bị ghi đè cờ.
+    expect(mockedItem.updateOne).toHaveBeenCalledWith(
+      {
+        _id: "item-1",
+        lowStockAlertSentAt: null,
+        $expr: { $lte: ["$quantityOnHand", "$minStockThreshold"] },
+      },
+      { $set: { lowStockAlertSentAt: expect.any(Date) } },
+    );
     expect(result).toEqual({ checked: 1, notified: 1 });
+  });
+
+  it("DEV-153 (L6-12c): khoa không còn (populate ra null) → bỏ kênh khoa, vẫn báo phòng Vật tư và không làm dừng lượt chạy", async () => {
+    mockedRole.findOne.mockReturnValue({ select: jest.fn().mockResolvedValue({ _id: "role-1" }) });
+    mockedUser.countDocuments.mockResolvedValue(1);
+    mockFindReturns([makeLowStockItem({ department: null }), makeLowStockItem({ _id: "item-2" })]);
+
+    const result = await checkLowStockService();
+
+    expect(mockedNotifyByRole).toHaveBeenCalledTimes(2);
+    expect(mockedNotifyByDept).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ checked: 2, notified: 2 });
   });
 
   it("filter find() chỉ lấy item ĐANG active, CHƯA gửi cảnh báo, tồn ≤ ngưỡng", async () => {
@@ -96,6 +114,8 @@ describe("checkLowStockService (Roadmap B3)", () => {
     const filterArg = mockedItem.find.mock.calls[0][0];
     expect(filterArg.isActive).toBe(true);
     expect(filterArg.lowStockAlertSentAt).toBeNull();
+    // DEV-153 (L6-12a): vật tư chưa đặt ngưỡng (0) không phát cảnh báo.
+    expect(filterArg.minStockThreshold).toEqual({ $gt: 0 });
     expect(filterArg.$expr).toEqual({ $lte: ["$quantityOnHand", "$minStockThreshold"] });
   });
 });

@@ -20,7 +20,8 @@ import mongoose from "mongoose";
 import { Document } from "../../models/documents/document.model";
 import { isReportFormSubType } from "../../shared/constants/documentForms";
 import { buildFormContent } from "./documentForm.template";
-import { loadDocumentForPaper, toFormInput } from "./documentPaper.service";
+import { loadDocumentForPaper, loadReportsForProposal, toFormInput } from "./documentPaper.service";
+import { loadPaperSignatureImages } from "../signatures/signatures.service";
 import WorkflowInstance from "../../models/documents/workflowInstance.model";
 import DocumentPdfExport from "../../models/documents/documentPdfExport.model";
 import ApiError from "../../shared/errors/ApiError";
@@ -171,15 +172,20 @@ function buildApprovalTable(steps: WorkflowStepView[]): any {
 export const exportDocumentPdfService = async (
   documentId: any,
   actorUserId: any,
+  options: { includeReports?: boolean } = {},
 ): Promise<{ buffer: Buffer; fileName: string }> => {
   // [DEV-126] Nạp dữ liệu qua hàm dùng chung với bản xem trước trên web.
-  const { doc, referencedProposalMeta } = await loadDocumentForPaper(documentId);
+  const { doc, referencedProposalMeta, signatureImages } = await loadDocumentForPaper(documentId);
 
   let steps: WorkflowStepView[] = [];
   if (doc.workflowInstanceId) {
     const wf = await WorkflowInstance.findById(doc.workflowInstanceId).populate("steps.approvedBy", "username fullName");
     if (wf) steps = wf.steps as unknown as WorkflowStepView[];
   }
+
+  // [DEV-143] Giấy đề xuất đã có biên bản thì PDF in kèm tờ biên bản ngay sau tờ giấy.
+  // `includeReports: false` (nút "Chỉ tờ giấy") → xuất riêng tờ giấy, như trước DEV-143.
+  const attachedReports = options.includeReports === false ? [] : await loadReportsForProposal(doc);
 
   // Payload canonical để hash+ký — CHỈ field thực sự hiển thị trong PDF (đủ
   // để "xác thực đúng nội dung đã xuất", không cần thêm field ẩn khác của
@@ -203,6 +209,17 @@ export const exportDocumentPdfService = async (
       approvedAt: s.approvedAt ? new Date(s.approvedAt).toISOString() : null,
       comment: s.comment ?? null,
     })),
+    // Chỉ thêm khi có biên bản kèm theo — giấy không có biên bản giữ nguyên payload như trước.
+    ...(attachedReports.length > 0
+      ? {
+          attachedReports: attachedReports.map((r) => ({
+            documentId: String(r._id),
+            documentCode: r.documentCode,
+            subType: r.subType,
+            meta: r.meta,
+          })),
+        }
+      : {}),
   });
   const contentHash = hashPayload(payload);
   const { signature, algorithm } = signPayload(contentHash);
@@ -223,7 +240,7 @@ export const exportDocumentPdfService = async (
   const meta = (doc.meta ?? {}) as Record<string, any>;
 
   // [DEV-125] Trang 1 theo mẫu giấy thật (null = loại không có mẫu giấy, VD MANUAL).
-  const formContent = buildFormContent(toFormInput(doc, referencedProposalMeta));
+  const formContent = buildFormContent(toFormInput(doc, referencedProposalMeta, signatureImages));
 
   const systemInfo: any[] = [
     { text: doc.title, bold: true, fontSize: formContent ? 11 : 14, margin: [0, 0, 0, 4] },
@@ -238,9 +255,22 @@ export const exportDocumentPdfService = async (
     },
   ];
 
+  // [DEV-143] Mỗi biên bản một tờ riêng (sang trang mới), tên thiết bị lấy từ chính giấy đề xuất đang xuất.
+  // [DEV-146] Biên bản có thể gắn chữ ký (người sử dụng, người kiểm tra): nạp ảnh riêng cho từng biên bản.
+  const reportPages: any[] = (
+    await Promise.all(
+      attachedReports.map(async (report) => {
+        const content = buildFormContent(toFormInput(report, meta, await loadPaperSignatureImages(report.meta)));
+        return content ? [{ stack: content, pageBreak: "before" }] : [];
+      }),
+    )
+  ).flat();
+  const reportLines: any[] = attachedReports.map((r) => `${r.documentCode ?? "—"} (${WORKFLOW_STATUS_LABEL[r.workflowStatus] ?? r.workflowStatus})`);
+
   const leadContent: any[] = formContent
     ? [
         ...formContent,
+        ...reportPages,
         {
           text: "PHỤ LỤC: THÔNG TIN QUẢN LÝ TRÊN HỆ THỐNG",
           bold: true,
@@ -257,6 +287,7 @@ export const exportDocumentPdfService = async (
         },
         { text: `Khoa/Phòng: ${department?.name ?? "—"}`, fontSize: 9, margin: [0, 0, 0, 4] },
         ...systemInfo,
+        ...(reportLines.length > 0 ? [{ text: `Biên bản kèm theo (in ở trang trước): ${reportLines.join("; ")}`, fontSize: 9, margin: [0, 0, 0, 8] }] : []),
         ...buildCostContent(doc.subType, meta),
       ]
     : [

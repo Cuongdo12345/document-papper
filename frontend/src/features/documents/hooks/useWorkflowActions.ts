@@ -26,6 +26,8 @@ interface WorkflowActionVariables extends WorkflowActionRequest {
 function invalidateAfterAction(queryClient: QueryClient, documentId: string | undefined) {
   queryClient.invalidateQueries({ queryKey: ["workflows", "pending"] });
   queryClient.invalidateQueries({ queryKey: ["documents", "list"] });
+  // [DEV-142/FE-65] Duyệt/từ chối/huỷ giấy đề xuất làm đổi biên bản của nó (mở khoá duyệt, hoặc tự huỷ quy trình) → làm mới tab "Biên bản".
+  queryClient.invalidateQueries({ queryKey: ["documents", "reports"] });
   if (documentId) {
     queryClient.invalidateQueries({ queryKey: ["workflows", "byDocument", documentId] });
     queryClient.invalidateQueries({ queryKey: ["documents", "detail", documentId] });

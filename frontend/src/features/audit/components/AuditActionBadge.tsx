@@ -26,6 +26,20 @@ const AUDIT_ACTION_MAP: Record<AuditAction, { label: string; variant: BadgeVaria
   RESET_2FA: { label: "Admin reset xác thực 2 lớp", variant: "warning" },
   // Roadmap C2 (Quản lý phiên đăng nhập, DEV-069, 2026-09-19).
   REVOKE_SESSION: { label: "Admin thu hồi phiên đăng nhập", variant: "warning" },
+  // DEV-145/FE-72 — thư viện chữ ký khoa/phòng.
+  SIGNATURE_UPLOAD: { label: "Nhập chữ ký", variant: "success" },
+  SIGNATURE_UPDATE: { label: "Sửa chữ ký", variant: "info" },
+  SIGNATURE_DELETE: { label: "Xoá chữ ký", variant: "destructive" },
+  SIGNATURE_ATTACH: { label: "Gán chữ ký vào giấy", variant: "primary" },
+  // DEV-151/FE-77 — bảng kê công nợ + đối chiếu.
+  STATEMENT_IMPORT: { label: "Nhập bảng kê", variant: "success" },
+  STATEMENT_CONFIRM: { label: "Xác nhận bảng kê", variant: "success" },
+  STATEMENT_UNCONFIRM: { label: "Huỷ xác nhận bảng kê", variant: "warning" },
+  STATEMENT_DELETE: { label: "Xoá nháp bảng kê", variant: "destructive" },
+  STATEMENT_LINE_UPDATE: { label: "Sửa dòng bảng kê", variant: "info" },
+  STATEMENT_RECONCILE_UPDATE: { label: "Ghép tay đối chiếu", variant: "info" },
+  STATEMENT_RECONCILE_LOCK: { label: "Chốt đối chiếu", variant: "primary" },
+  STATEMENT_RECONCILE_UNLOCK: { label: "Huỷ chốt đối chiếu", variant: "warning" },
 };
 
 export function AuditActionBadge({ action }: { action: AuditAction }) {

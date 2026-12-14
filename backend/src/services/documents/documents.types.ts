@@ -21,6 +21,15 @@ export interface CreateDocumentPayload {
   markCompleted?: boolean;
   /** DEV-139 — người gọi có permission `DOCUMENT_EXCEL_IMPORT` (nhập bù). Controller tra qua cache permission. */
   canMarkCompleted?: boolean;
+  /** DEV-145 — người gọi có permission `SIGNATURE_ATTACH_HEAD` (gán chữ ký trưởng khoa/phụ trách vào giấy). Controller tra qua cache permission. */
+  canAttachHeadSignature?: boolean;
+  /** DEV-145 — người gọi có permission `SIGNATURE_ATTACH_ANY_DEPARTMENT` (gán chữ ký của khoa/phòng khác khoa mình). */
+  canAttachAnyDepartmentSignature?: boolean;
+  /**
+   * DEV-142 — người gọi có permission `WORKFLOW_SUBMIT`. Chỉ khi `true` thì biên bản vừa lưu mới được TỰ gửi duyệt theo quy
+   * trình của giấy đề xuất (không để tạo biên bản thành đường vòng quyền gửi duyệt). Controller tra qua cache permission.
+   */
+  canSubmitWorkflow?: boolean;
 }
 
 /**
@@ -78,6 +87,9 @@ export interface UpdateDocumentPayload {
    * cache permission, KHÔNG đọc từ body.
    */
   canUpdateAllDepartments?: boolean;
+  /** DEV-145 — như `CreateDocumentPayload`: quyền gán chữ ký trưởng khoa / chữ ký khoa khác. */
+  canAttachHeadSignature?: boolean;
+  canAttachAnyDepartmentSignature?: boolean;
   updateData: any;
 }
 

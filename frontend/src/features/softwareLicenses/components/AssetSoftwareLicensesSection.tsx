@@ -62,7 +62,7 @@ export function AssetSoftwareLicensesSection({ assetId }: { assetId: string }) {
           {assigned.map((l) => (
             <li key={l._id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
               <div className="flex flex-wrap items-center gap-2">
-                <Link to={`/app/software-licenses/${l._id}`} className="font-medium text-primary hover:underline">
+                <Link to={`/app/software-licenses/${l._id}`} className="font-medium text-primary link-hover">
                   {[l.softwareName, l.edition, l.version].filter(Boolean).join(" ")}
                 </Link>
                 <LicenseExpiryBadge license={l} />

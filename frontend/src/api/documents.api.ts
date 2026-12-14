@@ -136,6 +136,10 @@ export function deleteDocumentsByMonth(
  * trả file nhị phân trực tiếp (`Content-Type: application/pdf`), KHÔNG bọc
  * `{success,data}` như các endpoint khác trong file này.
  */
-export function exportDocumentPdf(id: string): Promise<AxiosResponse<Blob>> {
-  return axiosInstance.get(`/documents/${id}/export-pdf`, { responseType: "blob" });
+export function exportDocumentPdf(id: string, withReports = true): Promise<AxiosResponse<Blob>> {
+  // [DEV-143] Giấy đề xuất đã có biên bản mặc định in kèm; `withReports=false` = chỉ tờ giấy.
+  return axiosInstance.get(`/documents/${id}/export-pdf`, {
+    responseType: "blob",
+    ...(withReports ? {} : { params: { withReports: false } }),
+  });
 }

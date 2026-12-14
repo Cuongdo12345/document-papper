@@ -155,7 +155,7 @@ export function SupplierStatementDetailPage() {
                   <td className="px-3 py-1.5">
                     <button
                       type="button"
-                      className="text-left text-primary hover:underline"
+                      className="text-left text-primary link-hover"
                       onClick={() => setFilters((f) => ({ ...f, department: t.department }))}
                     >
                       {departmentLabel(t.department)}
@@ -180,7 +180,7 @@ export function SupplierStatementDetailPage() {
               {s.groupTotals.map((t) => (
                 <tr key={t.group}>
                   <td className="px-3 py-1.5">
-                    <button type="button" className="text-left text-primary hover:underline" onClick={() => setFilters((f) => ({ ...f, group: t.group }))}>
+                    <button type="button" className="text-left text-primary link-hover" onClick={() => setFilters((f) => ({ ...f, group: t.group }))}>
                       {GROUP_LABELS[t.group]}
                     </button>
                   </td>
@@ -374,7 +374,7 @@ export function SupplierStatementDetailPage() {
         onClose={() => setDialog(null)}
         onConfirm={handleDialogConfirm}
         title="Huỷ xác nhận bảng kê?"
-        message="Bảng kê trở về bản nháp để sửa hoặc nhập lại."
+        message="Bảng kê trở về bản nháp để sửa. Nếu bảng kê đã có liên kết đối chiếu với giấy tờ thì không nhập đè được (nhập đè sẽ xoá hết liên kết và chỉnh sửa tay); muốn làm lại từ đầu phải xoá bản nháp rồi nhập lại. Việc huỷ xác nhận được ghi vào nhật ký."
         confirmLabel="Huỷ xác nhận"
         danger
         isLoading={unconfirmMutation.isPending}
@@ -384,7 +384,7 @@ export function SupplierStatementDetailPage() {
         onClose={() => setDialog(null)}
         onConfirm={handleDialogConfirm}
         title="Xoá bản nháp?"
-        message={`Xoá bản nháp bảng kê tháng ${formatMonth(s.month, s.year)}. Có thể nhập lại file sau.`}
+        message={`Xoá bản nháp bảng kê tháng ${formatMonth(s.month, s.year)}. Có thể nhập lại file sau; liên kết đối chiếu của bản nháp này sẽ không được mang sang bản nhập lại.`}
         confirmLabel="Xoá nháp"
         danger
         isLoading={deleteMutation.isPending}

@@ -215,14 +215,14 @@ export function RolePermissionMatrix({ allPermissions, selectedIds, onToggle, on
         <span className="text-muted-foreground">Kéo biểu tượng ⋮⋮ để sắp xếp lại các nhóm</span>
         <div className="flex gap-3">
           {isCustomOrder && (
-            <button type="button" className="text-primary hover:underline" onClick={() => setSavedOrder([])}>
+            <button type="button" className="text-primary link-hover" onClick={() => setSavedOrder([])}>
               Đặt lại thứ tự
             </button>
           )}
-          <button type="button" className="text-primary hover:underline" onClick={() => setExpanded(new Set(groups.keys()))}>
+          <button type="button" className="text-primary link-hover" onClick={() => setExpanded(new Set(groups.keys()))}>
             Mở rộng tất cả
           </button>
-          <button type="button" className="text-primary hover:underline" onClick={() => setExpanded(new Set())}>
+          <button type="button" className="text-primary link-hover" onClick={() => setExpanded(new Set())}>
             Thu gọn tất cả
           </button>
         </div>

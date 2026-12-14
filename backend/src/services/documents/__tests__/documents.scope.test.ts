@@ -102,7 +102,16 @@ describe("documents.scope — canUpdateInDepartment", () => {
     expect(canUpdateInDepartment(actor, "dept-2")).toBe(false);
   });
 
-  it("giữ hành vi cũ: thiếu callerDepartment thì KHÔNG chặn ở hàm này", () => {
-    expect(canUpdateInDepartment({ isAdmin: false }, "dept-2")).toBe(true);
+  // DEV-144 (B1): đóng lỗ hổng "user chưa gán khoa sửa được tài liệu mọi khoa".
+  it("🔒 thiếu callerDepartment, không phải admin → false (fail-closed)", () => {
+    expect(canUpdateInDepartment({ isAdmin: false }, "dept-2")).toBe(false);
+  });
+
+  it("thiếu callerDepartment nhưng ADMIN → true", () => {
+    expect(canUpdateInDepartment({ isAdmin: true }, "dept-2")).toBe(true);
+  });
+
+  it("thiếu callerDepartment nhưng có DOCUMENT_UPDATE_ALL_DEPARTMENTS → true", () => {
+    expect(canUpdateInDepartment({ isAdmin: false, canUpdateAllDepartments: true }, "dept-2")).toBe(true);
   });
 });

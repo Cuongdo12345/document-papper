@@ -11,8 +11,8 @@ import { toast } from "@/stores/toastStore";
  */
 export function useExportDocumentPdf() {
   return useMutation({
-    mutationFn: async ({ id, documentCode }: { id: string; documentCode: string }) => {
-      const response = await exportDocumentPdf(id);
+    mutationFn: async ({ id, documentCode, withReports = true }: { id: string; documentCode: string; withReports?: boolean }) => {
+      const response = await exportDocumentPdf(id, withReports);
       return { blob: response.data, fileName: `${documentCode || id}.pdf` };
     },
     onSuccess: ({ blob, fileName }) => {

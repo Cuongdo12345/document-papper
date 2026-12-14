@@ -7,6 +7,7 @@ import { FilterBar } from "@/components/shared/FilterBar";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
 import { TableCard } from "@/components/shared/TableCard";
+import { DateInput } from "@/components/shared/DateInput";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
@@ -165,15 +166,13 @@ export function AuditLogsPage() {
               <label htmlFor="audit-from" className="text-xs font-medium text-muted-foreground">
                 Từ ngày
               </label>
-              <input
+              <DateInput
                 id="audit-from"
-                type="date"
                 value={fromDate}
-                onChange={(e) => {
-                  setFromDate(e.target.value);
+                onChange={(iso) => {
+                  setFromDate(iso);
                   setPage(1);
                 }}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
 
@@ -181,15 +180,13 @@ export function AuditLogsPage() {
               <label htmlFor="audit-to" className="text-xs font-medium text-muted-foreground">
                 Đến ngày
               </label>
-              <input
+              <DateInput
                 id="audit-to"
-                type="date"
                 value={toDate}
-                onChange={(e) => {
-                  setToDate(e.target.value);
+                onChange={(iso) => {
+                  setToDate(iso);
                   setPage(1);
                 }}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
 

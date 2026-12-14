@@ -14,7 +14,7 @@ const schema = z.object({
   category: z.string().trim().optional(),
   minStockThreshold: z
     .string()
-    .refine((v) => !Number.isNaN(Number(v)) && Number(v) >= 0, "Ngưỡng cảnh báo phải là số không âm"),
+    .refine((v) => Number.isInteger(Number(v)) && Number(v) >= 0, "Ngưỡng cảnh báo phải là số nguyên không âm"),
   isActive: z.boolean(),
 });
 type FormValues = z.infer<typeof schema>;
@@ -54,7 +54,8 @@ export function EditConsumableItemModal({ open, onClose, item }: EditConsumableI
         body: {
           name: values.name,
           unit: values.unit,
-          category: values.category || undefined,
+          // DEV-153/FE-79 (F6-01): chọn "Chưa phân nhóm" = bỏ nhóm đã lưu (gửi "", không phải undefined = không đổi).
+          category: values.category ?? "",
           minStockThreshold: Number(values.minStockThreshold),
           isActive: values.isActive,
         },
@@ -121,12 +122,15 @@ export function EditConsumableItemModal({ open, onClose, item }: EditConsumableI
             id="ei-threshold"
             type="number"
             min={0}
+            step={1}
             aria-invalid={!!formState.errors.minStockThreshold}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             {...register("minStockThreshold")}
           />
-          {formState.errors.minStockThreshold && (
+          {formState.errors.minStockThreshold ? (
             <p className="text-xs text-destructive">{formState.errors.minStockThreshold.message}</p>
+          ) : (
+            <p className="text-xs text-muted-foreground">Để 0 nếu không cần cảnh báo tồn kho thấp.</p>
           )}
         </div>
 

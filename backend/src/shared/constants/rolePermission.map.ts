@@ -287,6 +287,8 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     PERMISSIONS.WORKFLOW_APPROVE,
     PERMISSIONS.WORKFLOW_REJECT,
     PERMISSIONS.DASHBOARD_READ,
+    // DEV-154 (L7-01): ban giám đốc xem dashboard/danh sách trễ hạn của mọi khoa.
+    PERMISSIONS.DASHBOARD_VIEW_ALL_DEPARTMENTS,
     PERMISSIONS.AUDIT_VIEW,
     PERMISSIONS.AUDIT_VIEW_DASHBOARD,
     // Xem chú thích ở TRUONG_KHOA (FE-14) — cùng lý do.
@@ -398,6 +400,8 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     PERMISSIONS.OPERATOR_CERTIFICATE_REVOKE,
 
     PERMISSIONS.DASHBOARD_READ,
+    // DEV-154 (L7-01): phòng Vật tư - TTB xem dashboard/danh sách trễ hạn của mọi khoa.
+    PERMISSIONS.DASHBOARD_VIEW_ALL_DEPARTMENTS,
 
     // Tham gia luồng duyệt đề xuất sửa chữa/mua sắm với vai trò thẩm định
     // kỹ thuật (thường đứng SAU Trưởng khoa, TRƯỚC Ban Giám đốc trong quy
@@ -417,7 +421,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     // DOCUMENT_EXCEL_HISTORY — permission DUY NHẤT gate
     // `GET /export/import-history`, endpoint DÙNG CHUNG cho cả Document
     // VÀ Asset vì `ImportHistory` là 1 collection không phân biệt domain
-    // (`excel.service.ts` `listImportHistory`). Thiếu quyền này khiến role
+    // (`excelImport.service.ts` `listImportHistory`). Thiếu quyền này khiến role
     // import được Asset nhưng KHÔNG xem lại được lịch sử import CỦA CHÍNH
     // MÌNH. CỐ TÌNH KHÔNG đổi tên permission (dù tên gợi ý "Document") —
     // đi đúng tiền lệ đã ghi ở comment đầu khối DOCUMENT EXCEL phía trên

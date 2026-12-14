@@ -437,6 +437,18 @@ export const hardDeleteAssetCategoryService = async (id: any) => {
     );
   }
 
+  // DEV-152 (L5-05a): kể cả tài sản / danh mục con ĐÃ xoá mềm đều phải hết trước khi xoá vĩnh viễn — nếu không khôi phục chúng sẽ trỏ vào danh mục không còn.
+  const [assetRef, childRef] = await Promise.all([
+    Asset.exists({ category: id }),
+    AssetCategory.exists({ parentCategory: id }),
+  ]);
+  if (assetRef) {
+    throw ApiError.badRequest("Không thể xoá vĩnh viễn danh mục vì vẫn còn tài sản (kể cả đã xoá mềm) thuộc danh mục này");
+  }
+  if (childRef) {
+    throw ApiError.badRequest("Không thể xoá vĩnh viễn danh mục vì vẫn còn danh mục con (kể cả đã xoá mềm)");
+  }
+
   await AssetCategory.deleteOne({ _id: id });
   return true;
 };

@@ -9,7 +9,7 @@
 // `Asset.maintenanceStartedAt`/`status`.
 
 import mongoose from "mongoose";
-import { Asset } from "../../../models/assets/asset.model";
+import { Asset, AssetStatus } from "../../../models/assets/asset.model";
 import type { AssetType } from "../../../interfaces/assets/asset.interface";
 import {
   AssetMaintenancePlan,
@@ -24,11 +24,20 @@ const PLAN_POPULATE = [
 ];
 
 /** Gắn `isOverdue` (TÍNH THÊM, không lưu DB) — kế hoạch còn "planned" nhưng đã qua `scheduledDate`. Dùng cho cả lịch sử theo asset lẫn calendar, để FE không phải tự tính lại. */
+/**
+ * DEV-152 (L5-09a): ngày hẹn lưu ở 00:00Z của NGÀY hẹn (= 07:00 giờ VN), nên so với `new Date()` làm kế hoạch hẹn ĐÚNG HÔM NAY bị gắn "quá hạn" từ 07:00 sáng.
+ * Quá hạn chỉ khi ngày hẹn trước NGÀY HÔM NAY (tính theo giờ VN, UTC+7).
+ */
+const startOfTodayVnAsUtc = (): Date => {
+  const vn = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()));
+};
+
 const withIsOverdue = (plan: any) => {
   const obj = plan.toObject ? plan.toObject() : plan;
   return {
     ...obj,
-    isOverdue: obj.status === MaintenancePlanStatus.PLANNED && obj.scheduledDate < new Date(),
+    isOverdue: obj.status === MaintenancePlanStatus.PLANNED && obj.scheduledDate < startOfTodayVnAsUtc(),
   };
 };
 
@@ -49,6 +58,11 @@ export const createMaintenancePlanService = async (
   const asset = await Asset.findOne({ _id: assetId, isActive: true });
   if (!asset) {
     throw ApiError.notFound("Không tìm thấy tài sản");
+  }
+
+  // DEV-152 (L5-09c): không lên kế hoạch cho tài sản đã thanh lý / mất.
+  if (asset.status === AssetStatus.DISPOSED || asset.status === AssetStatus.LOST) {
+    throw ApiError.badRequest(`Không thể lên kế hoạch bảo trì cho tài sản đã ${asset.status === AssetStatus.DISPOSED ? "thanh lý" : "mất"}`);
   }
 
   const plan = await AssetMaintenancePlan.create({
@@ -107,6 +121,9 @@ export const getMaintenancePlansForAssetService = async (
   };
 };
 
+const conflictPlanChanged = () =>
+  ApiError.conflict("Kế hoạch bảo trì vừa được người khác hoàn tất hoặc huỷ — vui lòng tải lại");
+
 /** Tìm 1 plan còn "planned" — dùng chung cho update/complete/cancel (đều chỉ áp dụng khi còn planned). */
 const findPlannedPlanOrFail = async (planId: any) => {
   if (!mongoose.Types.ObjectId.isValid(planId)) {
@@ -153,14 +170,15 @@ export const completeMaintenancePlanService = async (
   userId?: any,
   resolutionNote?: string,
 ) => {
-  const plan = await findPlannedPlanOrFail(planId);
+  await findPlannedPlanOrFail(planId);
 
-  plan.status = MaintenancePlanStatus.COMPLETED;
-  plan.completedAt = new Date();
-  plan.completedBy = userId;
-  plan.resolutionNote = resolutionNote;
-
-  await plan.save();
+  // DEV-152 (L5-09b): điều kiện trạng thái nằm NGAY trong lệnh ghi — hoàn tất và huỷ cùng lúc chỉ một bên thắng.
+  const plan = await AssetMaintenancePlan.findOneAndUpdate(
+    { _id: planId, status: MaintenancePlanStatus.PLANNED },
+    { $set: { status: MaintenancePlanStatus.COMPLETED, completedAt: new Date(), completedBy: userId, resolutionNote } },
+    { new: true },
+  );
+  if (!plan) throw conflictPlanChanged();
   return withIsOverdue(await plan.populate(PLAN_POPULATE));
 };
 
@@ -170,14 +188,14 @@ export const cancelMaintenancePlanService = async (
   userId?: any,
   resolutionNote?: string,
 ) => {
-  const plan = await findPlannedPlanOrFail(planId);
+  await findPlannedPlanOrFail(planId);
 
-  plan.status = MaintenancePlanStatus.CANCELLED;
-  plan.cancelledAt = new Date();
-  plan.cancelledBy = userId;
-  plan.resolutionNote = resolutionNote;
-
-  await plan.save();
+  const plan = await AssetMaintenancePlan.findOneAndUpdate(
+    { _id: planId, status: MaintenancePlanStatus.PLANNED },
+    { $set: { status: MaintenancePlanStatus.CANCELLED, cancelledAt: new Date(), cancelledBy: userId, resolutionNote } },
+    { new: true },
+  );
+  if (!plan) throw conflictPlanChanged();
   return withIsOverdue(await plan.populate(PLAN_POPULATE));
 };
 

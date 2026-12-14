@@ -72,7 +72,7 @@ export function ResetPasswordPage() {
           <p className="text-sm text-muted-foreground">
             Thiếu mã xác nhận trong đường dẫn. Vui lòng dùng lại link trong email hoặc yêu cầu gửi lại.
           </p>
-          <Link to="/forgot-password" className="inline-block text-sm font-medium text-primary hover:underline">
+          <Link to="/forgot-password" className="inline-block text-sm font-medium text-primary link-hover">
             Yêu cầu gửi lại email
           </Link>
         </div>
@@ -155,7 +155,7 @@ export function ResetPasswordPage() {
           {resetPassword.isPending ? "Đang xử lý..." : "Đặt lại mật khẩu"}
         </Button>
 
-        <Link to="/login" className="block text-center text-sm font-medium text-primary hover:underline">
+        <Link to="/login" className="block text-center text-sm font-medium text-primary link-hover">
           Quay lại đăng nhập
         </Link>
       </form>

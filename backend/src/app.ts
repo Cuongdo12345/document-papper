@@ -9,6 +9,7 @@ import { randomUUID } from "crypto";
 import documentRoutes from "./routes/documents/document.route";
 import supplierStatementRoutes from "./routes/documents/supplierStatement.routes";
 import departmentRoutes from "./routes/departments/department.routes";
+import signatureRoutes from "./routes/signatures/signature.routes";
 import authRoutes from "./routes/auth/auth.routes";
 import userRoutes from "./routes/users/user.routes";
 import userAuditRoutes from "./routes/users/userAudit.routes";
@@ -101,9 +102,9 @@ if (process.env.NODE_ENV === "development") {
 // ràng hơn) gắn TƯỜNG MINH ở từng route trong `auth.routes.ts` — bao gồm
 // cả `reset-password` (trước đây chỉ được bảo vệ NGẦM qua limiter chung ở
 // đây, nay được gắn tường minh để không mất bảo vệ khi bỏ mount rộng này).
-// `forgot-password` CHỦ Ý không dùng `authRateLimiter` — đã có giới hạn
-// riêng ở tầng service (3 req/15 phút/user, xem comment
-// `authRateLimiter.middleware.ts`), 2 cơ chế phục vụ 2 mục đích khác nhau.
+// `forgot-password` (DEV-148, L1-04): nay CÓ `authRateLimiter` (IP) cộng giới
+// hạn theo user ở tầng service (3 req/15 phút/user) — trước đây comment ở đây
+// nói "CHỦ Ý không dùng" nhưng giới hạn service thực tế không bao giờ chạy.
 
 /* ===============================
    📈 PERFORMANCE TRACKING
@@ -122,6 +123,8 @@ app.use("/api/documents", documentRoutes);
 // DEV-130 đợt 4: bảng kê công nợ nhà cung cấp (quyền SUPPLIER_STATEMENT_*; DEV-133: lưu ở SupplierStatement/Line).
 app.use("/api/supplier-statements", supplierStatementRoutes);
 app.use("/api/departments", departmentRoutes);
+// DEV-145: thư viện chữ ký khoa/phòng (quyền SIGNATURE_*).
+app.use("/api/signatures", signatureRoutes);
 app.use("/api/auths", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/user-audits", userAuditRoutes);

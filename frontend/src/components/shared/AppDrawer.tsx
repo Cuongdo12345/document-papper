@@ -37,10 +37,10 @@ export function AppDrawer({ open, onClose, title, width = "md", children }: AppD
           <div className="flex items-center justify-between border-b border-border p-4">
             <Dialog.Title className="text-base font-semibold text-foreground">{title}</Dialog.Title>
             <Dialog.Close
-              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="group/close rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label="Đóng"
             >
-              <X className="size-4" />
+              <X className="size-4 transition-transform duration-500 motion-safe:group-hover/close:rotate-90" />
             </Dialog.Close>
           </div>
           <div className="h-[calc(100%-57px)] overflow-y-auto p-4">{children}</div>

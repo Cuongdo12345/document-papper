@@ -85,7 +85,7 @@ export const checkCalibrationDueService = async () => {
     calibrationAlertSentAt: null,
   }).populate({
     path: "asset",
-    select: "name assetCode department isActive",
+    select: "name assetCode department isActive status",
     populate: { path: "department", select: "code name" },
   });
 
@@ -99,7 +99,7 @@ export const checkCalibrationDueService = async () => {
     // `calibrationAlertSentAt` trong trường hợp này (không phải "đã xử lý",
     // chỉ là "không còn liên quan" — để nếu asset được `restore` lại sau
     // này, cron vẫn xét lại bình thường ở lần chạy kế tiếp).
-    if (!asset || asset.isActive === false) {
+    if (!asset || asset.isActive === false || asset.status === "DISPOSED" || asset.status === "LOST") {
       continue;
     }
 
@@ -157,7 +157,7 @@ export const checkLicenseExpiringService = async () => {
     licenseAlertSentAt: null,
   }).populate({
     path: "asset",
-    select: "name assetCode department isActive",
+    select: "name assetCode department isActive status",
     populate: { path: "department", select: "code name" },
   });
 
@@ -169,7 +169,7 @@ export const checkLicenseExpiringService = async () => {
     // Cùng lý do bỏ qua asset inactive như `checkCalibrationDueService` —
     // KHÔNG đánh dấu `licenseAlertSentAt` (không phải "đã xử lý", chỉ là
     // "không còn liên quan"), để cron xét lại nếu asset được restore.
-    if (!asset || asset.isActive === false) {
+    if (!asset || asset.isActive === false || asset.status === "DISPOSED" || asset.status === "LOST") {
       continue;
     }
 

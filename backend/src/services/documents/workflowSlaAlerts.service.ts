@@ -15,6 +15,9 @@ import {
   NotificationPriority,
 } from "../../models/notifications/notification.model";
 import { notifyUsersByRoleName } from "../notifications/notification.service";
+import { stepNotifyArgs } from "./documents.scope";
+import { findBlockedReportDocumentIds } from "./workflow.service";
+import { logger } from "../../shared/logger/logger";
 
 /**
  * SLA mặc định (ngày) khi 1 bước không tự đặt `slaDays` riêng (qua
@@ -33,6 +36,8 @@ export interface OverdueApprovalInfo {
   documentId: string;
   documentTitle: string;
   documentCode: string;
+  /** DEV-154 (L7-01): khoa của tài liệu — để dashboard giới hạn danh sách theo khoa người xem. */
+  documentDepartmentId?: string;
   stepName: string;
   stepRole: string;
   slaDays: number;
@@ -78,8 +83,12 @@ export const findOverdueWorkflowInstances = async (): Promise<
   { instance: any; info: OverdueApprovalInfo }[]
 > => {
   const pendingInstances = await WorkflowInstance.find({ status: "pending" })
-    .populate("documentId", "title documentCode isActive")
+    .populate("documentId", "title documentCode isActive department")
     .sort({ createdAt: 1 });
+
+  // DEV-154 (L7-05): biên bản còn bị giấy đề xuất chặn (DEV-142) chưa tới lượt duyệt thật — hộp thư của người duyệt đã ẩn, nên
+  // danh sách trễ hạn và cron nhắc/leo thang cũng phải bỏ, nếu không nhắc người duyệt việc họ chưa làm được.
+  const blocked = new Set((await findBlockedReportDocumentIds({ status: "pending" })).map((id) => String(id)));
 
   const now = Date.now();
   const results: { instance: any; info: OverdueApprovalInfo }[] = [];
@@ -89,6 +98,7 @@ export const findOverdueWorkflowInstances = async (): Promise<
     // bỏ qua, không nhắc duyệt cho tài liệu không còn hoạt động.
     const document = instance.documentId as any;
     if (!document || document.isActive === false) continue;
+    if (blocked.has(String(document._id))) continue;
 
     const step = instance.steps[instance.currentStep];
     if (!step || step.status !== "pending") continue;
@@ -106,6 +116,7 @@ export const findOverdueWorkflowInstances = async (): Promise<
         documentId: document._id.toString(),
         documentTitle: document.title,
         documentCode: document.documentCode,
+        documentDepartmentId: document.department ? String(document.department) : undefined,
         stepName: step.name ?? "",
         stepRole: step.role ?? "",
         slaDays,
@@ -145,42 +156,56 @@ export const checkWorkflowSlaService = async () => {
   let reminded = 0;
   let escalated = 0;
 
+  let failed = 0;
+
   for (const { instance, info } of overdue) {
-    const step = instance.steps[instance.currentStep];
-    let changed = false;
+    // DEV-154 (L7-05): 1 quy trình lỗi (VD `VersionError` khi có người vừa duyệt, WorkflowInstance bật optimisticConcurrency) không được
+    // làm dừng cả lượt cron — các quy trình còn lại vẫn được xử lý; quy trình lỗi sẽ được thử lại ở lượt sau.
+    try {
+      const step = instance.steps[instance.currentStep];
+      let changed = false;
 
-    if (!step.slaReminderSentAt) {
-      await notifyUsersByRoleName(info.stepRole, {
-        type: NotificationType.WORKFLOW_SLA_REMINDER,
-        title: "Đề xuất đang chờ duyệt quá hạn",
-        message: `Tài liệu "${info.documentTitle}" (${info.documentCode}) đang chờ bạn duyệt ở bước "${info.stepName}" đã ${info.daysPending} ngày, vượt quá ${info.slaDays} ngày quy định — vui lòng xử lý sớm.`,
-        resourceType: NotificationResourceType.WORKFLOW_INSTANCE,
-        resourceId: instance._id,
-        priority: NotificationPriority.HIGH,
-        sendEmail: true,
-      });
-      step.slaReminderSentAt = new Date();
-      changed = true;
-      reminded++;
+      if (!step.slaReminderSentAt) {
+        await notifyUsersByRoleName(
+          info.stepRole,
+          {
+            type: NotificationType.WORKFLOW_SLA_REMINDER,
+            title: "Đề xuất đang chờ duyệt quá hạn",
+            message: `Tài liệu "${info.documentTitle}" (${info.documentCode}) đang chờ bạn duyệt ở bước "${info.stepName}" đã ${info.daysPending} ngày, vượt quá ${info.slaDays} ngày quy định — vui lòng xử lý sớm.`,
+            resourceType: NotificationResourceType.WORKFLOW_INSTANCE,
+            resourceId: instance._id,
+            priority: NotificationPriority.HIGH,
+            sendEmail: true,
+          },
+          // DEV-149 (L2-01): bước "cùng khoa" chỉ nhắc người thuộc khoa của tài liệu.
+          ...stepNotifyArgs(step, (instance.documentId as any)?.department),
+        );
+        step.slaReminderSentAt = new Date();
+        changed = true;
+        reminded++;
+      }
+
+      if (info.daysPending >= info.slaDays * 2 && !step.slaEscalatedAt) {
+        await notifyUsersByRoleName(ESCALATION_ROLE, {
+          type: NotificationType.WORKFLOW_SLA_ESCALATED,
+          title: "Đề xuất quá hạn duyệt — cần can thiệp",
+          message: `Tài liệu "${info.documentTitle}" (${info.documentCode}) đã quá hạn duyệt ở bước "${info.stepName}" (role "${info.stepRole}") tới ${info.daysPending} ngày (gấp ${(info.daysPending / info.slaDays).toFixed(1)} lần SLA ${info.slaDays} ngày) — đã nhắc nhưng chưa được xử lý. Cân nhắc duyệt/từ chối thay hoặc liên hệ trực tiếp người phụ trách.`,
+          resourceType: NotificationResourceType.WORKFLOW_INSTANCE,
+          resourceId: instance._id,
+          priority: NotificationPriority.HIGH,
+          sendEmail: true,
+        });
+        step.slaEscalatedAt = new Date();
+        changed = true;
+        escalated++;
+      }
+
+      if (changed) await instance.save();
+    } catch (err) {
+      failed++;
+      logger.error("[workflowSla] xử lý 1 quy trình quá hạn thất bại — bỏ qua, chạy tiếp:", info.workflowInstanceId, err);
     }
-
-    if (info.daysPending >= info.slaDays * 2 && !step.slaEscalatedAt) {
-      await notifyUsersByRoleName(ESCALATION_ROLE, {
-        type: NotificationType.WORKFLOW_SLA_ESCALATED,
-        title: "Đề xuất quá hạn duyệt — cần can thiệp",
-        message: `Tài liệu "${info.documentTitle}" (${info.documentCode}) đã quá hạn duyệt ở bước "${info.stepName}" (role "${info.stepRole}") tới ${info.daysPending} ngày (gấp ${(info.daysPending / info.slaDays).toFixed(1)} lần SLA ${info.slaDays} ngày) — đã nhắc nhưng chưa được xử lý. Cân nhắc duyệt/từ chối thay hoặc liên hệ trực tiếp người phụ trách.`,
-        resourceType: NotificationResourceType.WORKFLOW_INSTANCE,
-        resourceId: instance._id,
-        priority: NotificationPriority.HIGH,
-        sendEmail: true,
-      });
-      step.slaEscalatedAt = new Date();
-      changed = true;
-      escalated++;
-    }
-
-    if (changed) await instance.save();
   }
 
-  return { checked: overdue.length, reminded, escalated };
+  return { checked: overdue.length, reminded, escalated, failed };
 };

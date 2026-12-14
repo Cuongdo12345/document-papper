@@ -3,6 +3,10 @@ import { Asset, AssetStatus } from "../../../models/assets/asset.model";
 import { AssetCategory } from "../../../models/assets/assetCategory.model";
 import Department from "../../../models/departments/department.model";
 import { MedicalDeviceProfile } from "../../../models/medicalDevices/medicalDeviceProfile.model";
+import { Document } from "../../../models/documents/document.model";
+import { AssetMaintenancePlan } from "../../../models/assets/assetMaintenancePlan.model";
+import { Contract } from "../../../models/vendors/contract.model";
+import { assertAssetDatesCoherent } from "../assetValidation.helper";
 import ApiError from "../../../shared/errors/ApiError";
 import { generateAssetCode } from "../../../shared/helpers/generateAssetCode";
 import { ASSET_UPDATE_WHITELIST, pickWhitelisted } from "../assets.constants";
@@ -210,10 +214,39 @@ export const updateAssetService = async (
   if ("warrantyExpiredAt" in safePayload) {
     safePayload.warrantyAlertSentAt = null;
   }
- 
+
+  // DEV-152 (L5-10): giá trị `null` (client gửi "" hoặc null) = XOÁ trường -> `$unset`, không `$set: null`.
+  const unset: Record<string, ""> = {};
+  for (const key of Object.keys(safePayload)) {
+    if (safePayload[key] === null && key !== "warrantyAlertSentAt") {
+      if (key === "name" || key === "category") continue; // DTO không cho null, phòng thủ lớp 2
+      unset[key] = "";
+      delete safePayload[key];
+    }
+  }
+
+  // DEV-152 (L5-11): kiểm chéo ngày mua / hạn bảo hành theo giá trị SAU khi sửa (có thể chỉ gửi 1 trong 2 ngày).
+  if ("purchaseDate" in safePayload || "warrantyExpiredAt" in safePayload || "purchaseDate" in unset || "warrantyExpiredAt" in unset) {
+    const stored = await Asset.findOne({ _id: id, isActive: true }).select("purchaseDate warrantyExpiredAt").lean();
+    if (!stored) {
+      throw ApiError.notFound("Không tìm thấy tài sản");
+    }
+    const nextPurchase = "purchaseDate" in unset ? undefined : (safePayload.purchaseDate ?? stored.purchaseDate);
+    const nextWarranty = "warrantyExpiredAt" in unset ? undefined : (safePayload.warrantyExpiredAt ?? stored.warrantyExpiredAt);
+    // Chỉ kiểm "ngày mua tương lai" khi ngày mua nằm trong lần sửa này (không làm kẹt tài sản cũ đã có ngày mua sai).
+    const msg = assertAssetDatesCoherent("purchaseDate" in safePayload ? nextPurchase : undefined, nextWarranty);
+    if (msg) throw ApiError.badRequest(msg);
+    if (nextPurchase && nextWarranty && nextWarranty.getTime() < nextPurchase.getTime()) {
+      throw ApiError.badRequest("Hạn bảo hành không được trước ngày mua");
+    }
+  }
+
+  const updateDoc: any = { $set: { ...safePayload, updatedBy: userId } };
+  if (Object.keys(unset).length) updateDoc.$unset = unset;
+
   const asset = await Asset.findOneAndUpdate(
     { _id: id, isActive: true },
-    { ...safePayload, updatedBy: userId },
+    updateDoc,
     { new: true },
   ).populate(ASSET_POPULATE);
  
@@ -322,6 +355,22 @@ export const hardDeleteAssetService = async (id: any) => {
     );
   }
 
+  // DEV-152 (L5-05c / RV06-03): không xoá vĩnh viễn khi còn giấy tờ, kế hoạch bảo trì hoặc hợp đồng tham chiếu (sẽ thành tham chiếu chết).
+  const [docRef, planRef, contractRef] = await Promise.all([
+    Document.exists({ relatedAsset: id }),
+    AssetMaintenancePlan.exists({ asset: id }),
+    Contract.exists({ assets: id }),
+  ]);
+  if (docRef) {
+    throw ApiError.badRequest("Không thể xoá vĩnh viễn tài sản vì vẫn còn tài liệu (đề xuất/biên bản) liên kết với tài sản này");
+  }
+  if (planRef) {
+    throw ApiError.badRequest("Không thể xoá vĩnh viễn tài sản vì vẫn còn kế hoạch bảo trì của tài sản này");
+  }
+  if (contractRef) {
+    throw ApiError.badRequest("Không thể xoá vĩnh viễn tài sản vì vẫn còn hợp đồng áp dụng cho tài sản này");
+  }
+
   // DEV-116: xoá vĩnh viễn -> trả slot bản quyền (thường đã trả từ lúc xoá mềm; gọi lại cho chắc, idempotent)
   // và xoá hồ sơ CNTT đi kèm để không còn hồ sơ mồ côi.
   await releaseAssetFromSoftwareLicenses(id);
@@ -349,7 +398,20 @@ export const restoreAssetService = async (id: any, userId?: any) => {
   if (asset.isActive) {
     throw ApiError.badRequest("Tài sản này chưa bị xoá");
   }
- 
+
+  // DEV-152 (L5-05b): danh mục / khoa của tài sản phải còn hoạt động, nếu không tài sản "sống lại" trong danh mục ẩn hoặc trỏ tới khoa đã xoá.
+  const [categoryAlive, departmentDoc] = await Promise.all([
+    AssetCategory.exists({ _id: asset.category, isActive: true }),
+    Department.findById(asset.department),
+  ]);
+  if (!categoryAlive) {
+    throw ApiError.badRequest("Không thể khôi phục: danh mục của tài sản đã bị xoá — hãy khôi phục danh mục trước hoặc đổi danh mục");
+  }
+  if (!departmentDoc) {
+    throw ApiError.badRequest("Không thể khôi phục: khoa/phòng của tài sản không còn tồn tại");
+  }
+  assertDepartmentNotDeleted(departmentDoc);
+
   asset.isActive = true;
   asset.deletedAt = undefined;
   asset.deletedBy = undefined;

@@ -39,6 +39,8 @@ export interface IAsset {
    * chuyển UNDER_MAINTENANCE.
    */
   maintenanceStartedAt?: Date;
+  /** DEV-152 (L5-02): IN_STOCK hoặc IN_USE ngay trước khi vào bảo trì; không có = IN_USE (dữ liệu cũ). */
+  statusBeforeMaintenance?: AssetStatus;
 
   /**
    * 🔗 GIAI ĐOẠN 4 — thời điểm ĐÃ gửi cảnh báo sắp hết hạn bảo hành gần

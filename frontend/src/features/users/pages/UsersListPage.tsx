@@ -46,7 +46,7 @@ export function UsersListPage() {
   const [page, setPage] = useState(1);
   const [keyword, setKeyword] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
-  const [isActiveFilter, setIsActiveFilter] = useState<"" | "true" | "false">("");
+  const [isActiveFilter, setIsActiveFilter] = useState<"true" | "false" | "all">("true");
   const [sortBy, setSortBy] = useState<GetUsersParams["sortBy"]>("createdAt");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const debouncedKeyword = useDebounce(keyword);
@@ -76,7 +76,7 @@ export function UsersListPage() {
     limit: LIMIT,
     keyword: debouncedKeyword || undefined,
     role: roleFilter || undefined,
-    isActive: isActiveFilter || undefined,
+    isActive: isActiveFilter,
     sortBy,
     order,
   };
@@ -173,7 +173,7 @@ export function UsersListPage() {
         onReset={() => {
           setKeyword("");
           setRoleFilter("");
-          setIsActiveFilter("");
+          setIsActiveFilter("true");
           setPage(1);
         }}
       >
@@ -223,12 +223,12 @@ export function UsersListPage() {
             id="user-active-filter"
             value={isActiveFilter}
             onChange={(e) => {
-              setIsActiveFilter(e.target.value as "" | "true" | "false");
+              setIsActiveFilter(e.target.value as "true" | "false" | "all");
               setPage(1);
             }}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <option value="">Tất cả</option>
+            <option value="all">Tất cả</option>
             <option value="true">Hoạt động</option>
             <option value="false">Đã khoá</option>
           </select>

@@ -107,6 +107,15 @@ export const createConsumableItemService = async (payload: any, userId?: any) =>
     }
 
     return created;
+  }).catch((err) => {
+    // DEV-153 (L6-11): 2 yêu cầu tạo cùng tên đồng thời cùng qua `findOne` ở trên — chỉ mục duy nhất {khoa, tên} chặn bên sau
+    // (E11000); trả đúng câu trùng tên thay vì câu lỗi chung của chỉ mục kép.
+    if (err?.code === 11000) {
+      throw ApiError.conflict(
+        `Phòng ban "${department.name}" đã có vật tư tên "${payload.name}" — sửa vật tư hiện có thay vì tạo trùng.`,
+      );
+    }
+    throw err;
   });
 
   return withIsLowStock(await item.populate(ITEM_POPULATE));
@@ -222,6 +231,16 @@ export const updateConsumableItemService = async (
   if (payload.isActive === true && item.isActive === false) {
     const department = await Department.findById(item.department);
     if (department) assertDepartmentNotDeleted(department);
+  }
+  // DEV-153 (L6-07b): khôi phục vật tư vào nhóm đã bị xoá thì vật tư "hoạt động" nằm trong nhóm ẩn (xoá nhóm chỉ kiểm vật tư đang
+  // hoạt động) — buộc khôi phục nhóm hoặc đổi sang nhóm khác trước. Cùng đường với khôi phục hàng loạt.
+  if (payload.isActive === true && item.isActive === false && item.category) {
+    const categoryActive = await ConsumableCategory.exists({ _id: item.category, isActive: true });
+    if (!categoryActive) {
+      throw ApiError.badRequest(
+        "Nhóm vật tư của vật tư này đã bị xoá — khôi phục nhóm đó hoặc chọn nhóm khác trước khi khôi phục vật tư",
+      );
+    }
   }
   if (payload.isActive !== undefined) item.isActive = payload.isActive;
 

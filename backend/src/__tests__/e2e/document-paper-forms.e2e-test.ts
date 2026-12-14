@@ -11,6 +11,7 @@ import request from "supertest";
 import { startE2EDatabase, stopE2EDatabase } from "./setup";
 import { seedRbac, seedDepartments, seedUser } from "./seedTestData";
 import Department from "../../models/departments/department.model";
+import { Document } from "../../models/documents/document.model";
 
 const PASSWORD = "Password123";
 
@@ -119,6 +120,50 @@ describe("E2E — Mẫu giấy tờ Document (DEV-125)", () => {
     const pdf = res.body as Buffer;
     expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(countPdfPages(pdf)).toBe(2);
+  });
+
+  // [DEV-143] Giấy đề xuất đã có biên bản → PDF in kèm tờ biên bản: mẫu giấy + biên bản + phụ lục = 3 trang.
+  it("xuất PDF giấy đề xuất đã có biên bản → 3 trang (giấy + biên bản + phụ lục); biên bản bị xoá → về lại 2 trang (DEV-150: chỉ biên bản đã duyệt mới in kèm)", async () => {
+    const proposal = await auth(request(app).post("/api/documents/proposal")).send({
+      category: "PROPOSAL",
+      subType: "PROPOSE_REPAIR",
+      title: "Giấy báo sửa chữa DEV-143",
+      department: deptA,
+      meta: { items: [{ deviceName: "Máy in Canon", quantity: 1, unitPrice: 0, totalPrice: 0, note: "Kẹt giấy" }], totalAmount: 0 },
+    });
+    expect(proposal.status).toBe(201);
+    const proposalId = proposal.body.data._id;
+
+    const exportPages = async () => {
+      const res = await auth(request(app).get(`/api/documents/${proposalId}/export-pdf`)).buffer(true).parse(binaryParser);
+      expect(res.status).toBe(200);
+      return countPdfPages(res.body as Buffer);
+    };
+    expect(await exportPages()).toBe(2);
+
+    const report = await auth(request(app).post("/api/documents/proposal")).send({
+      category: "REPORT",
+      subType: "CHECK_DAMAGE",
+      title: "Biên bản kiểm tra DEV-143",
+      department: deptA,
+      referenceTo: proposalId,
+      meta: { inspectionResult: "Hỏng trục cao su", items: [] },
+    });
+    expect(report.status).toBe(201);
+    // [DEV-150, L3-06] Biên bản chưa duyệt (nháp/chờ duyệt) KHÔNG in kèm; duyệt xong mới in.
+    expect(await exportPages()).toBe(2);
+    await Document.updateOne({ _id: report.body.data._id }, { $set: { workflowStatus: "approved" } });
+    expect(await exportPages()).toBe(3);
+
+    // "Chỉ tờ giấy": ?withReports=false → không in kèm biên bản.
+    const only = await auth(request(app).get(`/api/documents/${proposalId}/export-pdf?withReports=false`)).buffer(true).parse(binaryParser);
+    expect(only.status).toBe(200);
+    expect(countPdfPages(only.body as Buffer)).toBe(2);
+
+    // Biên bản đã xoá mềm (isActive=false) thì không in kèm nữa.
+    const del = await auth(request(app).delete(`/api/documents/${report.body.data._id}`));
+    expect(del.status).toBe(200);
+    expect(await exportPages()).toBe(2);
   });
 
   it("không token → 401 (quyền xuất PDF giữ nguyên)", async () => {

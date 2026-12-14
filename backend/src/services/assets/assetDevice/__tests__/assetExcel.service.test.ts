@@ -20,7 +20,8 @@ jest.mock("../../assetType.helper", () => ({
 }));
 jest.mock("../../../../models/assets/asset.model", () => ({
   ...jest.requireActual("../../../../models/assets/asset.model"),
-  Asset: { create: jest.fn() },
+  // DEV-152 (L5-06b): nhập Excel dò trùng serial bằng `Asset.find().select().lean()`.
+  Asset: { create: jest.fn(), find: jest.fn() },
 }));
 jest.mock("../../../../models/assets/assetCategory.model", () => ({
   AssetCategory: { find: jest.fn(), distinct: jest.fn() },
@@ -99,6 +100,8 @@ describe("importAssetsExcel (bổ sung test sau A3)", () => {
     mockedCategory.distinct.mockResolvedValue([]);
     mockedDepartment.find.mockResolvedValue([{ _id: "dept-cntt", code: "CNTT" }]);
     mockedAsset.create.mockResolvedValue({ _id: "asset-1" });
+    // Chưa có serial nào trùng trong DB.
+    mockedAsset.find.mockReturnValue({ select: () => ({ lean: () => Promise.resolve([]) }) });
     mockedGenerateAssetCode.mockResolvedValue("TB-CNTT-2026-0001");
   });
 

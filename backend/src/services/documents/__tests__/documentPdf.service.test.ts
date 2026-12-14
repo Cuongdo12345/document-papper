@@ -18,7 +18,7 @@ jest.mock("qrcode", () => ({
 }));
 jest.mock("../../../models/documents/document.model", () => {
   const actual = jest.requireActual("../../../models/documents/document.model");
-  return { ...actual, Document: { findOne: jest.fn() } };
+  return { ...actual, Document: { findOne: jest.fn(), find: jest.fn() } };
 });
 jest.mock("../../../models/documents/workflowInstance.model", () => ({
   __esModule: true,
@@ -57,9 +57,19 @@ function docThenable(doc: any) {
   return q;
 }
 
+// [DEV-143] `Document.find(...).sort().populate().populate()` = biên bản kèm theo của giấy đề xuất (mặc định: không có).
+function reportsThenable(reports: any[]) {
+  const q: any = {};
+  q.sort = jest.fn(() => q);
+  q.populate = jest.fn(() => q);
+  q.then = (resolve: any) => Promise.resolve(reports).then(resolve);
+  return q;
+}
+
 describe("documentPdf.service", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedDocument.find.mockReturnValue(reportsThenable([]));
   });
 
   describe("exportDocumentPdfService", () => {
@@ -183,6 +193,132 @@ describe("documentPdf.service", () => {
       expect(appendix).toContain("PHỤ LỤC");
       expect(appendix).toContain("Chi phí dự kiến");
       expect(appendix).toContain("300.000");
+    });
+
+    // [DEV-143] Giấy đề xuất đã có biên bản → PDF in kèm tờ biên bản (sang trang mới) trước phụ lục.
+    it("giấy đề xuất có biên bản: in thêm tờ biên bản sau tờ giấy, trước phụ lục; payload ký có biên bản", async () => {
+      const proposalId = "507f1f77bcf86cd799439011";
+      const doc = {
+        _id: proposalId,
+        documentCode: "PR-004",
+        title: "Giấy báo sửa chữa",
+        category: "PROPOSAL",
+        subType: "PROPOSE_REPAIR",
+        meta: { items: [{ deviceName: "Máy in Canon LBP2900", quantity: 1, note: "Không in được" }] },
+        workflowStatus: "approved",
+        department: { _id: "507f1f77bcf86cd799439033", name: "Phòng Tài Chính Kế Toán", code: "PTCKT" },
+        createdBy: { fullName: "Nguyễn Văn A" },
+        createdAt: new Date("2026-03-09T03:00:00Z"),
+      };
+      const report = {
+        _id: "507f1f77bcf86cd799439044",
+        documentCode: "RP-004",
+        category: "REPORT",
+        subType: "CHECK_DAMAGE",
+        meta: { inspectionResult: "Drum 35A", items: [] },
+        workflowStatus: "approved",
+        department: doc.department,
+        createdAt: new Date("2026-03-10T03:00:00Z"),
+      };
+      mockedDocument.findOne.mockReturnValue(docThenable(doc));
+      mockedDocument.find.mockReturnValue(reportsThenable([report]));
+      mockedDocumentPdfExport.create.mockResolvedValue({ _id: "exp6" });
+
+      await exportDocumentPdfService(doc._id, "user1");
+
+      expect(mockedDocument.find).toHaveBeenCalledWith(
+        expect.objectContaining({ category: "REPORT", referenceTo: proposalId, department: "507f1f77bcf86cd799439033", isActive: true }),
+      );
+      const parsed = JSON.parse(mockedHashPayload.mock.calls[0][0] as string);
+      // DEV-150 (L3-06): chỉ lấy biên bản đã duyệt/hoàn tất.
+      expect(mockedDocument.find.mock.calls[0][0].workflowStatus).toEqual({ $in: ["approved", "completed"] });
+      expect(parsed.attachedReports).toEqual([
+        { documentId: report._id, documentCode: "RP-004", subType: "CHECK_DAMAGE", meta: report.meta },
+      ]);
+
+      const pdfMake = jest.requireMock("pdfmake").default;
+      const content = pdfMake.createPdf.mock.calls[0][0].content;
+      const reportIndex = content.findIndex((n: any) => JSON.stringify(n).includes("Kiểm tra tình trạng hư hỏng của trang thiết bị"));
+      const appendixIndex = content.findIndex((n: any) => n.text === "PHỤ LỤC: THÔNG TIN QUẢN LÝ TRÊN HỆ THỐNG");
+      expect(reportIndex).toBeGreaterThan(0);
+      expect(reportIndex).toBeLessThan(appendixIndex);
+      expect(content[reportIndex].pageBreak).toBe("before");
+      const reportJson = JSON.stringify(content[reportIndex]);
+      expect(reportJson).toContain("Kết quả kiểm tra: Drum 35A");
+      // Tên thiết bị lấy từ chính giấy đề xuất đang xuất (biên bản chưa ghi).
+      expect(reportJson).toContain("- Máy in Canon LBP2900");
+      expect(JSON.stringify(content.slice(appendixIndex))).toContain("Biên bản kèm theo (in ở trang trước): RP-004 (Đã duyệt)");
+    });
+
+    it("giấy đề xuất có biên bản nhưng includeReports=false: không truy vấn, không in biên bản", async () => {
+      const doc = {
+        _id: "507f1f77bcf86cd799439011",
+        documentCode: "PR-007",
+        title: "Giấy báo sửa chữa",
+        category: "PROPOSAL",
+        subType: "PROPOSE_REPAIR",
+        meta: { items: [{ deviceName: "Máy in", quantity: 1 }] },
+        workflowStatus: "approved",
+        department: { _id: "d1", name: "Khoa Nội", code: "KN" },
+        createdBy: { fullName: "Nguyễn Văn A" },
+        createdAt: new Date("2026-03-09T03:00:00Z"),
+      };
+      mockedDocument.findOne.mockReturnValue(docThenable(doc));
+      mockedDocument.find.mockReturnValue(reportsThenable([{ _id: "r1", documentCode: "RP-007", subType: "CHECK_DAMAGE", meta: {}, workflowStatus: "pending" }]));
+      mockedDocumentPdfExport.create.mockResolvedValue({ _id: "exp9" });
+
+      await exportDocumentPdfService(doc._id, "user1", { includeReports: false });
+
+      expect(mockedDocument.find).not.toHaveBeenCalled();
+      expect(JSON.parse(mockedHashPayload.mock.calls[0][0] as string)).not.toHaveProperty("attachedReports");
+      const pdfMake = jest.requireMock("pdfmake").default;
+      expect(JSON.stringify(pdfMake.createPdf.mock.calls[0][0].content)).not.toContain("Biên bản kèm theo");
+    });
+
+    it("giấy đề xuất không có biên bản: payload ký và bố cục giữ nguyên (không có attachedReports)", async () => {
+      const doc = {
+        _id: "507f1f77bcf86cd799439011",
+        documentCode: "PR-005",
+        title: "Giấy thay mực",
+        category: "PROPOSAL",
+        subType: "PROPOSE_INK",
+        meta: { items: [{ deviceName: "Máy in", quantity: 1 }] },
+        workflowStatus: "pending",
+        department: { _id: "d1", name: "Khoa Nội", code: "KN" },
+        createdBy: { fullName: "Nguyễn Văn A" },
+        createdAt: new Date("2026-03-09T03:00:00Z"),
+      };
+      mockedDocument.findOne.mockReturnValue(docThenable(doc));
+      mockedDocumentPdfExport.create.mockResolvedValue({ _id: "exp7" });
+
+      await exportDocumentPdfService(doc._id, "user1");
+
+      expect(JSON.parse(mockedHashPayload.mock.calls[0][0] as string)).not.toHaveProperty("attachedReports");
+      const pdfMake = jest.requireMock("pdfmake").default;
+      const content = pdfMake.createPdf.mock.calls[0][0].content;
+      expect(content.filter((n: any) => n.pageBreak === "before")).toHaveLength(1); // chỉ phụ lục
+      expect(JSON.stringify(content)).not.toContain("Biên bản kèm theo");
+    });
+
+    it("xuất chính biên bản: không gom biên bản nào khác (không truy vấn biên bản kèm theo)", async () => {
+      const doc = {
+        _id: "507f1f77bcf86cd799439011",
+        documentCode: "RP-006",
+        title: "Biên bản",
+        category: "REPORT",
+        subType: "CHECK_DAMAGE",
+        meta: { items: [] },
+        workflowStatus: "pending",
+        department: { name: "Khoa Nội", code: "KN" },
+        createdBy: { fullName: "Nguyễn Văn A" },
+        createdAt: new Date("2026-03-10T03:00:00Z"),
+      };
+      mockedDocument.findOne.mockReturnValue(docThenable(doc));
+      mockedDocumentPdfExport.create.mockResolvedValue({ _id: "exp8" });
+
+      await exportDocumentPdfService(doc._id, "user1");
+
+      expect(mockedDocument.find).not.toHaveBeenCalled();
     });
 
     it("biên bản: lấy tên thiết bị từ giấy đề xuất được tham chiếu khi biên bản chưa ghi", async () => {

@@ -85,13 +85,13 @@ export function MaintenancePlanHistorySection({ assetId }: { assetId: string }) 
               {p.status === "planned" && (
                 <PermissionGuard permission={assetModule.permissions.planUpdate}>
                   <div className="mt-2 flex flex-wrap gap-3 text-xs">
-                    <button type="button" onClick={() => setEditingPlan(p)} className="flex items-center gap-1 text-primary hover:underline">
+                    <button type="button" onClick={() => setEditingPlan(p)} className="flex items-center gap-1 text-primary link-hover">
                       <Pencil className="size-3" /> Sửa
                     </button>
-                    <button type="button" onClick={() => setCompletingPlan(p)} className="flex items-center gap-1 text-primary hover:underline">
+                    <button type="button" onClick={() => setCompletingPlan(p)} className="flex items-center gap-1 text-primary link-hover">
                       <Check className="size-3" /> Hoàn tất
                     </button>
-                    <button type="button" onClick={() => setCancellingPlan(p)} className="flex items-center gap-1 text-destructive hover:underline">
+                    <button type="button" onClick={() => setCancellingPlan(p)} className="flex items-center gap-1 text-destructive link-hover">
                       <Ban className="size-3" /> Huỷ
                     </button>
                   </div>

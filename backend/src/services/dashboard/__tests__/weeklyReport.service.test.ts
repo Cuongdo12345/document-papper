@@ -81,7 +81,8 @@ describe("weeklyReport.service — sendWeeklyReportsService", () => {
 
     expect(mockedAdminSummary).toHaveBeenCalledTimes(1);
     expect(mockedDeptSummary).not.toHaveBeenCalled();
-    expect(mockedPending).toHaveBeenCalledWith("BAN_GIAM_DOC", { limit: 1 });
+    // BAN_GIAM_DOC không có khoa; không có bước "cùng khoa" nào để lọc (DEV-149).
+    expect(mockedPending).toHaveBeenCalledWith("BAN_GIAM_DOC", { limit: 1 }, undefined);
     expect(mockedSendMail).toHaveBeenCalledWith(
       expect.objectContaining({
         to: "gd@example.com",
@@ -100,10 +101,14 @@ describe("weeklyReport.service — sendWeeklyReportsService", () => {
       ]),
     );
     mockedDeptSummary.mockResolvedValue({ totalProposals: 17, totalReports: 9 });
+    mockedPending.mockResolvedValue({ pagination: { total: 2 } });
 
     const result = await sendWeeklyReportsService();
 
-    expect(mockedDeptSummary).toHaveBeenCalledWith("dept-1");
+    // DEV-154 (L7-09): email ghi "luỹ kế từ đầu năm" nên số liệu tính từ 01/01.
+    expect(mockedDeptSummary).toHaveBeenCalledWith("dept-1", { fromStartOfYear: true });
+    // DEV-149 (L2-01): số "chờ duyệt" của trưởng khoa chỉ đếm việc của khoa mình.
+    expect(mockedPending).toHaveBeenCalledWith("TRUONG_KHOA", { limit: 1 }, "dept-1");
     expect(mockedAdminSummary).not.toHaveBeenCalled();
     expect(mockedSendMail).toHaveBeenCalledWith(
       expect.objectContaining({ to: "tk@example.com", subject: expect.stringContaining("Khoa Nội") }),

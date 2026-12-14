@@ -9,6 +9,9 @@ import { Request, Response } from "express";
 import { z } from "zod";
 import { catchAsync } from "../../shared/utils/catchAsync";
 import ApiError from "../../shared/errors/ApiError";
+import { decodeUploadFileName } from "../../shared/utils/uploadFileName.util";
+import { getCachedPermissions } from "../../services/rbac/permission.cache";
+import { PERMISSIONS } from "../../shared/constants/permission.constant";
 
 /**
  *  EXPORT DOCUMENTS TO EXCEL
@@ -65,9 +68,17 @@ export const importDocumentsExcelData = catchAsync(async (req: Request, res: Res
 
   const dryRun = String(req.query.dryRun).toLowerCase() === "true";
 
+  // DEV-150 (L3-04): người nhập chỉ nhập được giấy cho khoa của mình, trừ ADMIN / DOCUMENT_CREATE_ALL_DEPARTMENTS.
+  const userPermissions = await getCachedPermissions(req.user!._id.toString());
+
   const result = await importDocumentsExcel(req.file.buffer, req.user!._id, {
+    actor: {
+      isAdmin: req.user!.role?.isSystemRole === true,
+      canCreateAllDepartments: userPermissions.includes(PERMISSIONS.DOCUMENT_CREATE_ALL_DEPARTMENTS),
+      callerDepartment: req.user!.department,
+    },
     dryRun,
-    fileName: req.file.originalname,
+    fileName: decodeUploadFileName(req.file.originalname),
   });
 
   res.json({

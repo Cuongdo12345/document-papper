@@ -77,7 +77,7 @@ docs/frontend/
 ├── FRONTEND_MEMORY.md   # index kiến thức frontend — tương đương vai trò PROJECT_MEMORY nhưng cho frontend
 ├── FE_ARCHITECTURE.md, FE_CONTEXT.md, FE_FOUNDATION_SPEC.md, API_REFERENCE.md, ...
 ├── phases/               # [2026-09-30] ghi chú theo phase nhỏ, hiện có 1 file (FE-01_MICRO_FIX_SESSION_RESTORE.md)
-├── ui-redesign/          # [2026-12-07, FE-58] kế hoạch làm mới giao diện (KE_HOACH.md) + trang mẫu 4 phong cách (mau-giao-dien.html)
+├── ui-redesign/          # [2026-12-07, FE-58] kế hoạch làm mới giao diện (KE_HOACH.md) + trang mẫu 4 phong cách (mau-giao-dien.html) + [2026-12-08] mẫu kiểu bảng danh sách (mau-bang-danh-sach.html)
 └── tasks/FE-XX.md        # task frontend thật — xem §9
 ```
 
@@ -246,3 +246,5 @@ Các mục dưới đây có ở bản sao trong `SKILL.md` §3 nhưng chưa có
 - `docs/rules/` — quy tắc chi tiết đã chuyển ra khỏi `CLAUDE.md` (nguyên văn, giữ số §): `KNOWLEDGE_BASE_MAP.md` (§4/5/6/31/37), `ENGINEERING_CHECKLISTS.md` (§10/13–17/19/22–25), `FRONTEND_UI_RULES.md` (§20/21), `MODULE_EXTENSION_RULE.md` (§36), `EVIDENCE_AND_QUALITY.md` (§33–35/38–40), `SESSION_HANDOFF_TEMPLATE.md` (§30).
 - `docs/development/tasks/DEV-XXX.md` (backend) và `docs/frontend/tasks/FE-XX.md` (frontend) là quy ước task THẬT; `docs/tasks/` LEGACY (dừng ở TASK-001/002). Ngoại lệ hậu tố: `DEV-001A`, `DEV-009A`.
 - `docs/development/changes/`, `docs/development/decisions/` hiện rỗng; `docs/frontend/phases/` hiện có 1 file.
+- **[2026-12-13, DEV-147]** `docs/development/tasks/DEV-147.md` là KẾ HOẠCH + nhật ký rà soát logic toàn module (9 đợt, mỗi đợt chỉ đọc); `docs/development/tasks/DEV-147-route-matrix.md` là ma trận route × permission (ảnh chụp 2026-12-13, 250 route) — không phải task, là phụ lục của DEV-147.
+- **[2026-12-09, audit rulebook]** Các mục sau tồn tại nhưng chưa có con trỏ ở đây (CLAUDE.md §43 / ghi chú riêng chỉ nhắc rải rác): `dang-lam.md` (gốc repo — danh sách việc đang làm, đọc đầu mỗi phiên) và `ghi-chu/` + `ghi-chu/muc-luc.md` (quyết định/sửa lỗi gắn với dự án, git theo dõi; CLAUDE.md §43); `.github/workflows/ci.yml` (CI tối thiểu, xem `ghi-chu/ci-toi-thieu.md`); `docs/development/tasks/DEV-133-hidden-ids.json` là FILE DỮ LIỆU của DEV-133 (danh sách id giấy cũ đã ẩn, dùng để khôi phục), KHÔNG phải task — đừng đếm vào dãy DEV-XXX.

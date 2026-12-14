@@ -13,11 +13,18 @@ import { findOverdueWorkflowInstances } from "../documents/workflowSlaAlerts.ser
 export const getOverdueApprovalsListService = async ({
   page: pageNumber,
   limit: pageSize,
+  departmentId,
 }: {
   page: number;
   limit: number;
+  /**
+   * DEV-154 (L7-01): chỉ lấy tài liệu của khoa này. Bỏ trống = mọi khoa (chỉ dành cho người có
+   * `DASHBOARD_VIEW_ALL_DEPARTMENTS`/ADMIN — controller quyết định). Truyền chuỗi rỗng nghĩa là "người xem không có khoa" → không có gì.
+   */
+  departmentId?: string;
 }) => {
-  const overdue = await findOverdueWorkflowInstances();
+  const all = await findOverdueWorkflowInstances();
+  const overdue = departmentId === undefined ? all : all.filter((o) => !!departmentId && o.info.documentDepartmentId === departmentId);
   const total = overdue.length;
   const skip = (pageNumber - 1) * pageSize;
   const data = overdue.slice(skip, skip + pageSize).map((o) => o.info);

@@ -80,6 +80,7 @@ test.describe.serial("Tách module Tài sản (FE-42/43/44)", () => {
 
   test("chi tiết thiết bị CNTT: tạo hồ sơ CNTT; thiết bị y tế không có khối hồ sơ CNTT", async ({ page }) => {
     await page.goto(`/app/it-assets/${itAssetId}`);
+    await page.getByRole("tab", { name: "Hồ sơ CNTT & bản quyền" }).click(); // FE-68: hồ sơ nằm ở tab riêng
     await expect(page.getByRole("heading", { name: "Hồ sơ thiết bị CNTT" })).toBeVisible();
     await page.getByRole("button", { name: "Tạo hồ sơ CNTT" }).click();
     const dialog = page.getByRole("dialog");
@@ -120,6 +121,7 @@ test.describe.serial("Tách module Tài sản (FE-42/43/44)", () => {
 
     // Trang thiết bị hiện bản quyền đang gán.
     await page.goto(`/app/it-assets/${itAssetId}`);
+    await page.getByRole("tab", { name: "Hồ sơ CNTT & bản quyền" }).click();
     await expect(page.getByRole("link", { name: new RegExp(softwareName) })).toBeVisible();
 
     // Gỡ → trả lại chỗ.

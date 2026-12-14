@@ -19,11 +19,11 @@ const schema = z.object({
   minStockThreshold: z
     .string()
     .optional()
-    .refine((v) => !v || (!Number.isNaN(Number(v)) && Number(v) >= 0), "Ngưỡng cảnh báo phải là số không âm"),
+    .refine((v) => !v || (Number.isInteger(Number(v)) && Number(v) >= 0), "Ngưỡng cảnh báo phải là số nguyên không âm"),
   initialQuantity: z
     .string()
     .optional()
-    .refine((v) => !v || (!Number.isNaN(Number(v)) && Number(v) >= 0), "Tồn kho ban đầu phải là số không âm"),
+    .refine((v) => !v || (Number.isInteger(Number(v)) && Number(v) >= 0), "Tồn kho ban đầu phải là số nguyên không âm"),
 });
 type FormValues = z.infer<typeof schema>;
 
@@ -163,8 +163,10 @@ export function CreateConsumableItemModal({ open, onClose }: CreateConsumableIte
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               {...register("minStockThreshold")}
             />
-            {formState.errors.minStockThreshold && (
+            {formState.errors.minStockThreshold ? (
               <p className="text-xs text-destructive">{formState.errors.minStockThreshold.message}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">Để 0 nếu không cần cảnh báo tồn kho thấp.</p>
             )}
           </div>
 

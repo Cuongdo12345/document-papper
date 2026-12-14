@@ -29,6 +29,8 @@ import { getImportExcelTemplate, importDocumentsExcel } from "../excel.service";
 import { IMPORT_COLUMNS, validateImportHeaderRow } from "../../../shared/helpers/importHeaderValidator.helper";
 import { resolveProposalSubType } from "../../../shared/constants/excel.constants";
 
+const ADMIN_ACTOR = { isAdmin: true };
+
 const mockedDocument = Document as any;
 const mockedDepartment = Department as any;
 (withTransaction as unknown as jest.Mock).mockImplementation(async (fn: any) => fn({ id: "session" }));
@@ -66,7 +68,7 @@ describe("getImportExcelTemplate — file mẫu import tài liệu", () => {
     expect(workbook.worksheets[0].rowCount).toBe(1);
 
     mockedDepartment.find.mockResolvedValue([]);
-    const result = await importDocumentsExcel(buffer, "user-1", { dryRun: true });
+    const result = await importDocumentsExcel(buffer, "user-1", { actor: ADMIN_ACTOR, dryRun: true });
     expect(result).toMatchObject({ totalRows: 0, created: 0, errors: [] });
   });
 
@@ -95,8 +97,17 @@ describe("getImportExcelTemplate — file mẫu import tài liệu", () => {
 });
 
 describe("importDocumentsExcel — đọc file làm từ mẫu mới", () => {
+  // DEV-144 (T1): test này chập chờn (đỏ 1/3 lần) vì mỗi lần `fillRow` dựng lại cả file mẫu bằng ExcelJS (~1 giây/lần, chậm hơn
+  // khi cả bộ jest chạy song song) → vượt timeout mặc định 5 giây. Dựng mẫu 1 LẦN, và nới timeout cho cả nhóm.
+  jest.setTimeout(30_000);
+  let templateBuffer: Buffer;
+  beforeAll(async () => {
+    templateBuffer = (await downloadTemplate()).buffer;
+  });
+
   const fillRow = async (values: unknown[]) => {
-    const { workbook } = await downloadTemplate();
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(templateBuffer as any);
     const sheet = workbook.worksheets[0];
     sheet.getRow(2).values = [, ...values] as any;
     return Buffer.from(await workbook.xlsx.writeBuffer());
@@ -104,8 +115,10 @@ describe("importDocumentsExcel — đọc file làm từ mẫu mới", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    // `findOne` vừa dùng được kiểu `await findOne(...)` (dry-run) vừa kiểu `.session(...)` (trong transaction).
-    mockedDocument.findOne.mockReturnValue({ session: async () => null, then: (resolve: any) => Promise.resolve(null).then(resolve) });
+    // `findOne` vừa dùng được kiểu `await findOne(...).sort(...)` (dry-run) vừa kiểu `.sort(...).session(...)` (trong transaction).
+    const emptyQuery: any = { session: async () => null, then: (resolve: any) => Promise.resolve(null).then(resolve) };
+    emptyQuery.sort = () => emptyQuery;
+    mockedDocument.findOne.mockReturnValue(emptyQuery);
     mockedDocument.create.mockResolvedValue([{ _id: "new-doc" }]);
   });
 
@@ -116,7 +129,7 @@ describe("importDocumentsExcel — đọc file làm từ mẫu mới", () => {
     ]);
     mockedDepartment.find.mockResolvedValue([NOI]);
 
-    const result = await importDocumentsExcel(buffer, "user-1");
+    const result = await importDocumentsExcel(buffer, "user-1", { actor: ADMIN_ACTOR });
 
     expect(result.errors).toEqual([]);
     expect(result.created).toBe(1);
@@ -131,10 +144,10 @@ describe("importDocumentsExcel — đọc file làm từ mẫu mới", () => {
     const badFile = await fillRow(["", "Đề xuất lạ", "Khoa Nội", "X", "Y", new Date(Date.UTC(2026, 8, 1)), 1, 1000, "", ""]);
     mockedDepartment.find.mockResolvedValue([NOI]); // đặt SAU `fillRow` (hàm này dùng chung mock `find` để dựng mẫu)
 
-    const ok = await importDocumentsExcel(inkFile, "user-1", { dryRun: true });
+    const ok = await importDocumentsExcel(inkFile, "user-1", { actor: ADMIN_ACTOR, dryRun: true });
     expect(ok).toMatchObject({ created: 1, errors: [] });
 
-    const bad = await importDocumentsExcel(badFile, "user-1", { dryRun: true });
+    const bad = await importDocumentsExcel(badFile, "user-1", { actor: ADMIN_ACTOR, dryRun: true });
     expect(bad.errors).toEqual([{ row: 2, message: "Loại giấy không hợp lệ" }]);
   });
 });

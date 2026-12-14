@@ -13,7 +13,7 @@ jest.mock("../../../models/vendors/contract.model", () => ({
   },
 }));
 jest.mock("../../../models/assets/asset.model", () => ({
-  Asset: { countDocuments: jest.fn() },
+  Asset: { find: jest.fn() },
 }));
 
 import { Vendor } from "../../../models/vendors/vendor.model";
@@ -33,6 +33,12 @@ import {
 const mockedVendor = Vendor as any;
 const mockedContract = Contract as any;
 const mockedAsset = Asset as any;
+/** DEV-153: `Asset.find(...).select(...)` — các id này là tài sản còn hoạt động (đọc cả lúc dò tên tài sản lỗi). */
+const mockActiveAssets = (ids: string[]) =>
+  mockedAsset.find.mockImplementation(() => ({
+    select: jest.fn().mockResolvedValue(ids.map((id) => ({ _id: id, assetCode: "TS-" + id.slice(-2), name: "Máy " + id.slice(-2) }))),
+  }));
+const DAY = 86400000;
 
 const VENDOR_ID = "507f1f77bcf86cd799439001";
 const ASSET_ID_1 = "507f1f77bcf86cd799439011";
@@ -65,14 +71,14 @@ describe("createContractService (Roadmap B4)", () => {
     mockedVendor.findOne.mockResolvedValue(null);
 
     await expect(
-      createContractService({ vendor: VENDOR_ID, assets: [ASSET_ID_1], title: "A", startDate: new Date(), endDate: new Date() }),
+      createContractService({ vendor: VENDOR_ID, assets: [ASSET_ID_1], title: "A", startDate: new Date(), endDate: new Date(Date.now() + DAY) }),
     ).rejects.toMatchObject({ status: 404 });
-    expect(mockedAsset.countDocuments).not.toHaveBeenCalled();
+    expect(mockedAsset.find).not.toHaveBeenCalled();
   });
 
   it("có asset không tồn tại/không active trong danh sách → 400", async () => {
     mockedVendor.findOne.mockResolvedValue({ _id: VENDOR_ID });
-    mockedAsset.countDocuments.mockResolvedValue(1); // chỉ 1/2 asset hợp lệ
+    mockActiveAssets([ASSET_ID_1]); // chỉ 1/2 asset hợp lệ
 
     await expect(
       createContractService({
@@ -80,19 +86,43 @@ describe("createContractService (Roadmap B4)", () => {
         assets: [ASSET_ID_1, ASSET_ID_2],
         title: "A",
         startDate: new Date(),
-        endDate: new Date(),
+        endDate: new Date(Date.now() + DAY),
       }),
+    ).rejects.toMatchObject({ status: 400, message: expect.stringContaining(ASSET_ID_2) }); // DEV-153 (L6-02): nêu rõ tài sản nào
+  });
+
+  it("DEV-153 (L6-05): ngày kết thúc không sau ngày bắt đầu → 400", async () => {
+    mockedVendor.findOne.mockResolvedValue({ _id: VENDOR_ID });
+    mockActiveAssets([ASSET_ID_1]);
+    const d = new Date("2026-06-01T00:00:00Z");
+
+    await expect(
+      createContractService({ vendor: VENDOR_ID, assets: [ASSET_ID_1], title: "A", startDate: d, endDate: d }),
     ).rejects.toMatchObject({ status: 400 });
+    expect(mockedContract.create).not.toHaveBeenCalled();
+  });
+
+  it("DEV-153 (L6-06): tài sản trùng trong danh sách chỉ được lưu một lần", async () => {
+    mockedVendor.findOne.mockResolvedValue({ _id: VENDOR_ID });
+    mockActiveAssets([ASSET_ID_1]);
+    mockedContract.create.mockResolvedValue(makeContractDoc());
+
+    await createContractService(
+      { vendor: VENDOR_ID, assets: [ASSET_ID_1, ASSET_ID_1], title: "A", startDate: new Date(), endDate: new Date(Date.now() + DAY) },
+      "user-1",
+    );
+
+    expect(mockedContract.create).toHaveBeenCalledWith(expect.objectContaining({ assets: [ASSET_ID_1] }));
   });
 
   it("thành công — tạo với status ACTIVE, gắn isExpired=false", async () => {
     mockedVendor.findOne.mockResolvedValue({ _id: VENDOR_ID });
-    mockedAsset.countDocuments.mockResolvedValue(1);
+    mockActiveAssets([ASSET_ID_1]);
     const contractDoc = makeContractDoc();
     mockedContract.create.mockResolvedValue(contractDoc);
 
     const result = await createContractService(
-      { vendor: VENDOR_ID, assets: [ASSET_ID_1], title: "Hợp đồng bảo trì máy X-quang", startDate: new Date(), endDate: new Date() },
+      { vendor: VENDOR_ID, assets: [ASSET_ID_1], title: "Hợp đồng bảo trì máy X-quang", startDate: new Date(), endDate: new Date(Date.now() + 60 * DAY) },
       "user-1",
     );
 
@@ -214,15 +244,77 @@ describe("updateContractService (Roadmap B4)", () => {
     expect(contractDoc.expiryAlertSentAt).toBeNull();
   });
 
-  it("đổi assets → validate lại toàn bộ asset mới", async () => {
+  it("đổi assets → chỉ kiểm tài sản MỚI thêm (DEV-153 L6-02)", async () => {
     const contractDoc = makeContractDoc();
     mockedContract.findById.mockResolvedValue(contractDoc);
-    mockedAsset.countDocuments.mockResolvedValue(2);
+    mockActiveAssets([ASSET_ID_2]);
 
     await updateContractService(CONTRACT_ID, { assets: [ASSET_ID_1, ASSET_ID_2] }, "user-2");
 
-    expect(mockedAsset.countDocuments).toHaveBeenCalledWith({ _id: { $in: [ASSET_ID_1, ASSET_ID_2] }, isActive: true });
+    expect(mockedAsset.find).toHaveBeenCalledWith({ _id: { $in: [ASSET_ID_2] }, isActive: true });
     expect(contractDoc.assets).toEqual([ASSET_ID_1, ASSET_ID_2]);
+  });
+
+  it("DEV-153 (L6-02): giữ nguyên danh sách có tài sản đã xoá mềm vẫn sửa được thông tin khác (không gọi kiểm tài sản)", async () => {
+    const contractDoc = makeContractDoc({ assets: [ASSET_ID_1, ASSET_ID_2] });
+    mockedContract.findById.mockResolvedValue(contractDoc);
+
+    await updateContractService(CONTRACT_ID, { title: "Tên mới", assets: [ASSET_ID_1, ASSET_ID_2] }, "user-2");
+
+    expect(mockedAsset.find).not.toHaveBeenCalled();
+    expect(contractDoc.title).toBe("Tên mới");
+    expect(contractDoc.save).toHaveBeenCalled();
+  });
+
+  it("DEV-153 (L6-06): danh sách tài sản trùng được khử trùng", async () => {
+    const contractDoc = makeContractDoc();
+    mockedContract.findById.mockResolvedValue(contractDoc);
+    mockActiveAssets([ASSET_ID_2]);
+
+    await updateContractService(CONTRACT_ID, { assets: [ASSET_ID_2, ASSET_ID_2] }, "user-2");
+
+    expect(contractDoc.assets).toEqual([ASSET_ID_2]);
+  });
+
+  it("DEV-153 (L6-05): đổi ngày kết thúc về trước ngày bắt đầu đã lưu → 400, không lưu", async () => {
+    const contractDoc = makeContractDoc({ startDate: new Date("2026-06-01T00:00:00Z"), endDate: new Date("2027-06-01T00:00:00Z") });
+    mockedContract.findById.mockResolvedValue(contractDoc);
+
+    await expect(updateContractService(CONTRACT_ID, { endDate: new Date("2026-01-01T00:00:00Z") })).rejects.toMatchObject({ status: 400 });
+    await expect(updateContractService(CONTRACT_ID, { startDate: new Date("2028-01-01T00:00:00Z") })).rejects.toMatchObject({ status: 400 });
+    expect(contractDoc.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("isExpired theo ngày giờ VN (DEV-153 L6-09)", () => {
+  afterEach(() => jest.useRealTimers());
+
+  it("hợp đồng kết thúc 'hôm nay' (00:00Z) lúc 10:00 VN vẫn còn hiệu lực; sang ngày hôm sau mới hết hạn", async () => {
+    jest.useFakeTimers();
+    const endDate = new Date("2026-12-13T00:00:00Z"); // ngày 13/12 (07:00 VN)
+
+    jest.setSystemTime(new Date("2026-12-13T03:00:00Z")); // 10:00 VN ngày 13/12
+    mockedContract.findById.mockResolvedValue(makeContractDoc({ endDate }));
+    expect((await getContractByIdService(CONTRACT_ID)).isExpired).toBe(false);
+
+    jest.setSystemTime(new Date("2026-12-13T17:00:00Z")); // 00:00 VN ngày 14/12
+    mockedContract.findById.mockResolvedValue(makeContractDoc({ endDate }));
+    expect((await getContractByIdService(CONTRACT_ID)).isExpired).toBe(true);
+  });
+
+  it('lọc status="expired"/"active" dùng mốc 00:00 giờ VN của hôm nay', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-12-13T03:00:00Z"));
+    const query: any = { populate: jest.fn().mockReturnThis(), sort: jest.fn().mockReturnThis(), skip: jest.fn().mockReturnThis(), limit: jest.fn().mockResolvedValue([]) };
+    mockedContract.find.mockReturnValue(query);
+    mockedContract.countDocuments.mockResolvedValue(0);
+
+    await getAllContractsService({ status: "expired" });
+    await getAllContractsService({ status: "active" });
+
+    const startOfToday = new Date("2026-12-12T17:00:00Z"); // 00:00 VN ngày 13/12
+    expect(mockedContract.find.mock.calls[0][0].endDate).toEqual({ $lt: startOfToday });
+    expect(mockedContract.find.mock.calls[1][0].endDate).toEqual({ $gte: startOfToday });
   });
 });
 

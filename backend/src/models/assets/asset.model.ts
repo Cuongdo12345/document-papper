@@ -57,6 +57,8 @@ const AssetSchema = new Schema<IAsset>(
 
     // 🔗 Giai đoạn 4 — xem giải thích ở interface IAsset phía trên.
     maintenanceStartedAt: { type: Date },
+    // DEV-152 (L5-02): trạng thái ngay trước khi vào bảo trì (IN_STOCK/IN_USE) để trả đúng chỗ khi sửa xong. Không có default: dữ liệu cũ (không có trường) coi như IN_USE, đúng hành vi cũ.
+    statusBeforeMaintenance: { type: String, enum: [AssetStatus.IN_STOCK, AssetStatus.IN_USE] },
     warrantyAlertSentAt: { type: Date },
 
     // 🔗 Giai đoạn 5 — kiểm kê bằng QR code.
@@ -90,7 +92,8 @@ const AssetSchema = new Schema<IAsset>(
     deletedBy: { type: Schema.Types.ObjectId, ref: "User" },
     deletedAt: { type: Date, default: undefined },
   },
-  { timestamps: true },
+  // DEV-152 (L5-01): bật khoá phiên bản cho cả `save()` trên trường thường — nếu không Mongoose chỉ kiểm `__v` khi sửa MẢNG, nên 2 thao tác cấp phát/thu hồi đồng thời đều thành công và ghi trùng lịch sử.
+  { timestamps: true, optimisticConcurrency: true },
 );
 
 /* ===== INDEX ===== */

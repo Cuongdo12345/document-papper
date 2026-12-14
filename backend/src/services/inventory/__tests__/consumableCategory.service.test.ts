@@ -98,6 +98,48 @@ describe("updateConsumableCategoryService (Nhóm vật tư)", () => {
       updateConsumableCategoryService(CATEGORY_ID, { parentCategory: CATEGORY_ID }),
     ).rejects.toMatchObject({ status: 400 });
   });
+
+  it("DEV-153 (L6-07a): chọn nhóm con/cháu của chính nó làm nhóm cha → 400 (chặn vòng A↔B), không ghi", async () => {
+    // Cha mới = PARENT_ID, PARENT_ID đang là con của CATEGORY_ID → vòng.
+    mockedCategory.findOne.mockResolvedValue({ _id: PARENT_ID, parentCategory: CATEGORY_ID });
+
+    await expect(updateConsumableCategoryService(CATEGORY_ID, { parentCategory: PARENT_ID })).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("con/cháu"),
+    });
+    expect(mockedCategory.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it("DEV-153 (L6-07a): vòng qua nhiều cấp (cha mới → ông → chính nó) cũng bị chặn", async () => {
+    const MID_ID = "507f1f77bcf86cd799439003";
+    mockedCategory.findOne.mockResolvedValue({ _id: PARENT_ID, parentCategory: MID_ID });
+    mockedCategory.findById.mockReturnValue({ select: () => ({ lean: () => Promise.resolve({ parentCategory: CATEGORY_ID }) }) });
+
+    await expect(updateConsumableCategoryService(CATEGORY_ID, { parentCategory: PARENT_ID })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("đổi sang nhóm cha hợp lệ (không vòng) → ghi", async () => {
+    mockedCategory.findOne.mockResolvedValue({ _id: PARENT_ID, parentCategory: undefined });
+    mockedCategory.findOneAndUpdate.mockResolvedValue({ _id: CATEGORY_ID });
+
+    await updateConsumableCategoryService(CATEGORY_ID, { parentCategory: PARENT_ID });
+
+    expect(mockedCategory.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: CATEGORY_ID, isActive: true },
+      { parentCategory: PARENT_ID },
+      { new: true },
+    );
+  });
+
+  it("DEV-153 (F6-01): parentCategory = null hoặc \"\" → bỏ nhóm cha (đưa về nhóm gốc), không kiểm cha", async () => {
+    mockedCategory.findOneAndUpdate.mockResolvedValue({ _id: CATEGORY_ID });
+
+    await updateConsumableCategoryService(CATEGORY_ID, { parentCategory: null });
+    await updateConsumableCategoryService(CATEGORY_ID, { parentCategory: "" });
+
+    expect(mockedCategory.findOne).not.toHaveBeenCalled();
+    for (const call of mockedCategory.findOneAndUpdate.mock.calls) expect(call[1]).toEqual({ parentCategory: null });
+  });
 });
 
 describe("deleteConsumableCategoryService (Nhóm vật tư)", () => {

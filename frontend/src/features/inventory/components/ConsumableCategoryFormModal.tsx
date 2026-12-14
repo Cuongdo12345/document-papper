@@ -31,10 +31,22 @@ export function ConsumableCategoryFormModal({ open, onClose, category }: Consuma
   const updateMutation = useUpdateConsumableCategory();
   const mutation = isEdit ? updateMutation : createMutation;
 
-  // Dropdown chọn nhóm cha — loại trừ chính nhóm đang sửa (khớp check
-  // `parentCategory === id` → 400 ở backend).
+  // Dropdown chọn nhóm cha — loại trừ chính nhóm đang sửa VÀ mọi nhóm con/cháu của nó (backend từ chối cả hai: chặn vòng cha–con,
+  // DEV-153/FE-79 F6-07 — trước đây chỉ loại chính nó nên chọn được nhóm con rồi mới bị 400).
   const categoriesQuery = useConsumableCategories({ limit: 100, isActive: true });
-  const parentOptions = (categoriesQuery.data?.data ?? []).filter((c) => c._id !== category?._id);
+  const allCategories = categoriesQuery.data?.data ?? [];
+  const excludedIds = new Set<string>(category ? [category._id] : []);
+  for (let grew = category !== undefined; grew; ) {
+    grew = false;
+    for (const c of allCategories) {
+      const parentId = c.parentCategory?._id;
+      if (parentId && excludedIds.has(parentId) && !excludedIds.has(c._id)) {
+        excludedIds.add(c._id);
+        grew = true;
+      }
+    }
+  }
+  const parentOptions = allCategories.filter((c) => !excludedIds.has(c._id));
 
   const defaultValues: FormValues = {
     code: category?.code ?? "",
@@ -61,7 +73,8 @@ export function ConsumableCategoryFormModal({ open, onClose, category }: Consuma
 
     if (isEdit) {
       updateMutation.mutate(
-        { id: category._id, body },
+        // DEV-153/FE-79 (F6-01): chọn "không có nhóm cha" = đưa nhóm về gốc (gửi "", không phải undefined = không đổi).
+        { id: category._id, body: { ...body, parentCategory: values.parentCategory ?? "" } },
         {
           onSuccess: () => {
             toast.success("Đã cập nhật nhóm vật tư");

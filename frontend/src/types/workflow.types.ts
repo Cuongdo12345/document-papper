@@ -8,6 +8,8 @@ export interface WorkflowTemplateStep {
   stepOrder: number;
   name: string;
   role: string;
+  /** [DEV-149] Bước chỉ người cùng khoa/phòng với tài liệu mới duyệt/từ chối được (ADMIN duyệt thay). */
+  sameDepartment?: boolean;
 }
 
 export interface WorkflowTemplate {
@@ -25,6 +27,8 @@ export interface WorkflowInstanceStep {
   stepOrder: number;
   name: string;
   role: string;
+  /** [DEV-149] Copy từ mẫu lúc gửi duyệt. */
+  sameDepartment?: boolean;
   approvedBy?: { _id: string; username: string; fullName: string } | string | null;
   status: WorkflowStepStatus;
   comment?: string;

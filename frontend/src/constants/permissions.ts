@@ -97,6 +97,8 @@ export const PERMISSIONS = {
 
   // DASHBOARD
   DASHBOARD_READ: "DASHBOARD_READ",
+  // DEV-154/FE-80 (L7-01): xem dashboard của khoa/phòng khác + danh sách trễ hạn mọi khoa (ADMIN, BAN_GIAM_DOC, PHONG_VAT_TU_TTB).
+  DASHBOARD_VIEW_ALL_DEPARTMENTS: "DASHBOARD_VIEW_ALL_DEPARTMENTS",
 
   // MEDICAL DEVICE
   MEDICAL_DEVICE_CREATE: "MEDICAL_DEVICE_CREATE",
@@ -211,6 +213,13 @@ export const PERMISSIONS = {
   SUPPLIER_STATEMENT_UPDATE: "SUPPLIER_STATEMENT_UPDATE",
   // FE-53 (DEV-133 đợt 6) — đối chiếu bảng kê ↔ giấy tờ (xem, ghép tay, chốt). Huỷ chốt còn phải là ADMIN.
   SUPPLIER_STATEMENT_RECONCILE: "SUPPLIER_STATEMENT_RECONCILE",
+
+  // FE-72 (DEV-145) — thư viện chữ ký khoa/phòng: xem, nhập từ scan/sửa/ẩn, gán chữ ký trưởng khoa vào giấy,
+  // gán chữ ký của khoa khác. Backend kiểm tra lại; FE chỉ dùng để ẩn/hiện menu và ô chọn.
+  SIGNATURE_VIEW: "SIGNATURE_VIEW",
+  SIGNATURE_MANAGE: "SIGNATURE_MANAGE",
+  SIGNATURE_ATTACH_HEAD: "SIGNATURE_ATTACH_HEAD",
+  SIGNATURE_ATTACH_ANY_DEPARTMENT: "SIGNATURE_ATTACH_ANY_DEPARTMENT",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

@@ -182,7 +182,7 @@ export function LoginPage() {
             </p>
           )}
           <div className="text-right">
-            <Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline">
+            <Link to="/forgot-password" className="text-xs font-medium text-primary link-hover">
               Quên mật khẩu?
             </Link>
           </div>

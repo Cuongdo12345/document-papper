@@ -79,8 +79,9 @@
      — KHÔNG dùng `--success`/`--warning`/`--destructive` (màu trạng thái
      dành riêng, không tái dùng cho identity 1 chuỗi dữ liệu thường).
   */
-  --chart-2: oklch(0.52 0.2 285);
-  --chart-2-foreground: oklch(0.98 0.01 285);
+  /* [FE-66, 2026-12-10] chàm → CAM (hue 50), cặp teal/cam kiểu Vex. Đo: ΔE oklab so với primary 28 (chàm cũ 19), contrast trên thẻ trắng 3.72:1 (≥3:1 cho đồ hoạ). Lưu ý: gần `--warning` (ΔE 14) — chỉ dùng cho chuỗi dữ liệu có nhãn/legend, KHÔNG dùng để báo trạng thái. */
+  --chart-2: oklch(0.63 0.17 50);
+  --chart-2-foreground: oklch(0.16 0.03 50);
 
   --destructive: oklch(0.58 0.22 25);
   --destructive-foreground: oklch(0.98 0.01 25);
@@ -163,8 +164,9 @@
   --info-foreground: oklch(0.15 0.02 235);
 
   /* Chart series 2 — xem giải thích đầy đủ ở khối `:root`. */
-  --chart-2: oklch(0.74 0.15 285);
-  --chart-2-foreground: oklch(0.15 0.02 285);
+  /* [FE-66] dark: cam sáng; contrast trên thẻ tối 6.85:1, ΔE so với primary dark 26.5 (chàm cũ 17.1). */
+  --chart-2: oklch(0.74 0.16 50);
+  --chart-2-foreground: oklch(0.16 0.03 50);
 
   --destructive: oklch(0.65 0.2 25);
   --destructive-foreground: oklch(0.15 0.02 25);
@@ -238,10 +240,27 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* [FE-59] Chuyển động mặc định cho MỌI `transition-*`/`transition`: 220ms + đường cong ease-out-cubic (vào nhẹ, dừng êm)
+   thay cho 150ms + cubic-bezier(0.4,0,0.2,1) mặc định của Tailwind. [Chỉnh lần 2, 2026-12-09: user muốn NHẸ NHÀNG hơn — đổi từ
+   ease-out-expo (khởi động gắt) sang ease-out-cubic, kéo dài 200→220ms.] Hiệu ứng nào cần khác thì tự ghi `duration-*`/`ease-*`. */
+@theme {
+  --default-transition-duration: 220ms;
+  --default-transition-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+}
+
 /* [FE-37] Cột biểu đồ Dashboard "mọc" từ đáy lên khi mở tab (`animate-bar-grow` + `origin-bottom`). */
 @theme {
   --animate-bar-grow: bar-grow 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-bar-grow-x: bar-grow-x 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* [FE-60] Khối Dashboard hiện dần + trồi nhẹ 8px lên (dùng `motion-safe:animate-reveal-up` + `animationDelay` để so le). */
+  --animate-reveal-up: reveal-up 480ms cubic-bezier(0.33, 1, 0.68, 1) both;
+
+  @keyframes reveal-up {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
 
   @keyframes bar-grow {
     from {
@@ -264,6 +283,77 @@
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }
+
+  /*
+   * [FE-59] Lớp nền cho hover/focus MƯỢT: phần tử tương tác nào chưa có `transition` riêng (nút ở Header, nút đóng modal,
+   * mục menu, link, ô nhập…) vẫn đổi màu/viền/bóng êm thay vì "giật" tức thì. Nằm trong @layer base + :where() (độ ưu tiên 0)
+   * nên bất kỳ tiện ích `transition-*` nào ghi ở component đều đè được. CỐ Ý không gồm transform/translate/scale: phần tử nào
+   * muốn nhấc/phóng thì tự khai (`hover-lift`, `transition-transform`…), tránh đụng chỗ đang dùng transform để kéo/phóng to.
+   */
+  :where(a, button, summary, input, select, textarea, [role="button"], [role="menuitem"], [role="tab"], [role="option"]) {
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, box-shadow, opacity;
+    transition-duration: 200ms;
+    transition-timing-function: var(--default-transition-timing-function, cubic-bezier(0.33, 1, 0.68, 1));
+  }
+}
+
+/*
+ * [FE-59] Tiện ích hover dùng chung. Hover chỉ chạy trên thiết bị có chuột (`hover: hover`, không "dính" hover khi chạm trên điện
+ * thoại) và tắt dịch chuyển khi người dùng bật "giảm chuyển động". Dùng thuộc tính `translate` riêng (không dùng `transform`)
+ * để không đụng các class `scale-*`/`rotate-*` của phần tử.
+ *  - link-hover : chữ link, gạch chân hiện dần (thay `hover:underline` bật tắt tức thì).
+ *  - hover-lift : thẻ lớn bấm được (KPI…): nhấc 1px + bóng tông teal mềm.
+ *  - hover-raise: ô nhỏ bấm được (chip, dòng việc): KHÔNG dịch chuyển, chỉ bóng rất nhẹ (+ viền/nền do class ở chỗ dùng).
+ * Cả hai `hover-*` tự lo transition; `hover-lift` nhấn (:active) thì hạ xuống lại để có cảm giác "ấn".
+ * Bóng đổ ghi qua `--tw-shadow` + danh sách box-shadow đầy đủ của Tailwind (như tiện ích `shadow-*`) để KHÔNG che vòng
+ * focus bàn phím (`ring-*`) khi phần tử vừa focus vừa đang rê chuột.
+ */
+@utility link-hover {
+  text-decoration-line: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 240ms var(--default-transition-timing-function, ease);
+  @media (hover: hover) {
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+  &:focus-visible {
+    text-decoration-color: currentColor;
+  }
+}
+
+@utility hover-lift {
+  transition-property: translate, box-shadow, border-color, background-color, color;
+  transition-duration: 280ms;
+  @media (hover: hover) {
+    &:hover {
+      --tw-shadow:
+        0 8px 18px -10px color-mix(in oklab, var(--primary) 26%, transparent),
+        0 2px 5px -3px rgb(0 0 0 / 0.08);
+      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &:hover {
+      translate: 0 -1px;
+    }
+    &:active {
+      translate: 0 0;
+      transition-duration: 100ms;
+    }
+  }
+}
+
+@utility hover-raise {
+  transition-property: box-shadow, border-color, background-color, color;
+  transition-duration: 240ms;
+  @media (hover: hover) {
+    &:hover {
+      --tw-shadow: 0 3px 8px -4px color-mix(in oklab, var(--primary) 22%, transparent);
+      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    }
+  }
 }
 
 /*
@@ -279,11 +369,38 @@ select:not([multiple]):not([size]) {
   background-repeat: no-repeat;
   background-position: right 0.6rem center;
   background-size: 1rem;
-  transition: border-color 0.15s;
+  transition:
+    border-color 220ms var(--default-transition-timing-function, ease),
+    box-shadow 220ms var(--default-transition-timing-function, ease);
 }
-select:not([multiple]):not([size]):hover:not(:disabled),
-select:not([multiple]):not([size]):focus-visible {
+
+/*
+ * [FE-59 lần 2] Ô nhập (input/textarea/select): rê chuột → viền chuyển nhẹ sang teal (pha 50% với màu viền gốc), focus → teal đậm;
+ * ô LỖI (`aria-invalid="true"`, 92 chỗ form đã gắn sẵn) → viền ĐỎ và vòng focus đỏ, KHÔNG bị hover/focus teal đè.
+ * Cách bảo đảm "không che viền lỗi": hai quy tắc teal đều có `:not([aria-invalid="true"])` nên không bao giờ cùng chọn ô lỗi.
+ * Phạm vi teal: select (như trước), và input/textarea dùng class `border-input` (bộ class chuẩn của form) — loại checkbox/radio/file/range/color,
+ * ô khoá/chỉ đọc; ô nhập cố ý không viền (tìm nhanh, bảng giấy) không có `border-input` nên không bị đụng.
+ * Để NGOÀI @layer như quy tắc select ở trên (cần thắng tiện ích `border-input`).
+ */
+:is(
+    select:not([multiple]):not([size]),
+    input[class~="border-input"]:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]),
+    textarea[class~="border-input"]
+  ):not(:disabled, [readonly], [aria-invalid="true"]):hover {
+  border-color: color-mix(in oklab, var(--primary) 50%, var(--input));
+}
+:is(
+    select:not([multiple]):not([size]),
+    input[class~="border-input"]:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]),
+    textarea[class~="border-input"]
+  ):not(:disabled, [readonly], [aria-invalid="true"]):focus-visible {
   border-color: var(--primary);
+}
+:is(input, textarea, select)[aria-invalid="true"]:not([type="checkbox"], [type="radio"]) {
+  border-color: var(--destructive);
+}
+:is(input, textarea, select)[aria-invalid="true"]:not([type="checkbox"], [type="radio"]):focus-visible {
+  --tw-ring-color: color-mix(in oklab, var(--destructive) 40%, transparent);
 }
 
 /*

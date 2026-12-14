@@ -152,8 +152,10 @@ export const GetUsersQueryDTO = z
     department: ObjectIdSchema.optional(),
 
     isActive: z
-      .enum(["true", "false"], {
-        message: "isActive phải là 'true' hoặc 'false'",
+      // DEV-148 (L1-08): thêm "all" cho ô lọc "Tất cả" — thiếu isActive vẫn
+      // giữ nghĩa cũ (chỉ user đang hoạt động).
+      .enum(["true", "false", "all"], {
+        message: "isActive phải là 'true', 'false' hoặc 'all'",
       })
       .optional(),
 

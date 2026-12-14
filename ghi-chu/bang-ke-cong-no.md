@@ -57,3 +57,10 @@ Lịch sử (2026-12-03, ★ = user nói rõ; còn lại Claude gán):
 - User "làm đợt 4" sau khi được báo cần duyệt file xem trước v4 → coi là đã duyệt. Đã ẩn 271 giấy cũ + tạo 600 giấy/251 biên bản (Hoàn tất). Mọi giấy tạo ra có `meta.source.task = "DEV-133"` (và dòng bảng kê nguồn); giấy cũ ẩn có danh sách ở `docs/development/tasks/DEV-133-hidden-ids.json`. Gỡ/khôi phục bằng `backend/scripts/generate-documents-from-statements.ts --remove-generated` / `--restore-hidden`.
 - Cách làm an toàn đã dùng (nên dùng lại cho lần ghi hàng loạt sau): chép DB sang DB thử → chạy `--apply`, chạy lại, khôi phục, gỡ → xoá DB thử → mới chạy thật kèm sao lưu.
 - DEV-133 đợt 5 (2026-12-05): user "làm đợt 5" → đã xoá hẳn 9 bảng kê cũ trong `documents` (sao lưu ngoài repo) và bỏ loại STATEMENT khỏi module Tài liệu. Mã `BK-` giờ sinh bằng `generateSupplierStatementCode`, vẫn dùng Counter `STATEMENT-<khoa>-<năm>` — ĐỪNG đổi key counter này kẻo mã bảng kê mới trùng mã cũ.
+
+## DEV-151 (2026-12-13) — quyết định của user sau rà soát Đợt 4 (DEV-147)
+- ★ Đối chiếu **chỉ tính giấy đã duyệt hoặc hoàn tất** (`approved`/`completed`), cả máy gợi ý lẫn ghép tay; giấy chờ duyệt/từ chối/huỷ không vào "Giấy tờ" (giống PDF ở DEV-150).
+- ★ **Không chặn** ADMIN sửa tiền/ẩn giấy thuộc bảng kê đã chốt (L4-02): "Chốt đối chiếu" chỉ đóng băng liên kết, số tiền vẫn tính lại theo giấy hiện tại. Không lưu ảnh chụp.
+- ★ **Ghi nhật ký** (`UserAudit`, 8 loại `STATEMENT_*`) cho nhập/xác nhận/huỷ xác nhận/xoá nháp/sửa dòng/ghép tay/chốt/huỷ chốt; huỷ xác nhận + huỷ chốt ghi tên + giờ người cũ vào `note`.
+- ★ **Chặn nhập đè** bản nháp đã có liên kết đối chiếu (409, nêu số liên kết); muốn làm lại phải xoá nháp rồi nhập lại. Giao diện báo trước và khoá nút lưu.
+- Chi tiết: `docs/development/tasks/DEV-151.md`, `docs/frontend/tasks/FE-77.md`.

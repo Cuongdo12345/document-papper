@@ -131,8 +131,9 @@ import { assertDepartmentNotDeleted } from "../../shared/helpers/departmentLooku
 
     const filter: any = {};
 
-    // active filter
-    filter.isActive = isActive === "false" ? false : true;
+    // active filter. DEV-148 (L1-08): "all" = cả đang hoạt động lẫn đã khoá
+    // (ô lọc "Tất cả"); thiếu isActive giữ nghĩa cũ = chỉ đang hoạt động.
+    if (isActive !== "all") filter.isActive = isActive === "false" ? false : true;
 
     if (role) filter.role = role;
     if (department) filter.department = department;
@@ -212,6 +213,24 @@ import { assertDepartmentNotDeleted } from "../../shared/helpers/departmentLooku
    * 7. save()
    * 8. Ghi audit log
    */
+  /**
+   * DEV-148 (L1-02): `PUT /users/:id` chỉ cần USER_UPDATE ở route; khi request
+   * đổi role thật thì người gọi còn phải có USER_ASSIGN_ROLE (hoặc là ADMIN —
+   * khớp bypass của `authorizePermission`).
+   */
+  const assertCanAssignRole = async (performedBy: any) => {
+    const performer: any = await User.findById(performedBy).select("role");
+    const performerRole: any = performer
+      ? await Role.findById(performer.role).select("isSystemRole")
+      : null;
+    if (performerRole?.isSystemRole === true) return;
+
+    const permissions = await getCachedPermissions(String(performedBy));
+    if (!permissions.includes("USER_ASSIGN_ROLE")) {
+      throw ApiError.forbidden("Không có quyền gán role (USER_ASSIGN_ROLE)");
+    }
+  };
+
   export const update = async (id: any, data: any, performedBy: any) => {
     const { fullName, role: roleId, department, username, email } = data;
 
@@ -224,12 +243,36 @@ import { assertDepartmentNotDeleted } from "../../shared/helpers/departmentLooku
       throw ApiError.badRequest("User đã bị vô hiệu hóa");
     }
 
+    // 3b. DEV-148 (L1-01/L1-03): role HIỆN TẠI của đích. Tài khoản ADMIN chỉ
+    // được CHÍNH NÓ sửa (cùng nguyên tắc `disable`/`resetPassword`/
+    // `resetTwoFactor`): người chỉ có USER_UPDATE không được đổi email/họ tên/
+    // khoa của ADMIN (đường chiếm tài khoản qua quên mật khẩu).
+    const targetRole: any = await Role.findById(user.role).select("name isSystemRole");
+    const targetIsAdmin = targetRole?.isSystemRole === true;
+    const isSelf = String(id) === String(performedBy);
+    if (targetIsAdmin && !isSelf) {
+      throw ApiError.badRequest("Không thể sửa tài khoản ADMIN của người khác");
+    }
+
     // 4. Resolve role (string ObjectId từ client) thành Role document thật,
     // rồi mới được đọc role.name — roleId KHÔNG phải object đã populate.
+    //
+    // DEV-148 (L1-02/L1-03, user chốt 2026-12-13): form Sửa user ĐƯỢC đổi role
+    // qua PUT này, nhưng khi role THỰC SỰ đổi thì áp đủ các rào của `assignRole`:
+    // cần quyền USER_ASSIGN_ROLE, không tự đổi role mình, không đổi role của
+    // ADMIN, không gán ADMIN. Gửi lại đúng role hiện tại = không đổi (bỏ qua).
     let role: any;
-    if (roleId !== undefined) {
+    if (roleId !== undefined && String(roleId) !== String(user.role)) {
       role = await Role.findById(roleId);
       if (!role) throw ApiError.notFound("Role không tồn tại");
+
+      if (isSelf) {
+        throw ApiError.badRequest("Không thể tự thay đổi role của chính mình");
+      }
+      if (targetIsAdmin) {
+        throw ApiError.badRequest("Không thể đổi role của tài khoản ADMIN");
+      }
+      await assertCanAssignRole(performedBy);
 
       // 🔒 FIX ISS-01/SEC-05 (docs/tasks/TASK-001.md): chặn gán role ADMIN qua
       // endpoint cập nhật thông thường này — đây là con đường leo thang đặc
@@ -256,7 +299,7 @@ import { assertDepartmentNotDeleted } from "../../shared/helpers/departmentLooku
     // role hiện tại của user (nếu request không đổi role) trước khi quyết
     // định có cần validate Department hay không — đối xứng với việc `Role`
     // luôn được validate bất kể context (bước 4 ở trên).
-    const effectiveRole = role ?? (await Role.findById(user.role).select("name"));
+    const effectiveRole = role ?? targetRole;
 
     if (effectiveRole?.name === "USER" && department) {
       const dept = await Department.findById(department);
@@ -338,6 +381,12 @@ import { assertDepartmentNotDeleted } from "../../shared/helpers/departmentLooku
    * Nếu cố gắng vô hiệu hóa ADMIN => 400
    */
   export const disable = async (id: any, performedBy: any) => {
+    // DEV-148 (L1-03): không tự vô hiệu hoá chính mình (người có USER_DELETE
+    // tự khoá mình = mất quyền truy cập, chỉ cứu được bằng DB).
+    if (String(id) === String(performedBy)) {
+      throw ApiError.badRequest("Không thể tự vô hiệu hóa chính mình");
+    }
+
     const user = await User.findById(id);
     if (!user) throw ApiError.notFound("User không tồn tại");
 
@@ -882,7 +931,14 @@ export const assignRole = async (
   const user = await User.findById(userId);
   if (!user) throw ApiError.notFound("User không tồn tại");
   if (!user.isActive) throw ApiError.badRequest("User đã bị vô hiệu hóa");
- 
+
+  // DEV-148 (L1-03): không đổi role của tài khoản ADMIN (luôn còn ≥ 1 ADMIN —
+  // `disable` đã chặn khoá ADMIN, đây là đường hạ ADMIN còn lại).
+  const currentRole: any = await Role.findById(user.role).select("isSystemRole");
+  if (currentRole?.isSystemRole === true) {
+    throw ApiError.badRequest("Không thể đổi role của tài khoản ADMIN");
+  }
+
   // ✅ Check role
   const role = await Role.findById(roleId);
   if (!role) throw ApiError.notFound("Role không tồn tại");

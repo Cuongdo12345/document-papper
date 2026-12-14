@@ -21,6 +21,7 @@ import Department from "../../models/departments/department.model";
 import { Vendor } from "../../models/vendors/vendor.model";
 import { Upload } from "../../models/uploadFiles/upload.model";
 import { User } from "../../models/users/user.model";
+import UserAudit from "../../models/users/userAudit.model";
 import type {
   ISupplierStatement,
   ISupplierStatementLine,
@@ -52,8 +53,42 @@ import {
   type StatementPreview,
 } from "./supplierStatementPreview";
 import { resolveDepartments, splitAmountEvenly, splitRawDepartments } from "./supplierStatementRules";
+import { logger } from "../../shared/logger/logger";
 
 const monthLabel = (month: number, year: number) => `${String(month).padStart(2, "0")}/${year}`;
+
+/**
+ * DEV-151 (L4-03, user chốt 2026-12-13): nhật ký các thao tác bảng kê + đối chiếu. Ghi cùng transaction với thao tác khi có
+ * (lỗi ghi nhật ký thì thao tác cũng huỷ, không có thao tác "mất dấu"); thao tác không có transaction thì ghi ngay sau khi lưu.
+ * Huỷ xác nhận / huỷ chốt xoá tên người xác nhận / chốt cũ ở đầu bảng kê → ghi tên + thời điểm cũ vào `note`.
+ */
+export type StatementAuditAction =
+  | "STATEMENT_IMPORT"
+  | "STATEMENT_CONFIRM"
+  | "STATEMENT_UNCONFIRM"
+  | "STATEMENT_DELETE"
+  | "STATEMENT_LINE_UPDATE"
+  | "STATEMENT_RECONCILE_UPDATE"
+  | "STATEMENT_RECONCILE_LOCK"
+  | "STATEMENT_RECONCILE_UNLOCK";
+
+export const auditStatement = async (action: StatementAuditAction, userId: Types.ObjectId | string, note: string, session?: ClientSession) => {
+  await UserAudit.create([{ user: userId, action, performedBy: userId, note }], session ? { session } : {});
+};
+
+/** "Họ tên (lúc dd/mm/yyyy)" của người + thời điểm đã ghi ở đầu bảng kê — dùng cho nhật ký huỷ xác nhận / huỷ chốt. */
+export const describeActor = async (userId: unknown, at: Date | null | undefined): Promise<string> => {
+  if (!userId) return "không rõ người làm";
+  const user = await User.findById(userId).select("fullName username").lean();
+  const name = user?.fullName || user?.username || String(userId);
+  if (!at) return name;
+  const d = new Date(new Date(at).getTime() + 7 * 3_600_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${name} (lúc ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} ${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()})`;
+};
+
+export const statementLabel = (head: { documentCode?: string | null; vendorName?: string | null; month?: number; year?: number }) =>
+  `bảng kê ${head.documentCode ?? ""}${head.month && head.year ? ` tháng ${monthLabel(head.month, head.year)}` : ""}${head.vendorName ? ` của ${head.vendorName}` : ""}`.trim();
 export const lineRowKey = (line: { section: string; rowNumber: number }) => `${line.section}-${line.rowNumber}`;
 const statementTitle = (vendorName: string, month: number, year: number) => `Bảng kê công nợ ${vendorName} – Tháng ${monthLabel(month, year)}`;
 
@@ -216,14 +251,8 @@ const buildPreview = async (buffer: Buffer, fileName: string, vendorId?: string)
   return buildStatementPreview(raw, fileName, aliasIndex, { previousUnitPrices });
 };
 
-/**
- * Tên file do multer đọc theo latin1 (mặc định của busboy), trong khi trình duyệt gửi UTF-8 → tên tiếng Việt bị
- * méo. Đọc lại dạng UTF-8; nếu ra ký tự lỗi (tên vốn đã đúng) thì giữ nguyên.
- */
-export const decodeUploadFileName = (name: string): string => {
-  const decoded = Buffer.from(name, "latin1").toString("utf8");
-  return decoded.includes("�") ? name : decoded.normalize("NFC");
-};
+// DEV-154 (L7-02): hàm đã chuyển sang `shared/utils/uploadFileName.util.ts`; giữ re-export cho import cũ.
+export { decodeUploadFileName } from "../../shared/utils/uploadFileName.util";
 
 /* =========================================================================
    GHI CÓ ĐIỀU KIỆN (khoá lạc quan theo updatedAt của đầu bảng kê)
@@ -388,10 +417,18 @@ export interface StatementUploadInput {
 export const previewSupplierStatementService = async ({ buffer, fileName, vendorId }: StatementUploadInput) => {
   const vendor = vendorId ? await getActiveVendorOrFail(vendorId) : null;
   const preview = await buildPreview(buffer, fileName, vendor?.id);
-  let existing: { id: string; documentCode: string; status: string } | null = null;
+  // `linkCount` (DEV-151, L4-04): số liên kết đối chiếu đang có — > 0 thì nhập đè bị chặn (409), giao diện báo trước.
+  let existing: { id: string; documentCode: string; status: string; linkCount: number } | null = null;
   if (vendor && preview.year !== null && preview.month !== null) {
     const head = await findActiveStatement(vendor.id, preview.year, preview.month);
-    if (head) existing = { id: String(head._id), documentCode: head.documentCode ?? "", status: statusOf(head) };
+    if (head) {
+      existing = {
+        id: String(head._id),
+        documentCode: head.documentCode ?? "",
+        status: statusOf(head),
+        linkCount: await SupplierStatementMatch.countDocuments({ statement: head._id }),
+      };
+    }
   }
   return { ...preview, vendor, existing };
 };
@@ -402,12 +439,32 @@ const previewErrors = (preview: StatementPreview): string[] => [
   ...preview.lines.flatMap((l) => l.errors.map((e) => `${l.section} hàng ${l.rowNumber}: ${e}`)),
 ].slice(0, 20);
 
+const conflictBecauseOfLinks = (documentCode: string, month: number, year: number, vendorName: string, linkCount: number) =>
+  ApiError.conflict(
+    `Bảng kê tháng ${monthLabel(month, year)} của ${vendorName} (${documentCode}) đang có ${linkCount} liên kết đối chiếu với giấy tờ. ` +
+      "Nhập đè sẽ xoá hết các liên kết này và mọi chỉnh sửa khoa/nhóm/ghi chú đã làm tay trên bản nháp. " +
+      "Nếu thật sự muốn làm lại từ đầu, hãy xoá bản nháp này rồi nhập lại.",
+  );
+
 export interface ImportStatementInput extends StatementUploadInput {
   vendorId: string;
   mimeType: string;
   fileSize: number;
   userId: Types.ObjectId | string;
 }
+
+/**
+ * Xoá bản ghi `Upload` + file trên đĩa của file gốc bị thay (mỗi lần nhập tạo `Upload` riêng nên không bảng kê nào khác dùng chung).
+ * Chạy SAU khi transaction đã commit; lỗi chỉ log — bảng kê đã lưu đúng, file thừa không được làm hỏng việc nhập.
+ */
+const removeSupersededSourceFile = async (uploadId: Types.ObjectId | string) => {
+  try {
+    const upload = await Upload.findByIdAndDelete(uploadId);
+    if (upload?.fileUrl) await fs.unlink(resolveUploadedFilePath(upload.fileUrl)).catch(() => undefined);
+  } catch (err) {
+    logger.error(`[Bảng kê] Không dọn được file gốc cũ "${uploadId}":`, err);
+  }
+};
 
 /**
  * Lưu NHÁP (DEV-130 mục 3.4): chưa có tháng này → tạo mới; đang là nháp → ghi đè (thay toàn bộ dòng); đã xác nhận → 409.
@@ -429,7 +486,7 @@ export const importSupplierStatementService = async (input: ImportStatementInput
   await fs.writeFile(filePath, input.buffer);
 
   try {
-    const { id, replaced } = await withTransaction(async (session) => {
+    const { id, replaced, previousSourceFile } = await withTransaction(async (session) => {
       const [upload] = await Upload.create(
         [{ fileName: input.fileName, fileUrl, fileSize: input.fileSize, mimeType: input.mimeType, uploadedBy: input.userId, isUsed: true }],
         { session },
@@ -443,12 +500,21 @@ export const importSupplierStatementService = async (input: ImportStatementInput
             `Bảng kê tháng ${monthLabel(meta.month, meta.year)} của ${vendor.name} đã xác nhận (${existing.documentCode}). Cần quản trị viên huỷ xác nhận trước khi nhập lại.`,
           );
         }
+        // DEV-151 (L4-04, user chốt 2026-12-13): nhập đè tạo lại toàn bộ dòng (id mới) nên liên kết đối chiếu của dòng cũ
+        // (kể cả loại GENERATED chỉ script mới tạo lại được) sẽ mất — chặn thay vì xoá âm thầm.
+        const linkCount = await SupplierStatementMatch.countDocuments({ statement: existing._id }, { session });
+        if (linkCount > 0) throw conflictBecauseOfLinks(existing.documentCode ?? "", meta.month, meta.year, vendor.name, linkCount);
+        const previousSourceFile = existing.sourceFile ?? null; // đọc TRƯỚC khi ghi đè (DEV-144 B4)
         await saveHeadIfUnchanged(existing, { ...headFields(meta), updatedBy: input.userId }, session);
-        // DEV-133 đợt 6: dòng được tạo lại (id mới) → liên kết đối chiếu của dòng cũ không còn nghĩa.
-        await SupplierStatementMatch.deleteMany({ statement: existing._id }, { session });
         await SupplierStatementLine.deleteMany({ statement: existing._id }, { session });
         await SupplierStatementLine.insertMany(lineDocs(existing._id, meta), { session });
-        return { id: existing._id, replaced: true };
+        await auditStatement(
+          "STATEMENT_IMPORT",
+          input.userId,
+          `Nhập đè bản nháp ${existing.documentCode} (${vendor.name}, tháng ${monthLabel(meta.month, meta.year)}) từ file "${input.fileName}"`,
+          session,
+        );
+        return { id: existing._id, replaced: true, previousSourceFile };
       }
 
       const createdAt = new Date();
@@ -459,8 +525,16 @@ export const importSupplierStatementService = async (input: ImportStatementInput
         { session },
       );
       await SupplierStatementLine.insertMany(lineDocs(created._id as Types.ObjectId, meta), { session });
-      return { id: created._id as Types.ObjectId, replaced: false };
+      await auditStatement(
+        "STATEMENT_IMPORT",
+        input.userId,
+        `Nhập bảng kê ${documentCode} (${vendor.name}, tháng ${monthLabel(meta.month, meta.year)}) từ file "${input.fileName}"`,
+        session,
+      );
+      return { id: created._id as Types.ObjectId, replaced: false, previousSourceFile: null };
     });
+    // DEV-144 (B4): bản nháp bị ghi đè đã trỏ sang file mới → file gốc cũ không còn ai dùng; dọn sau khi transaction commit.
+    if (previousSourceFile) await removeSupersededSourceFile(previousSourceFile);
     return { ...(await summaryById(id)), replaced };
   } catch (err: any) {
     await fs.unlink(filePath).catch(() => undefined);
@@ -480,7 +554,10 @@ export const confirmSupplierStatementService = async (id: string, userId: Types.
   assertDraft(head, "xác nhận lại");
   // parseStatementMeta chặn khi còn dòng chưa gán khoa (DEV-130 mục 3.3).
   const meta = parseStatementMeta({ ...toMetaInput(head, await loadLines(head._id)), status: "CONFIRMED", confirmedBy: userId, confirmedAt: new Date() });
-  await saveHeadIfUnchanged(head, { status: meta.status, confirmedBy: meta.confirmedBy, confirmedAt: meta.confirmedAt, updatedBy: userId });
+  await withTransaction(async (session) => {
+    await saveHeadIfUnchanged(head, { status: meta.status, confirmedBy: meta.confirmedBy, confirmedAt: meta.confirmedAt, updatedBy: userId }, session);
+    await auditStatement("STATEMENT_CONFIRM", userId, `Xác nhận ${statementLabel(head)}`, session);
+  });
   return summaryById(head._id);
 };
 
@@ -493,7 +570,12 @@ export const unconfirmSupplierStatementService = async (id: string, userId: Type
     throw ApiError.conflict("Đối chiếu tháng này đã chốt. Cần huỷ chốt đối chiếu trước khi huỷ xác nhận bảng kê.");
   }
   parseStatementMeta({ ...toMetaInput(head, await loadLines(head._id)), status: "DRAFT", confirmedBy: null, confirmedAt: null });
-  await saveHeadIfUnchanged(head, { status: "DRAFT", confirmedBy: null, confirmedAt: null, updatedBy: userId });
+  // Tên + giờ người xác nhận cũ sẽ bị xoá ở đầu bảng kê → giữ lại trong nhật ký.
+  const previous = await describeActor(head.confirmedBy, head.confirmedAt);
+  await withTransaction(async (session) => {
+    await saveHeadIfUnchanged(head, { status: "DRAFT", confirmedBy: null, confirmedAt: null, updatedBy: userId }, session);
+    await auditStatement("STATEMENT_UNCONFIRM", userId, `Huỷ xác nhận ${statementLabel(head)} (đã xác nhận bởi ${previous})`, session);
+  });
   return summaryById(head._id);
 };
 
@@ -501,7 +583,10 @@ export const unconfirmSupplierStatementService = async (id: string, userId: Type
 export const deleteSupplierStatementService = async (id: string, userId: Types.ObjectId | string) => {
   const head = await getStatementOrFail(id);
   assertDraft(head, "xoá");
-  await saveHeadIfUnchanged(head, { isActive: false, deletedBy: userId, deletedAt: new Date() });
+  await withTransaction(async (session) => {
+    await saveHeadIfUnchanged(head, { isActive: false, deletedBy: userId, deletedAt: new Date() }, session);
+    await auditStatement("STATEMENT_DELETE", userId, `Xoá bản nháp ${statementLabel(head)}`, session);
+  });
   return { id: String(head._id), documentCode: head.documentCode };
 };
 
@@ -600,6 +685,17 @@ export const updateSupplierStatementLineService = async (
     }
     // Chạm đầu bảng kê = khoá lạc quan cho cả bảng kê (người khác đang sửa dòng khác sẽ nhận 409).
     await saveHeadIfUnchanged(head, { updatedBy: userId }, session);
+    await auditStatement(
+      "STATEMENT_LINE_UPDATE",
+      userId,
+      `Sửa dòng ${rowKey} của ${statementLabel(head)}` +
+        (input.departmentIds !== undefined ? ` — khoa: ${input.departmentIds.length ? `${input.departmentIds.length} khoa` : "bỏ gán"}` : "") +
+        (input.group !== undefined ? ` — nhóm: ${input.group}` : "") +
+        (input.note !== undefined ? " — ghi chú" : "") +
+        (rememberedAliases.length ? ` — nhớ tên phòng: ${rememberedAliases.join(", ")}` : "") +
+        (autoAssignedRowKeys.length ? ` — tự gán thêm ${autoAssignedRowKeys.length} dòng` : ""),
+      session,
+    );
     for (const l of meta.lines.filter((x) => changed.has(lineRowKey(x)))) {
       const saved = await SupplierStatementLine.findOneAndUpdate(
         { statement: head._id, section: l.section as StatementSectionKey, rowNumber: l.rowNumber },

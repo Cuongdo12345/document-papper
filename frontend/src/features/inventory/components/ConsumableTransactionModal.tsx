@@ -8,7 +8,10 @@ import { parseApiError } from "@/utils/parseApiError";
 import type { ConsumableItem, ConsumableTransactionType } from "@/types/consumable.types";
 
 const schema = z.object({
-  quantity: z.string().refine((v) => !Number.isNaN(Number(v)) && Number(v) > 0, "Số lượng phải lớn hơn 0"),
+  // DEV-153/FE-79 (F6-04): backend chỉ nhận số nguyên — chặn 0,5 / 1,5 ngay tại form thay vì nhận câu lỗi chung từ máy chủ.
+  quantity: z
+    .string()
+    .refine((v) => Number.isInteger(Number(v)) && Number(v) > 0, "Số lượng phải là số nguyên lớn hơn 0"),
   reason: z.string().trim().optional(),
 });
 type FormValues = z.infer<typeof schema>;
@@ -59,6 +62,7 @@ export function ConsumableTransactionModal({ open, onClose, item, type }: Consum
             autoFocus
             type="number"
             min={1}
+            step={1}
             aria-invalid={!!formState.errors.quantity}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             {...register("quantity")}

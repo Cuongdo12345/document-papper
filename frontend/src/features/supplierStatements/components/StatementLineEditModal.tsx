@@ -86,7 +86,7 @@ export function StatementLineEditModal({ line, departments, isSaving, onClose, o
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground">Khoa/phòng chịu tiền (chọn nhiều = chia đều)</span>
             {selected.length > 0 && (
-              <button type="button" className="text-xs text-primary hover:underline" onClick={() => setSelected([])}>
+              <button type="button" className="text-xs text-primary link-hover" onClick={() => setSelected([])}>
                 Bỏ chọn hết
               </button>
             )}

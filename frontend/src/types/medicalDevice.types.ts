@@ -50,7 +50,11 @@ export interface CreateMedicalDeviceProfileRequest {
  * `lastCalibrationDate`/`nextCalibrationDueDate` (chỉ đổi qua "ghi nhận kiểm
  * định mới", xem `CreateCalibrationRecordRequest`).
  */
-export type UpdateMedicalDeviceProfileRequest = Partial<CreateMedicalDeviceProfileRequest>;
+export type UpdateMedicalDeviceProfileRequest = Partial<Omit<CreateMedicalDeviceProfileRequest, "registrationNumber" | "licenseExpiredAt">> & {
+  // DEV-152 (L5-10): `null` (hoặc chuỗi rỗng) = xoá giá trị đã lưu.
+  registrationNumber?: string | null;
+  licenseExpiredAt?: string | null;
+};
 
 export const CALIBRATION_RESULTS = ["PASS", "FAIL", "CONDITIONAL_PASS"] as const;
 export type CalibrationResult = (typeof CALIBRATION_RESULTS)[number];

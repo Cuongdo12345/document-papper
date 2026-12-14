@@ -9,6 +9,8 @@ interface AssetQRCodeSectionProps {
   assetId: string;
   assetCode: string;
   assetName: string;
+  /** [FE-68] Bản gọn đặt trong thẻ tóm tắt: ảnh nhỏ + 2 nút, không có đoạn hướng dẫn dài (để ở `title`). */
+  compact?: boolean;
 }
 
 /**
@@ -21,7 +23,7 @@ interface AssetQRCodeSectionProps {
  * nên KHÔNG thể trỏ thẳng `<img src="/api/assets/:id/qrcode">` (trình duyệt
  * tự request ảnh, không có cách nào gắn kèm header Authorization).
  */
-export function AssetQRCodeSection({ assetId, assetCode, assetName }: AssetQRCodeSectionProps) {
+export function AssetQRCodeSection({ assetId, assetCode, assetName, compact = false }: AssetQRCodeSectionProps) {
   const qrQuery = useAssetQRCode(assetId);
   // Tính URL ngay lúc render (không qua `useEffect`+`setState` — tránh
   // double-render không cần thiết) — chỉ dùng `useEffect` riêng cho việc DỌN
@@ -91,6 +93,25 @@ export function AssetQRCodeSection({ assetId, assetCode, assetName }: AssetQRCod
   // Section PHỤ (không phải dữ liệu chính của trang) — lỗi tạo QR không nên
   // chặn cả AssetDetailPage bằng ErrorState toàn trang, chỉ ẩn lặng section này.
   if (qrQuery.isError || !qrUrl) return null;
+
+  if (compact) {
+    return (
+      <div
+        className="flex flex-col items-center gap-2"
+        title='Dán tem này lên thiết bị. Quét hoặc gõ mã ở trang "Quét mã kiểm kê" để tra cứu nhanh và ghi nhận kiểm kê.'
+      >
+        <img src={qrUrl} alt={`Mã QR tài sản ${assetCode}`} className="size-28 shrink-0 rounded-md border border-border bg-white p-1.5" />
+        <div className="flex gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => triggerBrowserDownload(qrQuery.data!, `QR-${assetCode}.png`)}>
+            <Download /> Tải ảnh
+          </Button>
+          <Button variant="secondary" size="sm" onClick={handlePrint}>
+            <Printer /> In tem
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">

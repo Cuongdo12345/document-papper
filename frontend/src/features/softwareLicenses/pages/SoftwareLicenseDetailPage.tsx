@@ -133,7 +133,7 @@ export function SoftwareLicenseDetailPage() {
               <li key={a._id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   {canOpenAsset && a.isActive ? (
-                    <Link to={assetDetailPath("IT", a._id)} className="font-medium text-primary hover:underline">
+                    <Link to={assetDetailPath("IT", a._id)} className="font-medium text-primary link-hover">
                       {a.assetCode} — {a.name}
                     </Link>
                   ) : (

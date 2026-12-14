@@ -14,6 +14,7 @@ import {
   Timer,
   RefreshCw,
 } from "lucide-react";
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -25,12 +26,13 @@ import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { LoadingState } from "@/components/shared/LoadingState";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { DashboardPanel } from "@/features/dashboard/components/DashboardPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PERMISSIONS } from "@/constants/permissions";
 import { AdminSummarySection } from "@/features/dashboard/components/AdminSummarySection";
 import { DepartmentSummarySection } from "@/features/dashboard/components/DepartmentSummarySection";
-import { DepartmentDrilldownSection } from "@/features/dashboard/components/DepartmentDrilldownSection";
+import { DashboardScopePicker } from "@/features/dashboard/components/DashboardScopePicker";
 import { AssetSummaryWidget } from "@/features/dashboard/components/AssetSummaryWidget";
 import { MedicalDeviceSummaryWidget } from "@/features/dashboard/components/MedicalDeviceSummaryWidget";
 import { ProposalConversionWidget } from "@/features/dashboard/components/ProposalConversionWidget";
@@ -127,7 +129,9 @@ export function DashboardPage() {
   // này. KHÔNG đổi gì ở "Tổng quan" mặc định (vẫn đúng khoa của người gọi)
   // hay "Tổng quan hệ thống" (vẫn CHỈ ADMIN — chặn cứng phía backend,
   // KHÔNG đụng tới, xem DEV-043.md lựa chọn #3 KHÔNG được chọn).
-  const canDrilldownOtherDepartments = isAdmin || hasPermission(PERMISSIONS.DOCUMENT_VIEW_ALL_DEPARTMENTS);
+  // DEV-154/FE-80 (L7-01): backend chỉ cho ADMIN và người có `DASHBOARD_VIEW_ALL_DEPARTMENTS` (BAN_GIAM_DOC, PHONG_VAT_TU_TTB) xem khoa khác
+  // (khoa khác → 403); trước đây dùng `DOCUMENT_VIEW_ALL_DEPARTMENTS` nên cả IT cũng thấy ô chọn khoa nhưng backend mới chỉ chặn từ DEV-154.
+  const canDrilldownOtherDepartments = isAdmin || hasPermission(PERMISSIONS.DASHBOARD_VIEW_ALL_DEPARTMENTS);
 
   // [FE-37] Tab đang xem nằm trên URL (`?tab=alerts`) — bấm vào 1 dòng trong tab rồi
   // Back / F5 / gửi link vẫn về đúng tab (trước đây luôn về "Tổng quan").
@@ -138,6 +142,14 @@ export function DashboardPage() {
   // FE-44: tab loại tài sản mà người dùng không xem được → về "Tổng quan" (link cũ ?tab=assets / ?tab=medical-devices).
   const activeTab: DashboardTab =
     (requestedTab === "assets" && !assetScope.canViewIt) || (requestedTab === "medical-devices" && !assetScope.canViewMedical) ? "overview" : requestedTab;
+  // [FE-67] Phạm vi số liệu của tab Tổng quan (rỗng = toàn hệ thống / chưa chọn). Chọn từ thanh xếp hạng thì đưa tiêu điểm về ô chọn.
+  const [scopeDepartmentId, setScopeDepartmentId] = useState("");
+  // Người không phải ADMIN mà được xem mọi khoa (BAN_GIAM_DOC, PHONG_VAT_TU_TTB) mặc định xem đúng khoa của mình — không có mục "Toàn hệ thống" (chỉ ADMIN).
+  const effectiveScopeId = scopeDepartmentId || (isAdmin ? "" : (user?.department?._id ?? ""));
+  const selectScopeDepartment = (id: string) => {
+    setScopeDepartmentId(id);
+    requestAnimationFrame(() => document.getElementById("dashboard-scope")?.focus());
+  };
   const changeTab = (value: string) => setSearchParams(value === "overview" ? {} : { tab: value }, { replace: true });
 
   if (isLoading) return <LoadingState label="Đang tải thông tin tài khoản..." />;
@@ -220,17 +232,24 @@ export function DashboardPage() {
             khác) vẫn giữ nguyên hành vi cũ — luôn thấy đúng khoa mình, vì
             đó là toàn bộ những gì họ được xem.
           */}
-          {isAdmin ? (
-            <AdminSummarySection enabled />
+          {/*
+            [FE-67] MỘT bộ widget + ô chọn phạm vi (thay cho khối "Xem theo khoa/phòng khác" vẽ lại cả dashboard lần thứ hai).
+            ADMIN: "Toàn hệ thống" (mặc định) hoặc 1 khoa. Người chỉ có quyền xem mọi khoa (IT): bắt buộc chọn 1 khoa (giữ DEV-043:
+            không hiện khoa của chính họ làm mặc định). Còn lại: luôn đúng khoa của mình, không có ô chọn.
+          */}
+          {canDrilldownOtherDepartments ? (
+            <>
+              <DashboardScopePicker value={effectiveScopeId} onChange={setScopeDepartmentId} allowAll={isAdmin} />
+              {effectiveScopeId ? (
+                <DepartmentSummarySection departmentId={effectiveScopeId} />
+              ) : isAdmin ? (
+                <AdminSummarySection enabled onSelectDepartment={selectScopeDepartment} />
+              ) : (
+                <EmptyState title="Chọn khoa/phòng để xem số liệu" message="Chọn một khoa/phòng ở ô “Phạm vi số liệu” phía trên để xem thẻ tổng hợp, xu hướng và tài liệu mới nhất của khoa/phòng đó." />
+              )}
+            </>
           ) : (
-            !canDrilldownOtherDepartments && <DepartmentSummarySection departmentId={user?.department?._id} />
-          )}
-
-          {canDrilldownOtherDepartments && (
-            <div className={SECTION_CLASS}>
-              <h2 className="text-sm font-semibold text-foreground">Xem theo khoa/phòng khác</h2>
-              <DepartmentDrilldownSection />
-            </div>
+            <DepartmentSummarySection departmentId={user?.department?._id} />
           )}
         </TabsContent>
 

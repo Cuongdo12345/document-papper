@@ -25,7 +25,7 @@ phân loại bằng `Asset.assetType` (`IT` | `MEDICAL`, mục 4.13) — KHÔNG 
 
 - Engine: **MongoDB**, 1 database duy nhất, không sharding, không read replica riêng trong code (CONFIRMED, khớp Phase 02).
 - ODM: **Mongoose** (`mongoose: ^9.1.5`).
-- **34 model** (**[CẬP NHẬT 2026-10-23]** trước đó ghi 31; thêm `ItDeviceProfile`, `SoftwareLicense`, `OperatorCertificate`) — dòng cũ: **31 model** (CẬP NHẬT DEV-071, 2026-09-21 — trước đó tài liệu ghi “21 model”, đã lỗi thời kể từ
+- **[CẬP NHẬT 2026-12-13] Nay 38 model** (16 thư mục domain; thêm `SupplierStatement*` ×3 ở DEV-133 và `Signature` ở DEV-145 — xem mục 4.35→4.38). **34 model** (**[CẬP NHẬT 2026-10-23]** trước đó ghi 31; thêm `ItDeviceProfile`, `SoftwareLicense`, `OperatorCertificate`) — dòng cũ: **31 model** (CẬP NHẬT DEV-071, 2026-09-21 — trước đó tài liệu ghi “21 model”, đã lỗi thời kể từ
 `DEV-057`→`070`, xem cảnh báo đầu Mục 4), tổ chức theo domain trong `backend/src/models/`.
 - `autoIndex: true` được set tường minh trong `mongoOptions` (`database.ts`) — Mongoose tự đồng bộ toàn bộ index khai báo trong schema lên MongoDB mỗi khi app khởi động (không tắt ở production trong code hiện tại, dù comment ghi nhận “prod có thể tắt”) — **CONFIRMED**: ở production hiện tại, index vẫn được tự động tạo/đồng bộ lúc `connectDB()` chạy.
 
@@ -76,12 +76,12 @@ server.ts
   → http.createServer(app).listen(PORT)
 ```
 
-- 1 connection pool dùng chung cho toàn bộ 34 model **[CẬP NHẬT 2026-10-23, trước ghi 31]**, toàn bộ request (khớp kiến trúc monolith đã ghi nhận Phase 02).
+- 1 connection pool dùng chung cho toàn bộ 34 model **[CẬP NHẬT 2026-10-23, trước ghi 31; nay 38 — 2026-12-13]**, toàn bộ request (khớp kiến trúc monolith đã ghi nhận Phase 02).
 - Không có multi-tenant / multi-database routing trong code.
 
 ---
 
-## 4. Models — Chi tiết đầy đủ (37 model — [CẬP NHẬT 2026-12-05] thêm 4.35→4.37 domain `supplierStatements` (DEV-133); [2026-10-23] trước ghi 31; 4.32→4.34 là phần bổ sung sau tách module Tài sản)
+## 4. Models — Chi tiết đầy đủ (38 model — [CẬP NHẬT 2026-12-13] thêm 4.38 domain `signatures` (DEV-145); 37 model — [CẬP NHẬT 2026-12-05] thêm 4.35→4.37 domain `supplierStatements` (DEV-133); [2026-10-23] trước ghi 31; 4.32→4.34 là phần bổ sung sau tách module Tài sản)
 
 > Ký hiệu: 🔑 = unique, 📇 = có index field-level, 🔗 = reference (ObjectId), ⏱ = TTL index.
 > 
@@ -240,6 +240,7 @@ Không có index bổ sung ngoài unique `code`. Bảng nhỏ theo bản chất 
 | `isActive` | Boolean | ❌ | `true` |
 
 `steps[].role` là **String tự do**, không phải ObjectId ref (đã ghi nhận Phase 02 — rủi ro Role đổi tên/xoá làm workflow kẹt).
+> **[CẬP NHẬT 2026-12-13, DEV-149]** `steps[]` có thêm `slaDays` (Number, từ B1) và `sameDepartment` (Boolean, mặc định `false`): `true` = chỉ người cùng khoa/phòng với tài liệu mới duyệt/từ chối bước đó (ADMIN duyệt thay). Mẫu có sẵn được gắn cờ cho role `TRUONG_KHOA` bằng `backend/scripts/backfill-workflow-same-department.ts --apply` (DB dev đã chạy: 1 mẫu).
 **Index: KHÔNG có index nào** ngoài `_id`.
 
 ### 4.11 `WorkflowInstance` (`models/documents/workflowInstance.model.ts`)
@@ -250,7 +251,7 @@ Không có index bổ sung ngoài unique `code`. Bảng nhỏ theo bản chất 
 | `templateId` | ObjectId 🔗 `WorkflowTemplate` | ❌ | — |
 | `currentStep` | Number | ❌ | `0` |
 | `status` | String enum | ❌ | `"pending"` — `pending, approved, rejected, cancelled, completed` |
-| `steps` | subdocument[] `{stepOrder, name, role, approvedBy→User, status, comment, approvedAt}` | — | — |
+| `steps` | subdocument[] `{stepOrder, name, role, approvedBy→User, status, comment, approvedAt}` (+ `slaDays`, `slaReminderSentAt`, `slaEscalatedAt`, và từ DEV-149 `sameDepartment` — copy từ mẫu lúc gửi duyệt) | — | — |
 
 **Index: KHÔNG có index nào** ngoài `_id` — **CONFIRMED, đáng chú ý nhất trong toàn bộ phân tích Phase 04**: đây là model bị query thường xuyên nhất theo nghiệp vụ (mỗi lần approve/reject/xem hộp thư chờ duyệt) nhưng không có bất kỳ index nào trên `documentId`, `status`, hay `steps.role`. Xem mục 9.3 (Query Analysis) để biết query cụ thể bị ảnh hưởng.
 
@@ -646,6 +647,24 @@ Tách khỏi `Document` (category `STATEMENT`, dữ liệu trong `meta` — DEV-
 **4.36 `SupplierStatementLine`** (`models/supplierStatements/supplierStatementLine.model.ts`) — mỗi dòng bảng kê 1 bản: `statement` 🔗, `vendor`/`year`/`month` (chép từ đầu bảng kê), `section`, `rowNumber`, `date`, `rawDepartment`, `allocations[] {department 🔗 Department, amount}` (rỗng = chưa gán), `description`, `unit`, `quantity`, `unitPrice`, `amount`, `note`, `group`, `warnings[]`. **Index**: `{statement, section, rowNumber}` unique (khoá dòng "VPP-18"); `{year, month, "allocations.department"}`; `{year, month, group}`.
 
 **4.37 `SupplierStatementMatch`** (`models/supplierStatements/supplierStatementMatch.model.ts`) — kết quả đối chiếu: `statement` 🔗, `line` 🔗 `SupplierStatementLine`, `department` 🔗, `documents[]` 🔗 `Document`, `origin` AUTO/MANUAL/GENERATED, `createdBy`. **Index**: `{statement, line, department}` unique; `{documents:1}`. ~~Chưa có dữ liệu (dùng từ đợt 4/6).~~ **[CẬP NHẬT DEV-133 đợt 6, 2026-12-05]** DB dev có 864 bản GENERATED (đợt 4). Ý nghĩa: GENERATED = giấy tạo từ chính dòng; MANUAL = người ghép tay, `documents: []` = xác nhận "không có giấy"; AUTO = gợi ý được lưu khi chốt. Phần chưa có bản ghi được máy gợi ý mỗi lần xem (không ghi DB). Một giấy đã ghép ở bảng kê khác còn hoạt động thì không được ghép nữa. Nhập đè nháp xoá hết liên kết của bảng kê đó; sửa khoa của dòng xoá liên kết của khoa bị gỡ. Service: `supplierStatementReconciliation.service.ts`.
+
+### 4.38 Domain `signatures` — thư viện chữ ký khoa/phòng (DEV-145, 2026-12-11)
+
+**4.38 `Signature`** (`models/signatures/signature.model.ts`) — một chữ ký tay (kèm tên in dưới chữ ký) cắt từ bản scan giấy đề xuất, thuộc một khoa/phòng. Giấy đề xuất/biên bản tham chiếu qua `Document.meta.signatures` (không phải ref Mongoose; ô ký `khth`/`head`/`preparer`).
+
+| Field | Type | Required | Ghi chú |
+| --- | --- | --- | --- |
+| `department` | ObjectId 🔗 `Department` | ✅ |  |
+| `role` | String enum `SIGNATURE_ROLES` | ✅ | KHTH / HEAD / PREPARER (`shared/constants/signatureSlots.ts`) |
+| `roleLabel` | String | ❌ | chức danh in trên giấy gốc, chỉ để tra cứu |
+| `signerName` | String | ✅ | tên in dưới chữ ký |
+| `image` | `{data: Buffer, contentType}` | ✅ | PNG ≤ 400 KB, **`select: false`** — chỉ phục vụ qua API có xác thực |
+| `imageSha256`, `width`, `height`, `imageBytes` | String / Number | ✅ | chặn trùng ảnh y hệt |
+| `sourceFile`, `sourcePage` | String / Number | ❌ | truy ngược bản scan |
+| `isActive` | Boolean | ❌ | default `true`; `false` = không chọn được cho giấy MỚI, giấy cũ vẫn in đúng |
+| `createdBy`, `updatedBy`, timestamps |  |  |  |
+
+**Index**: `{department:1, role:1, isActive:1}` (danh sách chọn khi lập giấy); `{department:1, imageSha256:1}` unique (chặn trùng ảnh trong cùng khoa). Mỗi lần gán/gỡ chữ ký cho giấy ghi `UserAudit` action `SIGNATURE_ATTACH`.
 
 ---
 

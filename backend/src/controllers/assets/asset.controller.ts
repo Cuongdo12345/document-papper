@@ -24,6 +24,7 @@ import { catchAsync } from "../../shared/utils/catchAsync";
 import { runAssetAlertsService } from "../../services/assets/assetDevice/assetAlerts.service";
 import { getAllDocumentsService } from "../../services/documents/document.service";
 import ApiError from "../../shared/errors/ApiError";
+import { decodeUploadFileName } from "../../shared/utils/uploadFileName.util";
 import { getAssetScope } from "../../middlewares/assetScope.middleware";
 
 /**
@@ -188,7 +189,7 @@ export const importAssets = catchAsync(async (req: Request, res: Response) => {
 
   const result = await importAssetsExcel(req.file.buffer, req.user?._id, {
     dryRun,
-    fileName: req.file.originalname,
+    fileName: decodeUploadFileName(req.file.originalname),
     assetType: getAssetScope(res),
   });
 

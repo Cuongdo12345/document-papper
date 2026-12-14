@@ -3,7 +3,7 @@
 **Loại tài liệu:** SỐNG — cập nhật mỗi khi có module/tính năng mới (đúng `CLAUDE.md` §29/§36),
 KHÁC với `docs/01_PROJECT_OVERVIEW.md` (đóng băng từ Phase 01, lúc dự án còn chưa có
 frontend — giữ nguyên làm lịch sử, không dùng để tra tính năng hiện tại).
-**Cập nhật lần cuối:** 2026-10-23, khớp thực tế tới `DEV-120`/`FE-45` (commit `a7bed0d`: đã tách module Tài sản thành Thiết bị CNTT / Thiết bị y tế, thêm Bản quyền phần mềm, Tài liệu dự án).
+**Cập nhật lần cuối:** 2026-12-09, khớp thực tế tới `DEV-141`/`FE-59` (audit rulebook 2026-12-09: bổ sung module Bảng kê công nợ NCC, giấy tờ theo mẫu bệnh viện, giao diện Teal Dashboard; trước đó 2026-10-23 tới `DEV-120`/`FE-45`, commit `a7bed0d`).
 **Mục đích:** 1 nơi duy nhất mô tả TOÀN BỘ module của dự án — làm gì, tính năng chính, liên
 kết với module nào khác. Dùng cho người mới join hoặc cần nắm nhanh toàn cảnh dự án.
 
@@ -15,7 +15,7 @@ Hệ thống quản lý tài liệu và tài sản/thiết bị y tế nội b�
 đa cấp, quản lý vòng đời tài sản (bảo hành, kiểm định), vật tư tiêu hao, nhà cung cấp/hợp
 đồng bảo trì, phân quyền RBAC + ABAC, và báo cáo/dashboard tổng hợp.
 
-16 thư mục route backend (`backend/src/routes/`), 16 feature frontend (`frontend/src/features/`), 34 model Mongoose (14 thư mục domain trong `backend/src/models/`).
+17 thư mục route backend (`backend/src/routes/`), 18 feature frontend (`frontend/src/features/`), 38 model Mongoose (16 thư mục domain trong `backend/src/models/`) — đếm lại 2026-12-13 (trước 2026-12-09: 16/17/37/15; thêm module Chữ ký khoa/phòng, DEV-145).
 Chi tiết schema/quan hệ đầy đủ: `docs/04_DATABASE_ANALYSIS.md`. Sơ đồ trực quan có thể click
 để xem quan hệ giữa các model: trang **System Design** trong app (mục "Quản trị hệ thống").
 
@@ -65,6 +65,7 @@ Nghiệp vụ trung tâm của hệ thống — CRUD tài liệu kèm workflow d
   cho 1 tài liệu cụ thể) — trang "Duyệt tài liệu" riêng trong app.
 - Model: `Document`, `DocumentVersion`, `DocumentPdfExport`, `WorkflowTemplate`,
   `WorkflowInstance`, `Counter` (sinh mã tài liệu tự tăng).
+- **Giấy tờ theo mẫu bệnh viện** *(DEV-125→128, 134, 135, 139→141 / FE-49→51, 54→57)*: 7 loại giấy theo 2 khuôn — khuôn A "giấy đề xuất" (dự trù, thay mực, sửa chữa…) và khuôn B "biên bản" (hư hỏng, xác nhận tình trạng…). PDF đúng mẫu (font Tinos nhúng, cỡ 14); tên viết tắt khoa/phòng (`Department.shortName`) và người đại diện khoa (`Department`) in lên giấy. Trên web: tạo/sửa **gõ thẳng lên bản giấy** (`POST /api/documents/paper-draft` xem trước bản giấy chưa lưu + nhắc loại giấy/trùng), nút "Lập biên bản" từ giấy sửa chữa/thay mực (1 biên bản đang hoạt động / đề xuất), "Điền hàng loạt" biên bản, ô "Lập luôn biên bản" lúc tạo giấy. Biên bản có 2 loại theo khoa (của khoa/phòng có người đại diện; của KHTH thì không); người kiểm tra mặc định + địa điểm tự lấy theo khoa. Quyền riêng `DOCUMENT_UPDATE_ALL_DEPARTMENTS` / `DOCUMENT_CREATE_ALL_DEPARTMENTS` để sửa/lập cho khoa khác. Chi tiết: `ghi-chu/mau-giay-to-document.md`.
 - **Liên kết**: Document thuộc về Department, người tạo/duyệt là User, workflow áp dụng
   Policy (RBAC/ABAC) để quyết định ai được duyệt bước nào.
 
@@ -83,6 +84,14 @@ Xuất/nhập dữ liệu qua Excel.
   hàng loạt.
 
 ---
+
+### Chữ ký khoa/phòng *(mới, DEV-145, 146 / FE-72, 73 — 2026-12-11)*
+Thư viện chữ ký tay của khoa/phòng (cắt từ bản scan giấy đề xuất đã ký) để chọn khi lập giấy đề xuất / biên bản và in lên PDF. Route `/api/signatures` (`routes/signatures/signature.routes.ts`, 6 route), trang `/app/signatures` (quyền `SIGNATURE_VIEW`) và `/app/signatures/import` (nhập từ scan, quyền `SIGNATURE_MANAGE`).
+- Nhập từ scan: pdf.js cắt ô ký + OCR `tesseract.js` (tự phục vụ, không CDN) chạy TRÊN TRÌNH DUYỆT; tên người ký tự điền một phần, chữ viết tay phải kiểm tra lại (ô viền cam).
+- Ảnh chữ ký lưu trong MongoDB (`Signature.image`, `select: false`), chỉ phục vụ qua API có xác thực (không có URL tĩnh).
+- Chọn khi lập giấy: `meta.signatures` của giấy đề xuất (3 ô ký: `khth` Phòng KHTH, `head` trưởng/phụ trách khoa, `preparer` người lập) và biên bản (Người sử dụng = chữ ký người lập của khoa, Người kiểm tra = chữ ký Phòng KHTH; không có ô trưởng khoa). Người lập chỉ chọn chữ ký khoa mình; chữ ký trưởng khoa cần `SIGNATURE_ATTACH_HEAD`; khoa khác cần `SIGNATURE_ATTACH_ANY_DEPARTMENT`. Mỗi lần gán/gỡ ghi nhật ký `SIGNATURE_ATTACH` (`UserAudit`).
+- Model: `Signature` (domain riêng `signatures`). Quyền: `SIGNATURE_VIEW`, `_MANAGE`, `_ATTACH_HEAD`, `_ATTACH_ANY_DEPARTMENT`. Production phải chạy `scripts/seed-signature-permissions.ts --apply`; gán hàng loạt cho giấy cũ: `scripts/backfill-document-signatures.ts --as <tên đăng nhập>` (mặc định xem trước, `--apply` mới ghi, `--undo` gỡ đợt gán hàng loạt).
+- **Liên kết**: thuộc về Department; đọc/ghi `Document.meta.signatures`; PDF giấy đề xuất (kể cả khi in kèm biên bản) in ảnh chữ ký. Chi tiết: `docs/development/tasks/DEV-145.md`, `DEV-146.md`, `ghi-chu/thu-vien-chu-ky.md`.
 
 ## Nhóm 3 — Tài sản & Vật tư
 
@@ -148,6 +157,13 @@ Quản lý nhà cung cấp và hợp đồng bảo trì/dịch vụ.
 - **Liên kết**: 1 Contract luôn thuộc về 1 Vendor. Contract có thể liên quan tới Asset (hợp
   đồng bảo trì cho thiết bị nào; có thể trộn thiết bị CNTT và y tế) — xem chi tiết field ref trong `04_DATABASE_ANALYSIS.md`.
   2 mục Sidebar riêng do khác permission gate (`VENDOR_VIEW` vs `CONTRACT_VIEW`).
+
+### Bảng kê công nợ nhà cung cấp *(mới, DEV-129→133, 138 / FE-52, 53)*
+Nhập bảng kê công nợ hằng tháng của nhà cung cấp từ Excel và đối chiếu với giấy tờ trong hệ thống. Menu nhóm "Nhà cung cấp" → "Bảng kê công nợ", route `/api/supplier-statements` (`routes/documents/supplierStatement.routes.ts`), trang `/app/supplier-statements`.
+- Luồng: tải mẫu Excel → xem trước (kiểm tổng, gán dòng về khoa/phòng theo `Department.aliases` "tên gọi khác") → lưu nháp → xác nhận (khoá). File Excel gốc lưu qua `Upload`. Chỉ ADMIN được huỷ xác nhận.
+- Đối chiếu giấy tờ (tab trong trang chi tiết tháng): máy tự ghép dòng bảng kê ↔ giấy đề xuất/biên bản theo quy tắc loại giấy (mực → giấy thay mực; linh kiện máy in → biên bản xác nhận…), ghép tay, xuất Excel đối chiếu, chốt / huỷ chốt (huỷ chốt chỉ ADMIN).
+- Model: `SupplierStatement`, `SupplierStatementLine`, `SupplierStatementMatch` (domain riêng `supplierStatements`, tách khỏi `documents` ở DEV-133). Quyền: `SUPPLIER_STATEMENT_VIEW`, `_IMPORT`, `_UPDATE`, `_RECONCILE`.
+- **Liên kết**: dòng bảng kê gán về Department; đối chiếu đọc `Document` (giấy tờ); mã bảng kê `BK-…` sinh qua `Counter`. Kế hoạch/quyết định: `docs/development/tasks/DEV-130.md`, `DEV-133.md`, `ghi-chu/bang-ke-cong-no.md`.
 
 ---
 

@@ -46,7 +46,7 @@ export function ForgotPasswordPage() {
           <MailCheck className="mx-auto size-10 text-primary" aria-hidden="true" />
           <h1 className="text-xl font-semibold text-foreground">Kiểm tra email của bạn</h1>
           <p className="text-sm text-muted-foreground">{forgotPassword.data.message}</p>
-          <Link to="/login" className="inline-block text-sm font-medium text-primary hover:underline">
+          <Link to="/login" className="inline-block text-sm font-medium text-primary link-hover">
             Quay lại đăng nhập
           </Link>
         </div>
@@ -94,7 +94,7 @@ export function ForgotPasswordPage() {
           {forgotPassword.isPending ? "Đang gửi..." : "Gửi hướng dẫn đặt lại mật khẩu"}
         </Button>
 
-        <Link to="/login" className="block text-center text-sm font-medium text-primary hover:underline">
+        <Link to="/login" className="block text-center text-sm font-medium text-primary link-hover">
           Quay lại đăng nhập
         </Link>
       </form>

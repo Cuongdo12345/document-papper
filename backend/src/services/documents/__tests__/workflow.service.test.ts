@@ -4,6 +4,12 @@ import { Document, DocumentSubType } from "../../../models/documents/document.mo
 import {
   approveStep,
   rejectStep,
+  cancelWorkflow,
+  completeWorkflow,
+  submitWorkflow,
+  getPendingApprovalsForRole,
+  getWorkflowById,
+  getWorkflowByDocument,
   getAllWorkflowTemplatesService,
   getWorkflowHistoryForUser,
 } from "../workflow.service";
@@ -31,7 +37,7 @@ const mockedWorkflowInstance = WorkflowInstance as unknown as {
 const mockedWorkflowTemplate = WorkflowTemplate as unknown as {
   find: jest.Mock;
 };
-const mockedDocument = Document as unknown as { findByIdAndUpdate: jest.Mock; findOne: jest.Mock };
+const mockedDocument = Document as unknown as { findByIdAndUpdate: jest.Mock; findOne: jest.Mock; findById: jest.Mock; find: jest.Mock };
 const mockedStartAssetMaintenanceService = startAssetMaintenanceService as jest.Mock;
 const mockedResolveAssetMaintenanceService = resolveAssetMaintenanceService as jest.Mock;
 
@@ -336,6 +342,7 @@ describe("workflow.service — approveStep → syncAssetOnDocumentApproved (DEV-
     expect(mockedResolveAssetMaintenanceService).not.toHaveBeenCalled();
   });
 
+
   it("PROPOSE_REPAIR KHÔNG có relatedAsset (document cũ trước Giai đoạn 3): KHÔNG gọi asset service nào, KHÔNG throw", async () => {
     const wf = makeSingleStepWorkflow();
     mockedWorkflowInstance.findById.mockResolvedValue(wf);
@@ -443,5 +450,297 @@ describe("workflow.service — approveStep → syncAssetOnDocumentApproved (DEV-
     expect(mockedDocument.findByIdAndUpdate).not.toHaveBeenCalled();
     expect(mockedStartAssetMaintenanceService).not.toHaveBeenCalled();
     expect(mockedResolveAssetMaintenanceService).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * DEV-142 (2026-12-10, user chốt): biên bản chỉ được DUYỆT sau khi giấy đề xuất duyệt xong. Lý do là dữ liệu tài sản —
+ * xem khối chú thích DEV-142 trong `workflow.service.ts`. Luồng đầy đủ (tự gửi, tự huỷ, hộp thư chờ duyệt) kiểm ở
+ * `__tests__/e2e/document-report-auto-submit.e2e-test.ts`; ở đây khoá riêng điều kiện chặn của `approveStep`.
+ */
+describe("workflow.service — approveStep: biên bản chỉ duyệt sau giấy đề xuất (DEV-142)", () => {
+  const makeSingleStepWorkflow = () =>
+    makeFakeWorkflow({
+      documentId: "report-1",
+      steps: [{ role: "IT", status: "pending", approvedBy: undefined, approvedAt: undefined, comment: undefined }],
+    });
+
+  const mockReportAndProposal = (proposal: any) => {
+    mockedDocument.findById
+      .mockResolvedValueOnce({ _id: "report-1", category: "REPORT", referenceTo: ["proposal-1"] })
+      .mockResolvedValueOnce(proposal);
+  };
+
+  it("🔒 giấy đề xuất còn chờ duyệt (pending): chặn 400, KHÔNG đổi bước, KHÔNG lưu workflow, KHÔNG đụng tài sản", async () => {
+    const wf = makeSingleStepWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    mockReportAndProposal({ _id: "proposal-1", workflowStatus: "pending", isActive: true, documentCode: "PR-KHOA-2026-0001" });
+
+    await expect(approveStep("wf-1", "user-1", "IT")).rejects.toMatchObject({ status: 400 });
+
+    expect(wf.steps[0].status).toBe("pending");
+    expect(wf.save).not.toHaveBeenCalled();
+    expect(mockedDocument.findByIdAndUpdate).not.toHaveBeenCalled();
+    expect(mockedResolveAssetMaintenanceService).not.toHaveBeenCalled();
+  });
+
+  it("🔒 chặn cả ADMIN duyệt thay (lý do là dữ liệu tài sản, không phải thủ tục)", async () => {
+    const wf = makeSingleStepWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    mockReportAndProposal({ _id: "proposal-1", workflowStatus: "rejected", isActive: true });
+
+    await expect(approveStep("wf-1", "admin-1", "ADMIN", undefined, true)).rejects.toMatchObject({ status: 400 });
+    expect(wf.save).not.toHaveBeenCalled();
+  });
+
+  it.each(["approved", "completed"])("giấy đề xuất đã %s: cho duyệt biên bản bình thường", async (status) => {
+    const wf = makeSingleStepWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    mockReportAndProposal({ _id: "proposal-1", workflowStatus: status, isActive: true });
+
+    await expect(approveStep("wf-1", "user-1", "IT")).resolves.toBe(wf);
+    expect(wf.steps[0].status).toBe("approved");
+  });
+
+  it("giấy đề xuất đã bị xoá mềm (isActive=false): không còn gì để chờ → cho duyệt", async () => {
+    const wf = makeSingleStepWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    mockReportAndProposal({ _id: "proposal-1", workflowStatus: "pending", isActive: false });
+
+    await expect(approveStep("wf-1", "user-1", "IT")).resolves.toBe(wf);
+  });
+
+  it("tài liệu KHÔNG phải biên bản (VD giấy đề xuất): không bị quy tắc này chặn", async () => {
+    const wf = makeSingleStepWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    mockedDocument.findById.mockResolvedValueOnce({ _id: "doc-1", category: "PROPOSAL" });
+
+    await expect(approveStep("wf-1", "user-1", "IT")).resolves.toBe(wf);
+  });
+
+  it("sai role vẫn bị 403 TRƯỚC (không lộ trạng thái giấy đề xuất cho người không có quyền duyệt bước này)", async () => {
+    const wf = makeSingleStepWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+
+    await expect(approveStep("wf-1", "user-1", "TRUONG_KHOA")).rejects.toMatchObject({ status: 403 });
+    expect(mockedDocument.findById).not.toHaveBeenCalled();
+  });
+});
+
+describe("workflow.service — bước 'cùng khoa' (DEV-149, L2-01)", () => {
+  const makeSameDeptWorkflow = () =>
+    makeFakeWorkflow({
+      steps: [
+        { role: "TRUONG_KHOA", sameDepartment: true, name: "Trưởng khoa duyệt", status: "pending" },
+        { role: "IT", status: "pending" },
+      ],
+    });
+
+  beforeEach(() => {
+    mockedDocument.findById.mockReset();
+    mockedDocument.findById.mockResolvedValue({ _id: "doc-1", department: "deptA", category: "PROPOSAL" });
+  });
+
+  it("🔒 duyệt: trưởng khoa KHÁC khoa -> 403, không lưu workflow", async () => {
+    const wf = makeSameDeptWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    await expect(approveStep("wf-1", "u1", "TRUONG_KHOA", undefined, false, "deptB")).rejects.toMatchObject({ status: 403 });
+    expect(wf.save).not.toHaveBeenCalled();
+  });
+
+  it("🔒 duyệt: người gọi không có khoa -> 403 (fail-closed)", async () => {
+    const wf = makeSameDeptWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    await expect(approveStep("wf-1", "u1", "TRUONG_KHOA", undefined, false, undefined)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("🔒 duyệt: tài liệu không có khoa -> 403", async () => {
+    const wf = makeSameDeptWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    mockedDocument.findById.mockResolvedValue({ _id: "doc-1", category: "PROPOSAL" });
+    await expect(approveStep("wf-1", "u1", "TRUONG_KHOA", undefined, false, "deptA")).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("duyệt: trưởng khoa CÙNG khoa -> qua bước, chuyển sang bước kế", async () => {
+    const wf = makeSameDeptWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    await approveStep("wf-1", "u1", "TRUONG_KHOA", undefined, false, "deptA");
+    expect(wf.steps[0].status).toBe("approved");
+    expect(wf.currentStep).toBe(1);
+  });
+
+  it("duyệt: ADMIN khoa khác vẫn duyệt thay được", async () => {
+    const wf = makeSameDeptWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    await approveStep("wf-1", "admin", "ADMIN", undefined, true, "deptB");
+    expect(wf.steps[0].status).toBe("approved");
+  });
+
+  it("🔒 từ chối: trưởng khoa KHÁC khoa -> 403; CÙNG khoa -> rejected", async () => {
+    const wf = makeSameDeptWorkflow();
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    await expect(rejectStep("wf-1", "u1", "TRUONG_KHOA", undefined, false, "deptB")).rejects.toMatchObject({ status: 403 });
+    expect(wf.save).not.toHaveBeenCalled();
+
+    await rejectStep("wf-1", "u1", "TRUONG_KHOA", undefined, false, "deptA");
+    expect(wf.status).toBe("rejected");
+  });
+
+  it("bước KHÔNG có cờ: không tra khoa của tài liệu (hành vi cũ)", async () => {
+    const wf = makeFakeWorkflow(); // bước 0 TRUONG_KHOA không cờ
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    await approveStep("wf-1", "u1", "TRUONG_KHOA", undefined, false, "deptB");
+    expect(wf.steps[0].status).toBe("approved");
+  });
+});
+
+describe("workflow.service — hộp thư chờ duyệt loại việc 'cùng khoa' của khoa khác (DEV-149, L2-01)", () => {
+  const chain = (data: any[]) => ({
+    populate: jest.fn().mockReturnThis(),
+    sort: jest.fn().mockReturnThis(),
+    skip: jest.fn().mockReturnThis(),
+    limit: jest.fn().mockResolvedValue(data),
+  });
+
+  beforeEach(() => {
+    mockedWorkflowInstance.find.mockReset();
+    mockedWorkflowInstance.countDocuments.mockReset();
+    mockedDocument.find = jest.fn();
+  });
+
+  const setup = (sameDeptWaiting: any[], sameDeptDocs: any[]) => {
+    mockedWorkflowInstance.find.mockImplementation((_filter: any, projection?: string) => {
+      if (projection === "documentId") {
+        // lần 1: findBlockedReportDocumentIds (không có việc nào); lần 2: findOtherDepartmentDocumentIds
+        const isSameDeptQuery = !!_filter?.$and;
+        return { lean: jest.fn().mockResolvedValue(isSameDeptQuery ? sameDeptWaiting : []) };
+      }
+      return chain([]);
+    });
+    (mockedDocument.find as jest.Mock).mockReturnValue({ lean: jest.fn().mockResolvedValue(sameDeptDocs) });
+    mockedWorkflowInstance.countDocuments.mockResolvedValue(0);
+  };
+
+  it("loại id tài liệu khác khoa khỏi danh sách (`documentId: { $nin }`)", async () => {
+    setup([{ documentId: "d-A" }, { documentId: "d-B" }], [{ _id: "d-A" }]);
+    await getPendingApprovalsForRole("TRUONG_KHOA", {}, "deptA");
+    const finalFilter = mockedWorkflowInstance.countDocuments.mock.calls[0][0];
+    expect(finalFilter.documentId.$nin.map(String)).toEqual(["d-B"]);
+  });
+
+  it("🔒 người gọi không có khoa: loại hết việc 'cùng khoa'", async () => {
+    setup([{ documentId: "d-A" }, { documentId: "d-B" }], []);
+    await getPendingApprovalsForRole("TRUONG_KHOA", {}, undefined);
+    const finalFilter = mockedWorkflowInstance.countDocuments.mock.calls[0][0];
+    expect(finalFilter.documentId.$nin.map(String)).toEqual(["d-A", "d-B"]);
+    expect(mockedDocument.find).not.toHaveBeenCalled();
+  });
+
+  it("không có việc 'cùng khoa' nào: filter giữ nguyên (không thêm $nin)", async () => {
+    setup([], []);
+    await getPendingApprovalsForRole("BAN_GIAM_DOC", {}, undefined);
+    const finalFilter = mockedWorkflowInstance.countDocuments.mock.calls[0][0];
+    expect(finalFilter.documentId).toBeUndefined();
+  });
+});
+
+describe("workflow.service — gửi duyệt giấy đã duyệt/hoàn tất (DEV-149, L2-05)", () => {
+  const selectChain = (doc: any) => ({ select: jest.fn().mockResolvedValue(doc) });
+
+  it.each(["approved", "completed"])("🔒 giấy '%s' -> 400, không đọc mẫu, không tạo workflow", async (status) => {
+    mockedDocument.findById.mockReset();
+    mockedDocument.findById.mockReturnValue(selectChain({ _id: "doc-1", isActive: true, department: "deptA", workflowStatus: status }));
+    await expect(
+      submitWorkflow("doc-1", "tpl-1", { callerDepartment: "deptA", isAdmin: false }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect((WorkflowTemplate as any).findById).not.toHaveBeenCalled();
+  });
+
+  it("ADMIN cũng bị chặn (không phải thủ tục quyền mà là khoá nội dung)", async () => {
+    mockedDocument.findById.mockReset();
+    mockedDocument.findById.mockReturnValue(selectChain({ _id: "doc-1", isActive: true, department: "deptA", workflowStatus: "completed" }));
+    await expect(
+      submitWorkflow("doc-1", "tpl-1", { callerDepartment: "deptB", isAdmin: true }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("workflow.service — Huỷ/Hoàn tất đồng thời -> 409 thay vì 500 (DEV-149, L2-09)", () => {
+  const versionError = Object.assign(new Error("No matching document"), { name: "VersionError" });
+
+  beforeEach(() => {
+    mockedDocument.findById.mockReset();
+  });
+
+  it("cancelWorkflow: VersionError khi lưu -> 409", async () => {
+    const wf = makeFakeWorkflow({ save: jest.fn().mockRejectedValue(versionError) });
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    mockedDocument.findById.mockResolvedValue({ _id: "doc-1", createdBy: "creator-1", category: "PROPOSAL" });
+    await expect(cancelWorkflow("wf-1", "creator-1")).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("completeWorkflow: VersionError khi lưu -> 409", async () => {
+    const wf = makeFakeWorkflow({ status: "approved", save: jest.fn().mockRejectedValue(versionError) });
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    mockedDocument.findById.mockResolvedValue({ _id: "doc-1", createdBy: "creator-1" });
+    await expect(completeWorkflow("wf-1", "creator-1")).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("lỗi khác VersionError vẫn giữ nguyên (không bị đổi thành 409)", async () => {
+    const wf = makeFakeWorkflow({ save: jest.fn().mockRejectedValue(new Error("boom")) });
+    mockedWorkflowInstance.findById.mockResolvedValue(wf);
+    mockedDocument.findById.mockResolvedValue({ _id: "doc-1", createdBy: "creator-1", category: "PROPOSAL" });
+    await expect(cancelWorkflow("wf-1", "creator-1")).rejects.toThrow("boom");
+  });
+});
+
+describe("workflow.service — xem quy trình của giấy khoa khác (DEV-149, L2-03)", () => {
+  const populated = (wf: any) => ({
+    populate: jest.fn().mockReturnValue({ populate: jest.fn().mockResolvedValue(wf) }),
+  });
+  const sorted = (wf: any) => ({ sort: jest.fn().mockReturnValue(populated(wf)) });
+  const participantQuery = (workflows: any[]) => ({ select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue(workflows) }) });
+
+  beforeEach(() => {
+    mockedDocument.findById.mockReset();
+    mockedWorkflowInstance.find.mockReset();
+    (mockedWorkflowInstance as any).findOne = jest.fn();
+  });
+
+  it("🔒 khác khoa, không tham gia -> 403 (cả 2 hàm)", async () => {
+    const wf = { _id: "wf-1", documentId: "doc-1", steps: [{ role: "IT" }] };
+    mockedWorkflowInstance.findById.mockReturnValue(populated(wf));
+    (mockedWorkflowInstance as any).findOne.mockReturnValue(sorted(wf));
+    mockedDocument.findById.mockResolvedValue({ department: "deptA" });
+    mockedWorkflowInstance.find.mockReturnValue(participantQuery([wf]));
+    const viewer = { isAdmin: false, callerDepartment: "deptB", callerRole: "USER" };
+
+    await expect(getWorkflowById("wf-1", viewer)).rejects.toMatchObject({ status: 403 });
+    await expect(getWorkflowByDocument("doc-1", viewer)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("cùng khoa / ADMIN / xem mọi khoa: qua", async () => {
+    const wf = { _id: "wf-1", documentId: "doc-1", steps: [{ role: "IT" }] };
+    mockedWorkflowInstance.findById.mockReturnValue(populated(wf));
+    mockedDocument.findById.mockResolvedValue({ department: "deptA" });
+
+    await expect(getWorkflowById("wf-1", { isAdmin: false, callerDepartment: "deptA", callerRole: "USER" })).resolves.toBe(wf);
+    await expect(getWorkflowById("wf-1", { isAdmin: true })).resolves.toBe(wf);
+    await expect(getWorkflowById("wf-1", { isAdmin: false, canViewAllDepartments: true })).resolves.toBe(wf);
+  });
+
+  it("role có mặt ở bước LIÊN KHOA: qua; ở bước 'cùng khoa' (trưởng khoa): vẫn 403", async () => {
+    const wf = { _id: "wf-1", documentId: "doc-1", steps: [{ role: "BAN_GIAM_DOC" }, { role: "TRUONG_KHOA", sameDepartment: true }] };
+    mockedWorkflowInstance.findById.mockReturnValue(populated(wf));
+    mockedDocument.findById.mockResolvedValue({ department: "deptA" });
+    mockedWorkflowInstance.find.mockReturnValue(participantQuery([wf]));
+
+    await expect(getWorkflowById("wf-1", { isAdmin: false, callerDepartment: "deptB", callerRole: "BAN_GIAM_DOC" })).resolves.toBe(wf);
+    await expect(getWorkflowById("wf-1", { isAdmin: false, callerDepartment: "deptB", callerRole: "TRUONG_KHOA" })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("workflow không tồn tại: vẫn 404 (không bị đổi thành 403)", async () => {
+    mockedWorkflowInstance.findById.mockReturnValue(populated(null));
+    await expect(getWorkflowById("wf-x", { isAdmin: false, callerDepartment: "deptB" })).rejects.toMatchObject({ status: 404 });
   });
 });

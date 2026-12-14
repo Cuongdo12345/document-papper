@@ -38,6 +38,8 @@ export const CreateWorkflowTemplateDTO = z.object({
         // dùng mặc định hệ thống (`DEFAULT_STEP_SLA_DAYS`,
         // `workflowSlaAlerts.service.ts`).
         slaDays: z.coerce.number().int().min(1).optional(),
+        // DEV-149 (L2-01): bước chỉ người cùng khoa/phòng với tài liệu mới duyệt được (ADMIN vẫn duyệt thay).
+        sameDepartment: z.boolean().optional(),
       }),
     )
     .min(1, "Cần ít nhất 1 bước duyệt"),
@@ -60,7 +62,8 @@ export const ApproveRejectBodyDTO = z.object({
  */
 export const QueryPendingApprovalsDTO = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).default(10),
+  // DEV-144 (B5): trần 100 dòng/trang (trước đây không giới hạn: `?limit=100000` tải hết kèm populate).
+  limit: z.coerce.number().int().min(1).max(100).default(10),
 });
 
 export const CancelWorkflowBodyDTO = z.object({

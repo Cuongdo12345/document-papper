@@ -13,7 +13,7 @@ const columns: DataTableColumn<MaintenanceOverdueItem>[] = [
     header: "Tài sản",
     className: "max-w-56 truncate",
     render: (row) => (
-      <AssetNameLink assetType={row.assetType} id={row._id} className="font-medium text-foreground hover:underline" title={row.name}>
+      <AssetNameLink assetType={row.assetType} id={row._id} className="font-medium text-foreground link-hover" title={row.name}>
         {row.name}
       </AssetNameLink>
     ),

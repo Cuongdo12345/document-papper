@@ -41,6 +41,7 @@ const DUPLICATE_KEY_FIELD_LABELS: Record<string, string> = {
   name: "Tên",
   documentCode: "Mã tài liệu",
   assetCode: "Mã tài sản",
+  department: "Khoa/phòng",
 };
 
 /**
@@ -147,16 +148,36 @@ export const errorHandler = (
   // pattern đã áp dụng cho MulterError ở nhánh 2 — map lỗi driver/thư viện
   // sang message thân thiện thay vì để lộ message gốc.
   if (err?.code === 11000) {
-    const duplicatedField = Object.keys(err.keyValue || {})[0];
+    const duplicatedFields = Object.keys(err.keyValue || {});
+    const duplicatedField = duplicatedFields[0];
     const label = duplicatedField
       ? DUPLICATE_KEY_FIELD_LABELS[duplicatedField] || duplicatedField
       : "Dữ liệu";
     const value = duplicatedField ? err.keyValue[duplicatedField] : undefined;
     logError(err, req, 409);
+    // DEV-153 (L6-11): chỉ mục KÉP (vd khoa + tên vật tư) — không lấy giá trị của khoá đầu (là ObjectId, vô nghĩa với người dùng):
+    // chỉ nêu các trường cùng trùng.
+    const message =
+      duplicatedFields.length > 1
+        ? `Dữ liệu đã tồn tại (trùng ${duplicatedFields.map((f) => DUPLICATE_KEY_FIELD_LABELS[f] || f).join(" + ")})`
+        : value !== undefined
+          ? `${label} "${value}" đã tồn tại`
+          : `${label} đã tồn tại`;
     return res.status(409).json({
       success: false,
-      message: value !== undefined ? `${label} "${value}" đã tồn tại` : `${label} đã tồn tại`,
+      message,
       errorCode: "DUPLICATE_KEY",
+    });
+  }
+
+  // 2.6. Mongoose VersionError (DEV-153, L6-04): model bật `optimisticConcurrency` (hợp đồng, đề xuất vật tư…) — 2 người sửa/đổi
+  // trạng thái cùng một bản ghi đồng thời thì người sau nhận 409 thay vì ghi đè lặng lẽ.
+  if (err?.name === "VersionError") {
+    logError(err, req, 409);
+    return res.status(409).json({
+      success: false,
+      message: "Dữ liệu vừa được người khác cập nhật, vui lòng tải lại trang và thử lại",
+      errorCode: "CONFLICT",
     });
   }
 

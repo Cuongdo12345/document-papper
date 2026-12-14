@@ -41,7 +41,7 @@ export const ASSET_CATEGORY_UPDATE_WHITELIST = [
   "name",
   "parentCategory",
   "defaultWarrantyMonths",
-  "isActive",
+  // DEV-152 (L5-04): ĐÃ BỎ `isActive` khỏi whitelist (cùng lý do RV06-01/DEV-010 cho tài sản).
   // DEV-112: chỉ hợp lệ khi danh mục là (hoặc trở thành) danh mục gốc — xem
   // `updateAssetCategoryService`.
   "assetType",

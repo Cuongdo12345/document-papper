@@ -39,7 +39,8 @@ export interface GetUsersParams {
   limit?: number;
   role?: string;
   department?: string;
-  isActive?: "true" | "false";
+  /** DEV-148 (L1-08): "all" = cả user đang hoạt động lẫn đã khoá; không truyền = chỉ đang hoạt động. */
+  isActive?: "true" | "false" | "all";
   keyword?: string;
   sortBy?: "createdAt" | "updatedAt" | "username" | "fullName";
   order?: "asc" | "desc";

@@ -38,7 +38,7 @@ export function DataFlowDocView({ active }: DataFlowDocViewProps) {
               href={query.data.url}
               target="_blank"
               rel="noreferrer"
-              className="underline-offset-2 hover:text-primary hover:underline"
+              className="underline-offset-2 hover:text-primary link-hover"
             >
               Xem trên GitHub
             </a>

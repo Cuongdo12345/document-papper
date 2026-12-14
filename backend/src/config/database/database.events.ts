@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { logger } from "../../shared/logger/logger";
 
 /**
  * Đăng ký các event listener cho kết nối MongoDB để log rõ ràng trạng thái kết nối, lỗi, ngắt kết nối và tái kết nối. Điều này giúp dev dễ dàng theo dõi và debug trong cả môi trường development và production.
@@ -12,18 +13,18 @@ import mongoose from "mongoose";
  */
 export const registerMongoEvents = () => {
   mongoose.connection.on("connected", () => {
-    console.log("🟢 MongoDB connected");
+    logger.info("🟢 MongoDB connected");
   });
 
   mongoose.connection.on("error", (err) => {
-    console.error("🔴 MongoDB error:", err);
+    logger.error("🔴 MongoDB error:", err);
   });
 
   mongoose.connection.on("disconnected", () => {
-    console.warn("🟡 MongoDB disconnected");
+    logger.warn("🟡 MongoDB disconnected");
   });
 
   mongoose.connection.on("reconnected", () => {
-    console.log("🔵 MongoDB reconnected");
+    logger.info("🔵 MongoDB reconnected");
   });
 };

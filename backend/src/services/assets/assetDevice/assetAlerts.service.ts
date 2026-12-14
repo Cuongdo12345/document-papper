@@ -125,13 +125,18 @@ export const checkMaintenanceOverdueService = async (assetType?: AssetType) => {
   const assets = await Asset.find({
     isActive: true,
     status: AssetStatus.UNDER_MAINTENANCE,
-    maintenanceStartedAt: { $lte: threshold },
+    // DEV-152 (L5-07): tài sản vào bảo trì mà thiếu `maintenanceStartedAt` (vd đồng bộ từ giấy sửa chữa lỗi / nhập tay) dùng `updatedAt` thay, nếu không cảnh báo không bao giờ gửi.
+    $or: [
+      { maintenanceStartedAt: { $lte: threshold } },
+      { maintenanceStartedAt: null, updatedAt: { $lte: threshold } },
+    ],
     assetType: { $in: types },
   }).populate("department", "code name");
 
   for (const asset of assets) {
+    const startedAt = asset.maintenanceStartedAt ?? asset.updatedAt ?? now;
     const daysInMaintenance = Math.floor(
-      (now.getTime() - asset.maintenanceStartedAt!.getTime()) /
+      (now.getTime() - startedAt.getTime()) /
         (1000 * 60 * 60 * 24),
     );
     const departmentName = (asset.department as any)?.name ?? "";

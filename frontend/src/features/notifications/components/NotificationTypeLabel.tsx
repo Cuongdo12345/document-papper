@@ -18,6 +18,8 @@ const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
   SOFTWARE_LICENSE_EXPIRING: "Sắp hết hạn bản quyền phần mềm",
   WORKFLOW_SLA_REMINDER: "Nhắc duyệt trễ hạn",
   WORKFLOW_SLA_ESCALATED: "Duyệt quá hạn — cần can thiệp",
+  CONSUMABLE_LOW_STOCK: "Vật tư sắp hết",
+  CONTRACT_EXPIRING: "Hợp đồng sắp hết hạn",
 };
 
 export function getNotificationTypeLabel(type: NotificationType): string {

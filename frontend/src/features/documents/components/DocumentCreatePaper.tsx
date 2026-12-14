@@ -1,7 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SignaturePicker } from "@/features/signatures/components/SignaturePicker";
+import type { SignaturePick } from "@/types/signature.types";
 import { AssetPicker } from "@/features/documents/components/AssetPicker";
 import { InlineReportPaper, type InlineReportHandle } from "@/features/documents/components/InlineReportPaper";
 import { PaperEditSurface } from "@/features/documents/components/PaperEditSurface";
@@ -9,6 +11,7 @@ import { useCreateDocument } from "@/features/documents/hooks/useCreateDocument"
 import { usePaperDraft } from "@/features/documents/hooks/usePaperDraft";
 import { REPORT_SUBTYPE_FOR_PROPOSAL } from "@/features/documents/utils/documentMeta";
 import { paperEditToMeta, type PaperEditState } from "@/features/documents/utils/paperEdit";
+import { DateInput } from "@/components/shared/DateInput";
 import {
   PAPER_PROPOSAL_SUB_TYPES,
   PAPER_REPORT_LABEL,
@@ -28,7 +31,7 @@ import { usePermission } from "@/hooks/usePermission";
 import { PERMISSIONS } from "@/constants/permissions";
 import { parseApiError } from "@/utils/parseApiError";
 import { toast } from "@/stores/toastStore";
-import type { Document, PaperDraftRequest } from "@/types/document.types";
+import type { Document, PaperDraftRequest, SignatureSlot } from "@/types/document.types";
 
 interface DepartmentOption {
   _id: string;
@@ -75,6 +78,13 @@ export function DocumentCreatePaper({ canBrowseDepartments, departments }: Docum
   /** null = đơn vị báo theo khoa đang chọn (như lúc xem giấy); có giá trị = người nhập đã sửa tay. */
   const [unitOverride, setUnitOverride] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
+  /** [DEV-145/FE-72] Chữ ký chọn từ thư viện cho các ô ký (chỉ id; backend kiểm quyền + khoa khi lưu). */
+  const [signaturePicks, setSignaturePicks] = useState<SignaturePick>({});
+  const pickSignature = useCallback((slot: SignatureSlot, id: string | null) => setSignaturePicks((prev) => ({ ...prev, [slot]: id })), []);
+  const signatureMeta = useMemo(() => {
+    const chosen = Object.entries(signaturePicks).filter(([, id]) => !!id);
+    return chosen.length > 0 ? { signatures: Object.fromEntries(chosen) } : {};
+  }, [signaturePicks]);
 
   const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today;
 
@@ -86,10 +96,10 @@ export function DocumentCreatePaper({ canBrowseDepartments, departments }: Docum
       subType,
       department,
       createdAt: date,
-      meta: paperEditToDraftMeta(state),
+      meta: { ...paperEditToDraftMeta(state), ...signatureMeta },
     };
     return JSON.stringify(request);
-  }, [department, dateValid, subType, date, state]);
+  }, [department, dateValid, subType, date, state, signatureMeta]);
   const debouncedKey = useDebounce(requestKey, 400);
   const draftRequest = useMemo(() => (debouncedKey ? (JSON.parse(debouncedKey) as PaperDraftRequest) : null), [debouncedKey]);
   const draft = usePaperDraft(draftRequest);
@@ -148,7 +158,7 @@ export function DocumentCreatePaper({ canBrowseDepartments, departments }: Docum
         title: effectiveTitle.trim() || defaultPaperTitle(subType),
         department,
         createdAt: date,
-        meta: result.meta,
+        meta: { ...result.meta, ...signatureMeta },
         relatedAsset: subType === "PROPOSE_REPAIR" ? relatedAsset : undefined,
         markCompleted: markCompleted ? true : undefined,
       },
@@ -162,6 +172,7 @@ export function DocumentCreatePaper({ canBrowseDepartments, departments }: Docum
             if (andContinue && !reportError) {
               if (reportCode === null) toast.success(`Đã lưu ${code}. Nhập giấy tiếp theo.`);
               setState(blankProposalEditState());
+              setSignaturePicks({}); // giấy kế tiếp: bỏ lựa chọn cũ (ô chỉ có 1 chữ ký sẽ tự chọn lại, các ô khác phải chọn lại)
               setUnitOverride(null);
               setRelatedAsset(undefined);
               setAssetLabel(undefined);
@@ -234,7 +245,12 @@ export function DocumentCreatePaper({ canBrowseDepartments, departments }: Docum
             Khoa/Phòng
           </label>
           {canBrowseDepartments ? (
-            <select id="paper-department" className={FIELD} value={department} onChange={(e) => setDepartment(e.target.value)}>
+            <select id="paper-department" className={FIELD} value={department}
+              onChange={(e) => {
+                setDepartment(e.target.value);
+                setSignaturePicks({}); // chữ ký thuộc khoa của giấy: đổi khoa thì chọn lại
+              }}
+            >
               <option value="">-- Chọn khoa/phòng --</option>
               {departments.map((d) => (
                 <option key={d._id} value={d._id}>
@@ -257,7 +273,7 @@ export function DocumentCreatePaper({ canBrowseDepartments, departments }: Docum
           <label htmlFor="paper-date" className="text-sm font-medium text-foreground">
             Ngày giấy
           </label>
-          <input id="paper-date" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={!dateValid} className={FIELD} />
+          <DateInput id="paper-date" max={today} value={date} onChange={setDate} invalid={!dateValid} />
           <p className="text-xs text-muted-foreground">
             {dateValid ? "Ngày ghi trên giấy. Chọn ngày cũ khi nhập bù giấy đã lập; mã giấy theo năm của ngày này." : "Ngày không hợp lệ hoặc ở tương lai."}
           </p>
@@ -290,6 +306,10 @@ export function DocumentCreatePaper({ canBrowseDepartments, departments }: Docum
               Chỉ chọn khi thiết bị có trong danh mục tài sản (khi duyệt xong tài sản chuyển sang “đang bảo trì”). Sửa điện thoại, mạng, kẹt giấy… cứ để trống.
             </p>
           </div>
+        )}
+
+        {department && paper?.signerSlots && (
+          <SignaturePicker department={department} slots={paper.signerSlots} value={signaturePicks} onPick={pickSignature} autoSelect />
         )}
 
         {canMarkCompleted && (

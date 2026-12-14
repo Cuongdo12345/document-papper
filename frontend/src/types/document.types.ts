@@ -37,6 +37,8 @@ export interface DocumentReferenceRef {
   subType: string;
   title: string;
   documentCode: string;
+  /** [DEV-142/FE-65] Chỉ có ở trang chi tiết (list không populate field này) — biên bản cần biết giấy đề xuất đã duyệt xong chưa. */
+  workflowStatus?: WorkflowStatus;
 }
 
 /** Meta shape THEO SUBTYPE — CONFIRMED bằng dữ liệu thật (GET /documents?subType=...), KHÔNG suy đoán. */
@@ -232,6 +234,22 @@ export interface PaperModel {
   /** Chuỗi rỗng = ô trống để căn ô kế tiếp sang phải. */
   signers: string[];
   signersBold: boolean;
+  /** [DEV-145/FE-72] Chỉ giấy đề xuất. Song song với `signers`: ô ký chọn được chữ ký trong thư viện (`null` = không có). */
+  signerSlots?: (SignatureSlot | null)[];
+  /** [DEV-145/FE-72] Song song với `signers`: ảnh chữ ký đã gắn ở ô đó (`null` = chưa gắn, in chỗ trống để ký tay). */
+  signatures?: (PaperSignatureImage | null)[];
+}
+
+/** [DEV-145/FE-72] Ô ký của giấy đề xuất, lưu ở `meta.signatures`. */
+export type SignatureSlot = "khth" | "head" | "preparer";
+
+/** [DEV-145/FE-72] Ảnh chữ ký nhúng trong `PaperModel` (data URI, đúng ảnh PDF sẽ in). */
+export interface PaperSignatureImage {
+  signatureId: string;
+  signerName: string;
+  width: number;
+  height: number;
+  dataUri: string;
 }
 
 /* =========================================================================

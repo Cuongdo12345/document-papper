@@ -117,7 +117,8 @@ export interface StatementPreview {
   canSave: boolean;
   canConfirm: boolean;
   vendor: { id: string; name: string } | null;
-  existing: { id: string; documentCode: string; status: StatementStatus } | null;
+  /** `linkCount`: số liên kết đối chiếu đang có của bản cũ — > 0 thì nhập đè bị chặn (DEV-151). */
+  existing: { id: string; documentCode: string; status: StatementStatus; linkCount: number } | null;
 }
 
 export interface GetStatementsParams {

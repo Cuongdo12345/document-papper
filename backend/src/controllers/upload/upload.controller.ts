@@ -144,12 +144,19 @@ export const downloadFile = catchAsync(async (req: Request, res: Response) => {
 export const deleteFile = catchAsync(async (req: Request, res: Response) => {
   const file = await Upload.findById(req.params.id);
 
-  if (!file) {
+  // DEV-154 (L7-04): file đã xoá → 404 như GET (trước đây xoá lần 2 vẫn trả 200).
+  if (!file || file.isDeleted) {
     throw ApiError.notFound("Không tìm thấy file");
   }
 
   if (!isAdminCaller(req) && file.uploadedBy?.toString() !== req.user?._id?.toString()) {
     throw ApiError.forbidden("Bạn không có quyền xoá file này");
+  }
+
+  // DEV-154 (L7-04, user chốt 2026-12-14): file đang được dùng (file gốc bảng kê, giấy chứng nhận hiệu chuẩn, bản quyền phần mềm…)
+  // không xoá được từ trang Quản lý file — xoá sẽ làm mất file đính kèm ở module kia mà không báo gì.
+  if (file.isUsed) {
+    throw ApiError.conflict("File đang được sử dụng ở module khác (bảng kê, giấy chứng nhận, bản quyền…), không thể xoá");
   }
 
   file.isDeleted = true;

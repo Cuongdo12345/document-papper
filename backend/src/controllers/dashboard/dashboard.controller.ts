@@ -33,6 +33,8 @@ import { getAssetScope } from "../../middlewares/assetScope.middleware";
 import { parsePaginationQuery, parseOptionalDate } from "../../shared/utils/Queryparsing.util";
 import { catchAsync } from "../../shared/utils/catchAsync"; 
 import { getOrSetCache } from "../../shared/cache/memoryCache";
+import { getCachedPermissions } from "../../services/rbac/permission.cache";
+import { PERMISSIONS } from "../../shared/constants/permission.constant";
 
 /* =====================================================================
    GHI CHÚ REFACTOR:
@@ -46,7 +48,6 @@ import { getOrSetCache } from "../../shared/cache/memoryCache";
       ràng nếu client truyền ngày không hợp lệ, thay vì tạo `Invalid Date`
       âm thầm lọt vào query.
 ===================================================================== */
-// ⚠️ chỉnh lại path cho đúng vị trí file catchAsync thực tế trong project
 
 /* =====================================================================
    GHI CHÚ REFACTOR (catchAsync):
@@ -67,33 +68,25 @@ import { getOrSetCache } from "../../shared/cache/memoryCache";
  */
 const DASHBOARD_CACHE_TTL_MS = Number(process.env.DASHBOARD_CACHE_TTL_MS ?? 30_000);
 
-/* =====================================================================
-   GHI CHÚ REFACTOR:
-   1. Toàn bộ controller giờ dùng `parsePaginationQuery()` thay vì tự parse
-      page/limit/sortBy/sortOrder bằng tay ở từng hàm — có whitelist
-      sortBy + clamp limit tối đa (chặn client truyền field/limit tuỳ ý).
-   2. `getDashboardDeviceStatsData` trước đây tự bắt lỗi và trả res.status(500)
-      thủ công, KHÔNG đi qua error middleware chung như các controller khác
-      → nay dùng `next(error)` nhất quán toàn bộ file.
-   3. fromDate/toDate được validate qua `parseOptionalDate()` — throw 400 rõ
-      ràng nếu client truyền ngày không hợp lệ, thay vì tạo `Invalid Date`
-      âm thầm lọt vào query.
-===================================================================== */
-// ⚠️ chỉnh lại path cho đúng vị trí file catchAsync thực tế trong project
-
-/* =====================================================================
-   GHI CHÚ REFACTOR (catchAsync):
-   1. Toàn bộ controller bỏ try/catch + next(error) thủ công, thay bằng
-      catchAsync() bọc ngoài — mọi exception (kể cả throw đồng bộ trong
-      hàm async) tự động được Promise.resolve().catch(next) forward vào
-      error middleware. Không còn nguy cơ quên catch ở handler nào.
-   2. Logic nghiệp vụ bên trong giữ NGUYÊN 100% — chỉ đổi phần bọc handler,
-      không đổi hành vi.
-   3. Không cần import NextFunction nữa vì catchAsync tự quản lý ký hiệu
-      (req, res, next) ở tầng wrapper.
-===================================================================== */
-
 // 🏥 ADMIN DASHBOARD SUMMARY
+// DEV-154 (L7-01): xem dashboard/danh sách trễ hạn của MỌI khoa chỉ dành cho ADMIN (isSystemRole) và người có
+// `DASHBOARD_VIEW_ALL_DEPARTMENTS` (BAN_GIAM_DOC, PHONG_VAT_TU_TTB). Người còn lại có `DASHBOARD_READ` chỉ thấy khoa của mình.
+// DEV-154 (L7-08): số ngày của cảnh báo — thiếu/không hợp lệ → mặc định (như cũ); quá lớn (> 10 năm) → 400. Trước đây `daysAhead=1e15`
+// trả 400 (CastError) ở 2 route tài sản nhưng 200 ở route kiểm định thiết bị y tế.
+const MAX_ALERT_DAYS = 3650;
+const parseDaysQuery = (value: unknown, fallback: number, field: string): number => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) return fallback;
+  if (parsed > MAX_ALERT_DAYS) throw ApiError.badRequest(`${field} không được lớn hơn ${MAX_ALERT_DAYS}`);
+  return parsed;
+};
+
+const canViewAllDepartmentsDashboard = async (req: Request): Promise<boolean> => {
+  if (req.user!.role.isSystemRole === true) return true;
+  const permissions = await getCachedPermissions(req.user!._id.toString());
+  return permissions.includes(PERMISSIONS.DASHBOARD_VIEW_ALL_DEPARTMENTS);
+};
+
 export const adminDashboardSummary = catchAsync(async (req: Request, res: Response) => {
   // Lưu ý: đây là rule NGHIÊM NGẶT HƠN route-level `authorizePermission`.
   // Route cho phép ADMIN (bypass) HOẶC bất kỳ user nào có quyền
@@ -117,6 +110,11 @@ export const adminDashboardSummary = catchAsync(async (req: Request, res: Respon
 // 🏢 DEPARTMENT DASHBOARD
 export const getDepartmentDashboard = catchAsync(async (req: Request, res: Response) => {
   const { departmentId } = req.params;
+
+  // DEV-154 (L7-01): khoa khác chỉ dành cho ADMIN / người có `DASHBOARD_VIEW_ALL_DEPARTMENTS`.
+  if (!(await canViewAllDepartmentsDashboard(req)) && String(req.user!.department ?? "") !== String(departmentId)) {
+    throw ApiError.forbidden("Bạn chỉ được xem dashboard của khoa/phòng mình");
+  }
 
   const data = await getOrSetCache(
     `dashboard:department:${departmentId}`,
@@ -274,8 +272,7 @@ export const getAssetDashboardSummary = catchAsync(async (req: Request, res: Res
 // ⚠️ ASSET SẮP HẾT HẠN BẢO HÀNH
 export const getAssetWarrantyExpiring = catchAsync(async (req: Request, res: Response) => {
   const assetType = getAssetScope(res); // GĐ 6 — xem getAssetDashboardSummary
-  const parsedDaysAhead = Number(req.query.daysAhead);
-  const daysAhead = Number.isFinite(parsedDaysAhead) && parsedDaysAhead >= 0 ? parsedDaysAhead : 30;
+  const daysAhead = parseDaysQuery(req.query.daysAhead, 30, "daysAhead");
 
   // BR-05 (DEV-094): trước đây khoá cache chứa `JSON.stringify(req.query)`
   // (thêm `?x=<ngẫu nhiên>` là thêm 1 mục cache) và truyền thẳng `req.query`
@@ -300,8 +297,7 @@ export const getAssetWarrantyExpiring = catchAsync(async (req: Request, res: Res
 // 🔧 ASSET BẢO TRÌ QUÁ HẠN
 export const getAssetMaintenanceOverdue = catchAsync(async (req: Request, res: Response) => {
   const assetType = getAssetScope(res); // GĐ 6 — xem getAssetDashboardSummary
-  const parsedDaysThreshold = Number(req.query.daysThreshold);
-  const daysThreshold = Number.isFinite(parsedDaysThreshold) && parsedDaysThreshold >= 0 ? parsedDaysThreshold : 7;
+  const daysThreshold = parseDaysQuery(req.query.daysThreshold, 7, "daysThreshold");
 
   // BR-05 (DEV-094) — xem `getAssetWarrantyExpiring`. Sắp xếp cố định theo
   // `maintenanceStartedAt`.
@@ -338,8 +334,7 @@ export const getMedicalDeviceDashboardSummary = catchAsync(async (req: Request, 
  
 // ⚠️ MEDICAL DEVICE SẮP/ĐÃ QUÁ HẠN KIỂM ĐỊNH
 export const getMedicalDeviceCalibrationDue = catchAsync(async (req: Request, res: Response) => {
-  const parsedDaysAhead = Number(req.query.daysAhead);
-  const daysAhead = Number.isFinite(parsedDaysAhead) && parsedDaysAhead >= 0 ? parsedDaysAhead : 30;
+  const daysAhead = parseDaysQuery(req.query.daysAhead, 30, "daysAhead");
  
   const { page, limit, sortBy, sortOrder } = parsePaginationQuery(req.query, {
     allowedSortBy: CALIBRATION_DUE_ALLOWED_SORT_BY,
@@ -413,10 +408,13 @@ export const getWorkflowOverdueApprovals = catchAsync(async (req: Request, res: 
     maxLimit: 100,
   });
 
+  // DEV-154 (L7-01): người không được xem mọi khoa chỉ thấy việc trễ hạn của tài liệu thuộc khoa mình (không có khoa → rỗng).
+  const departmentId = (await canViewAllDepartmentsDashboard(req)) ? undefined : String(req.user!.department ?? "");
+
   const data = await getOrSetCache(
-    `dashboard:workflowOverdueApprovals:${page}:${limit}`,
+    `dashboard:workflowOverdueApprovals:${departmentId ?? "all"}:${page}:${limit}`,
     DASHBOARD_CACHE_TTL_MS,
-    () => getOverdueApprovalsListService({ page, limit }),
+    () => getOverdueApprovalsListService({ page, limit, departmentId }),
   );
 
   res.json({ success: true, ...data });

@@ -121,5 +121,35 @@ describe("error.middleware — errorHandler (DEV-021/SEC-23)", () => {
       expect(res.status).toHaveBeenCalledWith(409);
       expect(res.json.mock.calls[0][0].message).toBe("Dữ liệu đã tồn tại");
     });
+
+    it("DEV-153 (L6-11): chỉ mục kép (khoa + tên) — không lộ ObjectId của khoa, chỉ nêu các trường cùng trùng", () => {
+      const res = makeRes();
+      const err: any = new Error("E11000 duplicate key error");
+      err.code = 11000;
+      err.keyValue = { department: "6b1eaa000000000000000000", name: "Găng tay" };
+
+      errorHandler(err, makeReq(), res, jest.fn());
+
+      expect(res.status).toHaveBeenCalledWith(409);
+      const message = res.json.mock.calls[0][0].message;
+      expect(message).toBe("Dữ liệu đã tồn tại (trùng Khoa/phòng + Tên)");
+      expect(message).not.toContain("6b1eaa");
+    });
+  });
+
+  describe("Mongoose VersionError — DEV-153 (L6-04)", () => {
+    it("trả 409 với câu 'vừa được người khác cập nhật', không rơi vào lỗi 500", () => {
+      const res = makeRes();
+      const err: any = new Error("No matching document found for id");
+      err.name = "VersionError";
+
+      errorHandler(err, makeReq(), res, jest.fn());
+
+      expect(res.status).toHaveBeenCalledWith(409);
+      const payload = res.json.mock.calls[0][0];
+      expect(payload.success).toBe(false);
+      expect(payload.errorCode).toBe("CONFLICT");
+      expect(payload.message).toContain("vừa được người khác cập nhật");
+    });
   });
 });

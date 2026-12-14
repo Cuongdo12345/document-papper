@@ -13,7 +13,7 @@ const columns: DataTableColumn<CalibrationDueItem>[] = [
     header: "Thiết bị",
     className: "max-w-56 truncate",
     render: (row) => (
-      <AssetNameLink assetType="MEDICAL" id={row.asset._id} className="font-medium text-foreground hover:underline" title={row.asset.name}>
+      <AssetNameLink assetType="MEDICAL" id={row.asset._id} className="font-medium text-foreground link-hover" title={row.asset.name}>
         {row.asset.name}
       </AssetNameLink>
     ),

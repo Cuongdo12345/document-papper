@@ -24,6 +24,7 @@ import {
   notifyUsersByRoleName,
   notifyUsersByDepartment,
 } from "../notifications/notification.service";
+import { logger } from "../../shared/logger/logger";
 
 const ALERT_RECIPIENT_ROLE = "PHONG_VAT_TU_TTB";
 
@@ -31,7 +32,7 @@ const ALERT_RECIPIENT_ROLE = "PHONG_VAT_TU_TTB";
 const hasValidRecipients = async (roleName: string): Promise<boolean> => {
   const role = await Role.findOne({ name: roleName }).select("_id");
   if (!role) {
-    console.warn(
+    logger.warn(
       `[consumableAlerts] Không tìm thấy role "${roleName}" trong DB — bỏ qua kiểm tra cảnh báo tồn kho để tránh đánh dấu "đã gửi" nhầm.`,
     );
     return false;
@@ -39,7 +40,7 @@ const hasValidRecipients = async (roleName: string): Promise<boolean> => {
 
   const recipientCount = await User.countDocuments({ role: role._id, isActive: true });
   if (recipientCount === 0) {
-    console.warn(
+    logger.warn(
       `[consumableAlerts] Role "${roleName}" chưa có user nào đang active — bỏ qua kiểm tra cảnh báo tồn kho để tránh đánh dấu "đã gửi" nhầm.`,
     );
     return false;
@@ -55,6 +56,9 @@ const hasValidRecipients = async (roleName: string): Promise<boolean> => {
  * `minStockThreshold`, không lặp lại mỗi ngày trong khi đang chờ nhập hàng
  * (dùng `lowStockAlertSentAt`, reset về null khi nhập kho vượt lại ngưỡng —
  * xem `consumableItem.service.ts`).
+ *
+ * DEV-153 (L6-12a): CHỈ báo vật tư đã đặt ngưỡng (`minStockThreshold > 0`). Vật tư mới tạo có tồn 0 và ngưỡng mặc định 0 trước đây
+ * thoả `0 ≤ 0` nên hôm sau nhận ngay "chỉ còn 0, ngưỡng 0" (kèm email) dù chưa ai đặt ngưỡng. Nhãn "Sắp hết" trên danh sách không đổi.
  */
 export const checkLowStockService = async () => {
   if (!(await hasValidRecipients(ALERT_RECIPIENT_ROLE))) {
@@ -64,6 +68,7 @@ export const checkLowStockService = async () => {
   const items = await ConsumableItem.find({
     isActive: true,
     lowStockAlertSentAt: null,
+    minStockThreshold: { $gt: 0 },
     $expr: { $lte: ["$quantityOnHand", "$minStockThreshold"] },
   }).populate("department", "code name");
 
@@ -87,17 +92,29 @@ export const checkLowStockService = async () => {
     // `item.department` đã được `.populate()` thành document — lấy `._id`
     // tường minh thay vì truyền thẳng document (tránh `String(doc)` sai ở
     // `toOptionalObjectId`).
-    await notifyUsersByDepartment((item.department as any)._id, {
-      type: NotificationType.CONSUMABLE_LOW_STOCK,
-      title: "Vật tư sắp hết hàng",
-      message: `Vật tư "${item.name}" của khoa/phòng bạn chỉ còn ${item.quantityOnHand} ${item.unit} — đã báo phòng Vật tư-TTB bổ sung.`,
-      resourceType: NotificationResourceType.CONSUMABLE_ITEM,
-      resourceId: item._id as any,
-      priority: NotificationPriority.NORMAL,
-    });
+    // DEV-153 (L6-12c): khoa không còn trong DB (populate ra null) thì bỏ qua kênh khoa, không làm dừng cả lượt cron.
+    const departmentId = (item.department as any)?._id;
+    if (departmentId) {
+      await notifyUsersByDepartment(departmentId, {
+        type: NotificationType.CONSUMABLE_LOW_STOCK,
+        title: "Vật tư sắp hết hàng",
+        message: `Vật tư "${item.name}" của khoa/phòng bạn chỉ còn ${item.quantityOnHand} ${item.unit} — đã báo phòng Vật tư-TTB bổ sung.`,
+        resourceType: NotificationResourceType.CONSUMABLE_ITEM,
+        resourceId: item._id as any,
+        priority: NotificationPriority.NORMAL,
+      });
+    }
 
-    item.lowStockAlertSentAt = new Date();
-    await item.save();
+    // DEV-153 (L6-12b): đánh dấu "đã báo" CÓ ĐIỀU KIỆN — nếu trong lúc gửi có người nhập kho (nhập kho vượt ngưỡng đặt lại cờ về null)
+    // thì không ghi đè cờ lên bản ghi cũ, để lần giảm sau vẫn được báo.
+    await ConsumableItem.updateOne(
+      {
+        _id: item._id,
+        lowStockAlertSentAt: null,
+        $expr: { $lte: ["$quantityOnHand", "$minStockThreshold"] },
+      },
+      { $set: { lowStockAlertSentAt: new Date() } },
+    );
     notified++;
   }
 

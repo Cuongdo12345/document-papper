@@ -114,4 +114,27 @@ describe("E2E — Xoá tài liệu theo tháng (BR-11)", () => {
     expect(res.status).toBe(400);
     expect(await isActive(id)).toBe(true);
   });
+
+  it("DEV-149 (L2-10): giấy tạo ở mili-giây cuối tháng (23:59:59,500) vẫn bị xoá theo tháng", async () => {
+    const lastMs = new Date(YEAR, 3, 30, 23, 59, 59, 500); // cuối tháng 4
+    const id = await insertDoc({ createdAt: lastMs });
+    const res = await request(app)
+      .delete("/api/documents/delete-by-month")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ month: 4, year: YEAR });
+    expect(res.status).toBe(200);
+    expect(res.body.data.deletedCount).toBe(1);
+    expect(await isActive(id)).toBe(false);
+  });
+
+  it("DEV-149 (L2-10): giấy 00:00:00 đầu tháng sau KHÔNG bị xoá nhầm theo tháng trước", async () => {
+    const firstOfMay = new Date(YEAR, 4, 1, 0, 0, 0, 0);
+    const id = await insertDoc({ createdAt: firstOfMay });
+    const res = await request(app)
+      .delete("/api/documents/delete-by-month")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ month: 4, year: YEAR });
+    expect(res.status).toBe(200);
+    expect(await isActive(id)).toBe(true);
+  });
 });

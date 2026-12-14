@@ -99,10 +99,15 @@ export function Header() {
         <button
           type="button"
           onClick={toggleTheme}
-          className="rounded-md p-2 text-muted-foreground hover:bg-muted"
+          className="group/theme rounded-md p-2 text-muted-foreground transition-[color,background-color,scale] hover:bg-muted hover:text-foreground motion-safe:active:scale-95"
           aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
         >
-          {theme === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
+          {/* [FE-59] Mặt trời xoay 45°, mặt trăng nghiêng nhẹ khi rê chuột. */}
+          {theme === "dark" ? (
+            <Sun className="size-5 transition-transform duration-500 motion-safe:group-hover/theme:rotate-45" />
+          ) : (
+            <Moon className="size-5 transition-transform duration-500 motion-safe:group-hover/theme:-rotate-6" />
+          )}
         </button>
 
         <NotificationBell />
@@ -111,7 +116,7 @@ export function Header() {
           <DropdownMenu.Trigger asChild>
             <button
               type="button"
-              className="flex items-center gap-2 rounded-md p-1.5 pr-2 text-sm hover:bg-muted"
+              className="flex items-center gap-2 rounded-md p-1.5 pr-2 text-sm transition-[background-color,scale] hover:bg-muted motion-safe:active:scale-[0.98]"
               aria-label="Menu tài khoản"
             >
               <Avatar avatar={user?.avatar} fullName={user?.fullName} size="sm" />

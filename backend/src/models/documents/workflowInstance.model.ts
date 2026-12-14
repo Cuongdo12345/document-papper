@@ -39,6 +39,8 @@ const workflowInstanceSchema = new mongoose.Schema(
         // workflow.service.ts — `step.toObject()` copy đủ mọi field kể cả
         // field mới thêm sau này, không cần sửa hàm đó).
         slaDays: Number,
+        // DEV-149 (L2-01): copy từ `WorkflowTemplate.steps[].sameDepartment` lúc submit (qua `step.toObject()`).
+        sameDepartment: Boolean,
         // Đánh dấu ĐÃ nhắc/escalate — chặn gửi lặp lại mỗi lần cron chạy.
         // Reset về `undefined` KHÔNG cần thiết: 1 bước chỉ "pending" đúng 1
         // lần trong đời workflow (approve/reject xong không quay lại pending
@@ -48,7 +50,8 @@ const workflowInstanceSchema = new mongoose.Schema(
       },
     ],
   },
-  { timestamps: true }
+  // DEV-144 (B2): chặn 2 lệnh duyệt/từ chối đồng thời cùng ghi 1 bước (xem `rethrowWorkflowConflict`, workflow.service.ts).
+  { timestamps: true, optimisticConcurrency: true },
 );
 
 /**

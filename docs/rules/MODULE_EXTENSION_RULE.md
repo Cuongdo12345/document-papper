@@ -1,6 +1,6 @@
 # MODULE EXTENSION RULE — danh sách domain và checklist thêm module
 
-> Chuyển NGUYÊN VĂN từ `CLAUDE.md` (§36) ngày 2026-11-02 để file chính gọn. Số mục (§) giữ nguyên để các tài liệu khác vẫn trỏ đúng. Đọc khi thêm module/domain mới hoặc cần danh sách 14 domain hiện có. Bước 8 trỏ về `docs/rules/KNOWLEDGE_BASE_MAP.md`.
+> Chuyển NGUYÊN VĂN từ `CLAUDE.md` (§36) ngày 2026-11-02 để file chính gọn. Số mục (§) giữ nguyên để các tài liệu khác vẫn trỏ đúng. Đọc khi thêm module/domain mới hoặc cần danh sách 16 domain hiện có (đã đếm lại 2026-12-09; thêm `signatures` 2026-12-11). Bước 8 trỏ về `docs/rules/KNOWLEDGE_BASE_MAP.md`.
 
 ---
 
@@ -20,7 +20,7 @@ Authentication
 RBAC
 ```
 
-**[CẬP NHẬT 2026-09-30]** Danh sách trên là bản gốc, đã thiếu nhiều domain. Thực tế hiện có 14 thư mục domain ở `backend/src/models/` (34 model; **[CẬP NHẬT 2026-10-09]** thêm `medicalDevices` và `itDevices` khi tách module Tài sản thành Thiết bị CNTT / Thiết bị y tế, `DEV-111`→`DEV-116`), khớp 1-1 với các key trong `moduleDescriptions.ts`:
+**[CẬP NHẬT 2026-09-30]** Danh sách trên là bản gốc, đã thiếu nhiều domain. Thực tế hiện có **16 thư mục domain / 38 model** ở `backend/src/models/` (đã đếm lại 2026-12-09; mốc 2026-09-30 là 14/34; **[CẬP NHẬT 2026-10-09]** thêm `medicalDevices` và `itDevices` khi tách module Tài sản thành Thiết bị CNTT / Thiết bị y tế, `DEV-111`→`DEV-116`), khớp 1-1 với các key trong `moduleDescriptions.ts`:
 
 ```text
 auth           — RefreshToken, PasswordResetToken, TwoFactorOtp
@@ -33,6 +33,7 @@ medicalDevices — MedicalDeviceProfile, CalibrationRecord, OperatorCertificate
 itDevices      — ItDeviceProfile, SoftwareLicense
 inventory      — ConsumableCategory, ConsumableItem, ConsumableTransaction, ConsumableRequest
 vendors        — Vendor, Contract
+signatures — Signature   ([2026-12-11, DEV-145] thư viện chữ ký khoa/phòng → nay 16 thư mục / 38 model)
 supplierStatements — SupplierStatement, SupplierStatementLine, SupplierStatementMatch   ([2026-12-05, DEV-133] bảng kê công nợ NCC, tách khỏi documents → nay 15 thư mục / 37 model)
 notifications  — Notification
 uploadFiles    — Upload

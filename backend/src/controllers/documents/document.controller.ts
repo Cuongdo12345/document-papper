@@ -37,6 +37,11 @@ export const createDocuments = catchAsync(async (req: Request, res: Response) =>
     isAdmin: req.user!.role.isSystemRole === true,
     canCreateAllDepartments: userPermissions.includes(PERMISSIONS.DOCUMENT_CREATE_ALL_DEPARTMENTS),
     canMarkCompleted: userPermissions.includes(PERMISSIONS.DOCUMENT_EXCEL_IMPORT),
+    // DEV-145: quyền gán chữ ký vào giấy (đặt SAU `...req.body` nên body không ghi đè được).
+    canAttachHeadSignature: userPermissions.includes(PERMISSIONS.SIGNATURE_ATTACH_HEAD),
+    canAttachAnyDepartmentSignature: userPermissions.includes(PERMISSIONS.SIGNATURE_ATTACH_ANY_DEPARTMENT),
+    // DEV-142: biên bản chỉ tự gửi duyệt khi người tạo có quyền gửi duyệt (đặt SAU `...req.body` nên body không ghi đè được).
+    canSubmitWorkflow: userPermissions.includes(PERMISSIONS.WORKFLOW_SUBMIT),
   });
 
   res.status(201).json({
@@ -121,6 +126,8 @@ export const updateDocuments = catchAsync(async (req: Request, res: Response) =>
     // 🔒 DEV-001A Phase B hoàn tất (DEV-047, 2026-09-12).
     isAdmin: req.user!.role.isSystemRole === true,
     canUpdateAllDepartments: userPermissions.includes(PERMISSIONS.DOCUMENT_UPDATE_ALL_DEPARTMENTS),
+    canAttachHeadSignature: userPermissions.includes(PERMISSIONS.SIGNATURE_ATTACH_HEAD),
+    canAttachAnyDepartmentSignature: userPermissions.includes(PERMISSIONS.SIGNATURE_ATTACH_ANY_DEPARTMENT),
     updateData: req.body,
   });
 

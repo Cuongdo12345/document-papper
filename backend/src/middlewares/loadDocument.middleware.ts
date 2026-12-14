@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { Document } from "../models/documents/document.model";
 import WorkflowInstance from "../models/documents/workflowInstance.model";
 import ApiError from "../shared/errors/ApiError";
+import { isSameDepartment } from "../services/documents/documents.scope";
 
 /**
  * Load document theo `:id` vào `req.resource` — dùng cho nhánh ABAC
@@ -69,7 +70,13 @@ export const loadDocument = async (req: Request, res: Response, next: NextFuncti
       status: "pending",
     }).sort({ createdAt: -1 });
 
-    (document as any).pendingApproverRole = wf ? wf.steps?.[wf.currentStep]?.role ?? null : null;
+    // DEV-149 (L2-01): bước "cùng khoa" (trưởng khoa) chỉ tính là người duyệt/tham gia khi người gọi cùng khoa với tài liệu —
+    // nếu không, trưởng khoa của khoa khác xem được tài liệu qua 2 Policy ABAC dưới đây.
+    const sameDeptAsCaller = isSameDepartment(document.department, req.user?.department);
+    const countsForCaller = (step: any) => !step?.sameDepartment || sameDeptAsCaller;
+
+    const currentStep: any = wf ? wf.steps?.[wf.currentStep] : undefined;
+    (document as any).pendingApproverRole = currentStep && countsForCaller(currentStep) ? currentStep.role ?? null : null;
 
     // ⚠️ BUG PHÁT HIỆN + FIX (2026-09-10, user báo lỗi thật sau khi dùng tab
     // "Lịch sử duyệt" mới, DEV-038): `pendingApproverRole` ở trên CHỈ khớp
@@ -90,11 +97,11 @@ export const loadDocument = async (req: Request, res: Response, next: NextFuncti
     // nhau, xem `authorizePermission.middleware.ts` bước 6).
     const allWorkflowsForDocument = await WorkflowInstance.find({
       documentId: document._id,
-    }).select("steps.role");
+    }).select("steps.role steps.sameDepartment");
     const involvedRoles = new Set<string>();
     for (const w of allWorkflowsForDocument) {
       for (const step of w.steps) {
-        if (step.role) involvedRoles.add(step.role);
+        if (step.role && countsForCaller(step)) involvedRoles.add(step.role);
       }
     }
     const callerRole = req.user?.role?.name;

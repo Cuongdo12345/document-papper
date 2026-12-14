@@ -102,7 +102,9 @@ export const getAllDepartmentsService = async (query: any) => {
   // khoa/phòng đang hoạt động khi client KHÔNG truyền `isActive` (qua
   // `QueryDepartmentDTO`, đã là boolean/`undefined`), truyền `false` để xem
   // danh sách đã xoá mềm.
-  const filter: any = { isActive: isActive === undefined ? true : isActive };
+  const filter: any = {};
+  // DEV-148 (L1-08): "all" = không lọc theo isActive (ô lọc "Tất cả").
+  if (isActive !== "all") filter.isActive = isActive === undefined ? true : isActive;
 
   // 🔎 SEARCH KEYWORD CHUNG
   // DEV-010/IMP-015 (SEC-36/RV06-02): escape trước khi đưa vào $regex —

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { FormDateInput } from "@/components/shared/FormDateInput";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AppModal } from "@/components/shared/AppModal";
@@ -50,7 +51,7 @@ export function CreateContractModal({ open, onClose, vendorId: fixedVendorId, ve
       endDate: "",
     },
   });
-  const { register, handleSubmit, formState } = form;
+  const { register, handleSubmit, formState, control } = form;
   const apiError = createMutation.error ? parseApiError(createMutation.error) : null;
 
   function onSubmit(values: FormValues) {
@@ -112,6 +113,10 @@ export function CreateContractModal({ open, onClose, vendorId: fixedVendorId, ve
               ))}
             </select>
             {formState.errors.vendor && <p className="text-xs text-destructive">{formState.errors.vendor.message}</p>}
+            {/* F6-05: ô chọn chỉ nạp 100 nhà cung cấp đầu (trần của API) — báo rõ khi còn nhiều hơn thay vì âm thầm thiếu. */}
+            {(vendorsQuery.data?.pagination?.total ?? 0) > 100 && (
+              <p className="text-xs text-warning">Chỉ hiện 100 nhà cung cấp đầu tiên ({vendorsQuery.data?.pagination?.total} nhà cung cấp) — mở hợp đồng từ trang chi tiết nhà cung cấp để chọn đúng nhà cung cấp.</p>
+            )}
           </div>
         )}
         {fixedVendorId && vendorLabel && (
@@ -156,26 +161,14 @@ export function CreateContractModal({ open, onClose, vendorId: fixedVendorId, ve
             <label htmlFor="c-start" className="text-sm font-medium text-foreground">
               Ngày bắt đầu
             </label>
-            <input
-              id="c-start"
-              type="date"
-              aria-invalid={!!formState.errors.startDate}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("startDate")}
-            />
+            <FormDateInput id="c-start" control={control} name="startDate" invalid={!!formState.errors.startDate} />
             {formState.errors.startDate && <p className="text-xs text-destructive">{formState.errors.startDate.message}</p>}
           </div>
           <div className="space-y-1.5">
             <label htmlFor="c-end" className="text-sm font-medium text-foreground">
               Ngày kết thúc
             </label>
-            <input
-              id="c-end"
-              type="date"
-              aria-invalid={!!formState.errors.endDate}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("endDate")}
-            />
+            <FormDateInput id="c-end" control={control} name="endDate" invalid={!!formState.errors.endDate} />
             {formState.errors.endDate && <p className="text-xs text-destructive">{formState.errors.endDate.message}</p>}
           </div>
         </div>

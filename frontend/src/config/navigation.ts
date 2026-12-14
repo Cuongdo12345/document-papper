@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { LayoutDashboard, FileText, ClipboardCheck, Monitor, Stethoscope, KeyRound, Users, Building2, ShieldCheck, ScrollText, Bell, Paperclip, Package, Handshake, FileSignature, Laptop, Network, BookOpen, Receipt } from "lucide-react";
+import { LayoutDashboard, FileText, ClipboardCheck, Monitor, Stethoscope, KeyRound, Users, Building2, ShieldCheck, ScrollText, Bell, Paperclip, Package, Handshake, FileSignature, Laptop, Network, BookOpen, Receipt, PenLine } from "lucide-react";
 import { PERMISSIONS, type Permission } from "@/constants/permissions";
 
 export interface NavItem {
@@ -145,6 +145,15 @@ export const NAV_ITEMS: NavItem[] = [
     path: "/app/departments",
     icon: Building2,
     permission: PERMISSIONS.DEPARTMENT_VIEW,
+    group: "Quản trị hệ thống",
+    moduleColor: "admin",
+  },
+  // [DEV-145/FE-72] Thư viện chữ ký khoa/phòng (ảnh chữ ký cắt từ bản scan, chọn khi lập giấy đề xuất).
+  {
+    label: "Chữ ký khoa/phòng",
+    path: "/app/signatures",
+    icon: PenLine,
+    permission: PERMISSIONS.SIGNATURE_VIEW,
     group: "Quản trị hệ thống",
     moduleColor: "admin",
   },

@@ -2,7 +2,8 @@ import { Types } from "mongoose";
 import { generateDocumentCode } from "../../shared/utils/generateDocumentCode";
 import ApiError from "../../shared/errors/ApiError";
 import UserAudit from "../../models/users/userAudit.model";
-import { DocumentSubType } from "../../models/documents/document.model";
+import { DocumentCategory, DocumentSubType } from "../../models/documents/document.model";
+import { autoSubmitNewReport, findProposalBlockingReport } from "./workflow.service";
 import { DocumentVersion } from "../../models/documents/documentVersion.model";
 import { Asset, AssetStatus } from "../../models/assets/asset.model";
 import WorkflowInstance from "../../models/documents/workflowInstance.model";
@@ -60,6 +61,9 @@ import {
 } from "../../models/notifications/notification.model";
 import { notifyUsersByDepartment } from "../notifications/notification.service";
 import { withTransaction } from "../../shared/utils/withTransaction";
+// DEV-145: chữ ký khoa/phòng gắn vào giấy đề xuất (`meta.signatures`).
+import { applySignaturesToMeta, recordSignatureChanges, type AttachedSignatures, type SignatureChange } from "../signatures/signatures.service";
+import { allowedSignatureSlots } from "../../shared/constants/documentForms";
 // DEV-139: ngày giấy khi tạo bằng bản giấy (quá khứ được, tương lai bị chặn).
 import { resolvePaperDate } from "../../shared/utils/paperDate.util";
 // BR-09 (DEV-097): "Từ ngày/Đến ngày" dạng YYYY-MM-DD hiểu theo ngày giờ VN.
@@ -78,11 +82,57 @@ import { parseDateRangeBound } from "../../shared/utils/Queryparsing.util";
 // transaction — lỗi ở write nào cũng rollback CẢ HAI, không còn lệch dữ
 // liệu nữa.
 //
-// ⚠️ GIẢ ĐỊNH CẦN XÁC NHẬN: `createDocument` (import từ `documents.query`)
-// hiện chưa rõ chữ ký — code dưới đây giả định hàm này nhận `{ session }`
-// làm tham số thứ 2 và tự forward xuống `Document.create([...], { session })`
-// bên trong. Nếu `documents.query.ts` chưa hỗ trợ tham số này, cần sửa
-// `createDocument` trước, nếu không write đó sẽ chạy NGOÀI transaction.
+// `createDocument` (`documents.query.ts`) nhận `session` làm tham số thứ 2 và forward xuống `Document.create` — cả 2 write
+// (Document + UserAudit) nằm trong cùng transaction.
+
+/**
+ * DEV-145 — chuẩn hoá `meta.signatures` của giấy đề xuất: kiểm quyền từng ô bị đổi (chỉ chữ ký khoa mình; ô trưởng khoa cần
+ * `SIGNATURE_ATTACH_HEAD`), ghi người/giờ gắn. `meta` không nhắc tới `signatures` thì GIỮ NGUYÊN chữ ký đã gắn (client sửa
+ * nội dung giấy mà không biết chữ ký không được vô tình làm mất chúng).
+ */
+async function resolveMetaSignatures(params: {
+  subType: string;
+  meta: any;
+  previousMeta?: any;
+  documentDepartmentId: any;
+  userId: any;
+  isAdmin: boolean;
+  callerDepartment?: any;
+  canAttachHead?: boolean;
+  canAttachAnyDepartment?: boolean;
+}): Promise<{ meta: any; changes: SignatureChange[] }> {
+  const { meta, previousMeta } = params;
+  const previous = (previousMeta?.signatures ?? undefined) as AttachedSignatures | undefined;
+  const hasIncoming = meta && typeof meta === "object" && "signatures" in meta;
+
+  if (!hasIncoming) {
+    // Giữ chữ ký cũ khi client gửi meta mới không có khoá `signatures`.
+    if (previous && meta && typeof meta === "object") return { meta: { ...meta, signatures: previous }, changes: [] };
+    return { meta, changes: [] };
+  }
+  const allowedSlots = allowedSignatureSlots(params.subType);
+  if (allowedSlots.length === 0) {
+    throw ApiError.badRequest("Loại tài liệu này không có ô chọn chữ ký");
+  }
+
+  const { signatures, changes } = await applySignaturesToMeta({
+    allowedSlots,
+    incoming: meta.signatures,
+    previous,
+    caller: {
+      userId: params.userId,
+      isAdmin: params.isAdmin,
+      department: params.callerDepartment,
+      canAttachHead: params.canAttachHead === true,
+      canAttachAnyDepartment: params.canAttachAnyDepartment === true,
+    },
+    documentDepartmentId: params.documentDepartmentId,
+  });
+  const nextMeta = { ...meta };
+  if (Object.keys(signatures).length > 0) nextMeta.signatures = signatures;
+  else delete nextMeta.signatures;
+  return { meta: nextMeta, changes };
+}
 
 /* ===============================
    CREATE
@@ -95,7 +145,7 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
     title,
     department,
     referenceTo,
-    meta,
+    meta: rawMeta,
     relatedAsset,
     callerDepartment,
     isAdmin,
@@ -171,13 +221,25 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
     // xuất pending nào" rồi CÙNG được tạo mới → 2 workflow độc lập cùng
     // tranh nhau đổi trạng thái 1 asset khi duyệt xong (đúng hệ quả mà check
     // này sinh ra để ngăn). Cùng họ lỗi với ARCH-21 (đã fix ở
-    // `excel.service.ts`, dò trùng Proposal khi import Excel).
+    // `excelImport.service.ts`, dò trùng Proposal khi import Excel).
     //
     // Nay chuyển hẳn xuống ĐỌC BÊN TRONG `withTransaction` (dùng
     // `findPendingRepairProposalForAsset(relatedAsset, session)`, cùng
     // pattern ARCH-21) — xem code trong callback bên dưới. Đóng lại đúng
     // ĐÂY (không còn check ở ngoài) để tránh double-check thừa/lệch logic.
   }
+
+  // DEV-145: kiểm quyền + chuẩn hoá chữ ký trước khi cấp mã (từ chối thì không bỏ phí mã).
+  const { meta, changes: signatureChanges } = await resolveMetaSignatures({
+    subType,
+    meta: rawMeta,
+    documentDepartmentId: department,
+    userId,
+    isAdmin,
+    callerDepartment,
+    canAttachHead: payload.canAttachHeadSignature,
+    canAttachAnyDepartment: payload.canAttachAnyDepartmentSignature,
+  });
 
   const documentCode = await generateDocumentCode(category, department, paperCreatedAt);
 
@@ -242,10 +304,8 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
                   [DocumentSubType.PROPOSE_REPAIR, DocumentSubType.MANUAL].includes(subType)
                     ? relatedAsset
                     : undefined,
-        // relatedAsset:
-        //   subType === DocumentSubType.PROPOSE_REPAIR ? relatedAsset : undefined,
       },
-      session, // ⚠️ xem giả định ở đầu file — cần `createDocument` forward session này
+      session,
     );
 
     await UserAudit.create(
@@ -259,6 +319,9 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
       ],
       { session },
     );
+
+    // DEV-145: nhật ký "ai gán chữ ký nào vào giấy nào".
+    await recordSignatureChanges({ changes: signatureChanges, userId, documentCode: created.documentCode, documentTitle: title, session });
 
     return created;
   });
@@ -287,6 +350,12 @@ export const createDocumentService = async (payload: CreateDocumentPayload) => {
       },
       userId,
     );
+  }
+
+  // DEV-142 (user chốt): biên bản vừa lưu tự gửi duyệt theo quy trình của giấy đề xuất nếu giấy đó đã/đang có quy trình.
+  // Cần quyền WORKFLOW_SUBMIT; giấy "đã ký, hoàn tất" không có việc duyệt. Không bao giờ làm hỏng việc tạo (đã commit).
+  if (category === DocumentCategory.REPORT && !markCompleted && payload.canSubmitWorkflow === true && referenceArray.length === 1) {
+    await autoSubmitNewReport(doc._id, referenceArray[0], { callerDepartment, isAdmin });
   }
 
   return doc;
@@ -458,7 +527,8 @@ export const getDocumentDetailService = async (id: any) => {
     .populate("createdBy", "fullName username")
     // Sửa Duplicate/Inconsistent Logic #3: giới hạn field populate giống List
     // (trước đây Detail lấy full document con, không rõ chủ đích khác biệt).
-    .populate("referenceTo", "subType title documentCode");
+    // DEV-142: thêm workflowStatus — trang biên bản cần biết giấy đề xuất đã duyệt xong chưa (chưa thì chưa duyệt biên bản được).
+    .populate("referenceTo", "subType title documentCode workflowStatus");
 
   if (!doc) throw ApiError.notFound("Không tìm thấy document");
 
@@ -494,6 +564,8 @@ export const updateDocumentService = async ({
   callerDepartment,
   isAdmin = false,
   canUpdateAllDepartments = false,
+  canAttachHeadSignature = false,
+  canAttachAnyDepartmentSignature = false,
   updateData,
 }: UpdateDocumentPayload) => {
   validateObjectId(id, "ID không hợp lệ");
@@ -513,16 +585,19 @@ export const updateDocumentService = async ({
   // trên. CỐ TÌNH KHÔNG dùng `canViewAcrossDepartments()`/
   // `canViewAllDepartments` ở đây — permission đó CHỈ áp dụng hành động XEM
   // (xem giải thích ở `documents.scope.ts` + `permission.constant.ts`), sửa
-  // document khác khoa vẫn CHỈ dành cho ADMIN, giữ nguyên hành vi cũ. Giữ
-  // nguyên thứ tự `callerDepartment &&` — nếu thiếu `callerDepartment`
-  // (dữ liệu user thiếu field) thì KHÔNG throw ở đây (khác thiết kế
-  // fail-closed của `getAllDocumentsService`) — hành vi CŨ, không đổi.
+  // document khác khoa vẫn CHỈ dành cho ADMIN, giữ nguyên hành vi cũ.
+  // DEV-144 (B1, 2026-12-10, user chốt): thiếu `callerDepartment` (user chưa
+  // gán khoa) nay bị CHẶN 403 (trước đây cho qua → sửa được mọi khoa).
   //
   // DEV-126 (2026-12-03): thêm lối thoát THỨ HAI song song `isAdmin` là
   // permission `DOCUMENT_UPDATE_ALL_DEPARTMENTS` (`canUpdateInDepartment`) —
   // chỉ bỏ ràng buộc khoa, khoá "đã duyệt" bên dưới vẫn áp dụng.
   if (!canUpdateInDepartment({ isAdmin, canUpdateAllDepartments, callerDepartment }, document.department)) {
-    throw ApiError.forbidden("Không có quyền sửa document của phòng ban khác");
+    throw ApiError.forbidden(
+      callerDepartment
+        ? "Không có quyền sửa document của phòng ban khác"
+        : "Tài khoản chưa thuộc khoa/phòng nào, không thể sửa tài liệu",
+    );
   }
 
   // Sửa Missing Validation #4 (phần 2 — khoá theo workflow): document đã
@@ -543,6 +618,16 @@ export const updateDocumentService = async ({
     throw ApiError.badRequest("Document đã được duyệt, không thể chỉnh sửa");
   }
 
+  // DEV-149 (L2-02, user chốt 2026-12-13): khoá sửa nội dung khi quy trình duyệt đang chạy (người duyệt bước sau phải duyệt đúng
+  // bản người bước trước đã thấy); ADMIN là ngoại lệ. Muốn sửa: huỷ quy trình khi chưa ai duyệt, hoặc chờ bị từ chối rồi gửi lại.
+  // Ngoại lệ của DEV-142: biên bản tự gửi duyệt nhưng giấy đề xuất của nó còn chờ → chưa ai duyệt được bước nào (`approveStep`
+  // chặn), sửa lúc này không đổi gì người duyệt đã thấy.
+  if (!isAdmin && hasPendingWorkflow(document) && !(await findProposalBlockingReport(document._id))) {
+    throw ApiError.badRequest(
+      "Tài liệu đang trong quy trình duyệt, không thể chỉnh sửa — hãy huỷ quy trình (khi chưa có ai duyệt) hoặc chờ có kết quả duyệt",
+    );
+  }
+
   const safeUpdate: Record<string, any> = {};
 
   for (const key of DOCUMENT_UPDATE_WHITELIST) {
@@ -554,6 +639,24 @@ export const updateDocumentService = async ({
   );
 
   if (forbidden.length) throw ApiError.badRequest("Field không hợp lệ");
+
+  // DEV-145: chữ ký gắn trong `meta.signatures` — kiểm quyền từng ô bị đổi, giữ chữ ký cũ nếu meta mới không nhắc tới.
+  let signatureChanges: SignatureChange[] = [];
+  if ("meta" in safeUpdate) {
+    const resolved = await resolveMetaSignatures({
+      subType: document.subType,
+      meta: safeUpdate.meta,
+      previousMeta: document.meta,
+      documentDepartmentId: document.department,
+      userId,
+      isAdmin,
+      callerDepartment,
+      canAttachHead: canAttachHeadSignature,
+      canAttachAnyDepartment: canAttachAnyDepartmentSignature,
+    });
+    safeUpdate.meta = resolved.meta;
+    signatureChanges = resolved.changes;
+  }
 
   // Tránh ghi audit "UPDATE" giả khi thực tế không có gì thay đổi (đã nêu ở
   // mục Update — Logic Bug tiềm ẩn).
@@ -614,6 +717,8 @@ export const updateDocumentService = async ({
       ],
       { session },
     );
+
+    await recordSignatureChanges({ changes: signatureChanges, userId, documentCode: document.documentCode, documentTitle: document.title, session });
 
     await document.save({ session });
   });
@@ -725,12 +830,13 @@ export const deleteDocumentsByMonthService = async ({
   }
 
   const start = new Date(year, month - 1, 1);
-  const end = new Date(year, month, 0, 23, 59, 59);
+  // DEV-149 (L2-10): `$lt` đầu tháng sau thay vì "23:59:59" — không sót giấy tạo ở mili-giây cuối tháng.
+  const endExclusive = new Date(year, month, 1);
 
   // Sửa Duplicate Logic #2: dùng chung `buildDocumentFilter` với
   // `getAllDocumentsService` thay vì tự viết lại `if (x) query.x = x`.
   const query: Record<string, any> = {
-    createdAt: { $gte: start, $lte: end },
+    createdAt: { $gte: start, $lt: endExclusive },
     ...buildDocumentFilter(filters),
   };
 
@@ -902,6 +1008,30 @@ export const getReportsByProposalService = async ({
 /* ===============================
    Restore documents
 =============================== */
+/**
+ * DEV-149 (L2-04): khôi phục không được phá luật của lúc tạo. Biên bản (REPORT) khôi phục lại phải: (a) còn giấy đề xuất đang
+ * hoạt động để tham chiếu — không thì thành biên bản mồ côi; (b) không trùng loại với biên bản đang hoạt động khác của cùng
+ * giấy đề xuất (1 biên bản/loại/đề xuất, DEV-127). Lỗi giống lúc tạo mới (mồ côi 400, trùng 409).
+ */
+const assertRestoreKeepsReportRules = async (document: any) => {
+  if (document.category !== DocumentCategory.REPORT) return;
+  const proposalId = document.referenceTo?.[0];
+  if (!proposalId) return;
+
+  const proposal = await findActiveDocument(proposalId);
+  if (!proposal) {
+    throw ApiError.badRequest("Không thể khôi phục: giấy đề xuất mà biên bản này tham chiếu đã bị xoá — hãy khôi phục giấy đề xuất trước");
+  }
+
+  // Biên bản đang khôi phục đang ẩn (isActive=false) nên không tự trùng với chính nó.
+  const duplicate = await findActiveReportForProposal(proposalId, document.subType);
+  if (duplicate) {
+    throw ApiError.conflict(
+      `Không thể khôi phục: giấy đề xuất này đã có biên bản (mã: ${duplicate.documentCode ?? duplicate._id}). Mỗi giấy đề xuất chỉ có 1 biên bản đang hoạt động`,
+    );
+  }
+};
+
 export const restoreDocumentService = async ({
   documentId,
   userId,
@@ -932,6 +1062,8 @@ export const restoreDocumentService = async ({
     userId,
     isAdmin,
   });
+
+  await assertRestoreKeepsReportRules(document);
 
   document.deletedAt = undefined;
   document.deletedBy = undefined;

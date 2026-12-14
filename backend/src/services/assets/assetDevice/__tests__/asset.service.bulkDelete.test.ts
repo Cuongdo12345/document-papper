@@ -10,6 +10,15 @@ jest.mock("../../../../models/assets/asset.model", () => {
   };
 });
 
+// DEV-152 (L5-05b): khôi phục tài sản kiểm danh mục/khoa còn hoạt động — mock (không chạm DB).
+jest.mock("../../../../models/assets/assetCategory.model", () => ({
+  AssetCategory: { exists: jest.fn().mockResolvedValue({ _id: "cat" }), findOne: jest.fn(), find: jest.fn(), findById: jest.fn() },
+}));
+jest.mock("../../../../models/departments/department.model", () => ({
+  __esModule: true,
+  default: { findById: jest.fn().mockResolvedValue({ _id: "dept", isActive: true }) },
+}));
+
 // DEV-116: xoá/xoá vĩnh viễn tài sản gọi hook trả slot bản quyền (chạm DB) — mock, kiểm riêng ở e2e.
 jest.mock("../../../itDevices/assetLifecycle.hooks", () => ({
   releaseAssetFromSoftwareLicenses: jest.fn().mockResolvedValue(0),

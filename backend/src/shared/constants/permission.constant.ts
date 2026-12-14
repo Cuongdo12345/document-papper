@@ -167,6 +167,9 @@ export const PERMISSIONS = {
   // Roadmap B7 (2026-09-18) — chạy tay gửi báo cáo tuần (bình thường chạy tự
   // động qua cron), cùng nguyên tắc ASSET_ALERTS_TRIGGER/WORKFLOW_SLA_ALERTS_TRIGGER.
   DASHBOARD_WEEKLY_REPORT_TRIGGER: "DASHBOARD_WEEKLY_REPORT_TRIGGER",
+  // DEV-154 (L7-01, user chốt 2026-12-14): xem dashboard của khoa/phòng KHÁC và danh sách "đề xuất trễ hạn duyệt" của MỌI khoa.
+  // Chỉ ADMIN (bypass), BAN_GIAM_DOC, PHONG_VAT_TU_TTB. Người còn lại có DASHBOARD_READ chỉ thấy khoa của mình.
+  DASHBOARD_VIEW_ALL_DEPARTMENTS: "DASHBOARD_VIEW_ALL_DEPARTMENTS",
 
   // MEDICAL DEVICE — module THẬT đang chạy (khác "Equipment" ở trên)
   // ⚠️ MỚI: `routes/assets/medicalDevice.routes.ts` (3 route) đã có
@@ -331,6 +334,16 @@ export const PERMISSIONS = {
   // DEV-133 đợt 6 (user chốt 2026-12-05): xem + sửa cặp ghép + chốt đối chiếu cuối tháng (bảng kê ↔ giấy tờ).
   // Thấy TÓM TẮT giấy mọi khoa trong trang đối chiếu, KHÔNG mở rộng quyền ở module Tài liệu. Huỷ chốt: chỉ ADMIN.
   SUPPLIER_STATEMENT_RECONCILE: "SUPPLIER_STATEMENT_RECONCILE",
+
+  // ===== THƯ VIỆN CHỮ KÝ KHOA/PHÒNG (DEV-145, 2026-12-11) =====
+  // Chữ ký tay cắt từ bản scan giấy đề xuất, lưu theo khoa/phòng để chọn khi lập giấy. Dữ liệu cá nhân nhạy cảm:
+  // ảnh KHÔNG ra thư mục tĩnh, chỉ qua API có xác thực. Không role nào có sẵn ngoài ADMIN — gán qua UI "Phân quyền".
+  SIGNATURE_VIEW: "SIGNATURE_VIEW", // xem thư viện chữ ký (mọi khoa) + tải ảnh
+  SIGNATURE_MANAGE: "SIGNATURE_MANAGE", // nhập từ scan, sửa tên/vai trò, ẩn/xoá chữ ký
+  // Gán chữ ký TRƯỞNG KHOA/PHỤ TRÁCH vào giấy (user chốt 2026-12-11: người lập giấy KHÔNG tự gán, trừ khi được phân quyền).
+  SIGNATURE_ATTACH_HEAD: "SIGNATURE_ATTACH_HEAD",
+  // Gán chữ ký của khoa/phòng KHÁC khoa mình (mặc định chỉ chọn chữ ký của khoa/phòng mình).
+  SIGNATURE_ATTACH_ANY_DEPARTMENT: "SIGNATURE_ATTACH_ANY_DEPARTMENT",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

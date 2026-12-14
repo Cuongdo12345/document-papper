@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { FormDateInput } from "@/components/shared/FormDateInput";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AppModal } from "@/components/shared/AppModal";
@@ -36,7 +37,7 @@ export function CreateMaintenancePlanModal({ open, onClose, assetId: fixedAssetI
     resolver: zodResolver(schema),
     defaultValues: { title: "", description: "", scheduledDate: "" },
   });
-  const { register, handleSubmit, formState } = form;
+  const { register, handleSubmit, formState, control } = form;
   const apiError = createMutation.error ? parseApiError(createMutation.error) : null;
 
   function onSubmit(values: FormValues) {
@@ -85,13 +86,7 @@ export function CreateMaintenancePlanModal({ open, onClose, assetId: fixedAssetI
           <label htmlFor="mp-scheduledDate" className="text-sm font-medium text-foreground">
             Ngày dự kiến
           </label>
-          <input
-            id="mp-scheduledDate"
-            type="date"
-            aria-invalid={!!formState.errors.scheduledDate}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            {...register("scheduledDate")}
-          />
+          <FormDateInput id="mp-scheduledDate" control={control} name="scheduledDate" invalid={!!formState.errors.scheduledDate} />
           {formState.errors.scheduledDate && <p className="text-xs text-destructive">{formState.errors.scheduledDate.message}</p>}
         </div>
 

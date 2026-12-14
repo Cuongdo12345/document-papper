@@ -1,4 +1,5 @@
 import { ApiPerformanceModel } from "../../models/apiPerformance/apiPerformance.model";
+import { logger } from "../logger/logger";
 
 /**
  * PERFORMANCE LOG BUFFER
@@ -57,7 +58,7 @@ const flush = async (): Promise<void> => {
     // Batch insert lỗi (vd 1 vài document sai schema) không được làm crash
     // app — đây là log phụ trợ, mất vài bản ghi performance không ảnh
     // hưởng nghiệp vụ chính.
-    console.error("[performanceLogBuffer] Flush thất bại:", err);
+    logger.error("[performanceLogBuffer] Flush thất bại:", err);
   }
 };
 

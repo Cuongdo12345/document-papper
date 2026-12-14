@@ -3,6 +3,7 @@ import UserAudit from "../../models/users/userAudit.model";
 import ApiError from "../../shared/errors/ApiError";
 import { APP_TIMEZONE } from "../../shared/constants/timezone.constant";
 import { parseDateRangeBound } from "../../shared/utils/Queryparsing.util";
+import { logger } from "../../shared/logger/logger";
 
 //Định nghĩa interface cho filter của audit logs
 interface AuditFilter {
@@ -270,7 +271,7 @@ export const exportAuditLogsExcel = async (query: ExportAuditFilter, res: any) =
     await workbook.commit();
     res.end();
   } catch (err) {
-    console.error("[exportAuditLogsExcel] Lỗi khi xuất Excel:", err);
+    logger.error("[exportAuditLogsExcel] Lỗi khi xuất Excel:", err);
 
     if (!res.headersSent) {
       throw err;
@@ -345,7 +346,7 @@ export const exportAuditLogsCSV = async (query: ExportAuditFilter, res: any) => 
 
     res.end();
   } catch (err) {
-    console.error("[exportAuditLogsCSV] Lỗi khi xuất CSV:", err);
+    logger.error("[exportAuditLogsCSV] Lỗi khi xuất CSV:", err);
 
     if (!res.headersSent) {
       throw err;

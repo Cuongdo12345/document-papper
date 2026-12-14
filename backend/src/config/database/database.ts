@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { logger } from "../../shared/logger/logger";
 
 /**
  * Database connection module
@@ -59,10 +60,10 @@ export const connectDB = async (): Promise<void> => {
 
     await mongoose.connect(MONGO_URI, mongoOptions);
 
-    console.log("✅ MongoDB connected");
-    console.log(`📍 DB: ${mongoose.connection.name}`);
+    logger.info("✅ MongoDB connected");
+    logger.info(`📍 DB: ${mongoose.connection.name}`);
   } catch (error) {
-    console.error("❌ MongoDB connection failed:", error);
+    logger.error("❌ MongoDB connection failed:", error);
 
     // retry sau 5s (quan trọng cho Docker compose)
     setTimeout(connectDB, 5000);

@@ -9,6 +9,7 @@ import { NotificationType, NotificationResourceType, NotificationPriority } from
 import { Role } from "../../models/rbac/role.model";
 import { User } from "../../models/users/user.model";
 import { notifyUsersByRoleName } from "../notifications/notification.service";
+import { logger } from "../../shared/logger/logger";
 
 const ALERT_RECIPIENT_ROLE = "IT";
 /** Báo trước bao nhiêu ngày khi sắp hết hạn. */
@@ -17,11 +18,11 @@ export const SOFTWARE_LICENSE_ALERT_DAYS_BEFORE = 30;
 const hasValidRecipients = async (roleName: string): Promise<boolean> => {
   const role = await Role.findOne({ name: roleName }).select("_id");
   if (!role) {
-    console.warn(`[softwareLicenseAlerts] Không tìm thấy role "${roleName}" trong DB — bỏ qua cảnh báo bản quyền để tránh đánh dấu "đã gửi" nhầm.`);
+    logger.warn(`[softwareLicenseAlerts] Không tìm thấy role "${roleName}" trong DB — bỏ qua cảnh báo bản quyền để tránh đánh dấu "đã gửi" nhầm.`);
     return false;
   }
   if ((await User.countDocuments({ role: role._id, isActive: true })) === 0) {
-    console.warn(`[softwareLicenseAlerts] Role "${roleName}" chưa có user nào đang active — bỏ qua cảnh báo bản quyền để tránh đánh dấu "đã gửi" nhầm.`);
+    logger.warn(`[softwareLicenseAlerts] Role "${roleName}" chưa có user nào đang active — bỏ qua cảnh báo bản quyền để tránh đánh dấu "đã gửi" nhầm.`);
     return false;
   }
   return true;

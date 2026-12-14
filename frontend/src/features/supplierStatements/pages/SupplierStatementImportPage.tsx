@@ -67,8 +67,10 @@ export function SupplierStatementImportPage() {
 
   const preview: StatementPreview | undefined = previewMutation.data;
   const blockedByConfirmed = preview?.existing?.status === "CONFIRMED";
+  // DEV-151/FE-77 (L4-04): bản nháp đã có liên kết đối chiếu → nhập đè bị backend chặn (409); báo trước + khoá nút lưu.
+  const blockedByLinks = preview?.existing?.status === "DRAFT" && (preview.existing.linkCount ?? 0) > 0;
   const saving = importMutation.isPending || confirmMutation.isPending;
-  const canSave = !!preview && !!effectiveVendorId && preview.canSave && !blockedByConfirmed && !saving;
+  const canSave = !!preview && !!effectiveVendorId && preview.canSave && !blockedByConfirmed && !blockedByLinks && !saving;
   const canConfirm = canSave && preview!.canConfirm;
 
   async function handleSave(confirm: boolean) {
@@ -144,15 +146,17 @@ export function SupplierStatementImportPage() {
           {preview.existing && (
             <div
               className={
-                blockedByConfirmed
+                blockedByConfirmed || blockedByLinks
                   ? "flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
                   : "flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm"
               }
             >
-              {blockedByConfirmed ? <XCircle className="mt-0.5 size-4 shrink-0" /> : <Info className="mt-0.5 size-4 shrink-0 text-warning" />}
+              {blockedByConfirmed || blockedByLinks ? <XCircle className="mt-0.5 size-4 shrink-0" /> : <Info className="mt-0.5 size-4 shrink-0 text-warning" />}
               {blockedByConfirmed
                 ? `Tháng này đã có bảng kê ĐÃ XÁC NHẬN (${preview.existing.documentCode}). Cần quản trị viên huỷ xác nhận trước khi nhập lại.`
-                : `Tháng này đã có bản nháp (${preview.existing.documentCode}). Lưu sẽ ghi đè bản nháp đó; bản cũ được giữ trong lịch sử.`}
+                : blockedByLinks
+                  ? `Bản nháp tháng này (${preview.existing.documentCode}) đang có ${preview.existing.linkCount} liên kết đối chiếu với giấy tờ nên KHÔNG nhập đè được: nhập đè sẽ xoá hết các liên kết đó và mọi chỉnh sửa khoa/nhóm/ghi chú đã làm tay. Nếu thật sự muốn làm lại từ đầu, hãy xoá bản nháp ở trang chi tiết rồi nhập lại.`
+                  : `Tháng này đã có bản nháp (${preview.existing.documentCode}). Lưu sẽ ghi đè bản nháp đó: các dòng cũ và mọi chỉnh sửa khoa/nhóm/ghi chú đã làm tay bị thay bằng file này, bản cũ KHÔNG được giữ lại.`}
             </div>
           )}
 
@@ -197,7 +201,7 @@ export function SupplierStatementImportPage() {
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
             {!effectiveVendorId && <span className="text-sm text-muted-foreground">Chọn nhà cung cấp để lưu.</span>}
-            {preview.canSave && !preview.canConfirm && !blockedByConfirmed && (
+            {preview.canSave && !preview.canConfirm && !blockedByConfirmed && !blockedByLinks && (
               <span className="text-sm text-muted-foreground">Còn dòng chưa gán khoa: lưu nháp rồi chọn khoa ở trang chi tiết.</span>
             )}
             {!preview.canSave && <span className="text-sm text-destructive">Còn lỗi — sửa file Excel rồi chọn lại file.</span>}

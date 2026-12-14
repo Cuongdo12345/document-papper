@@ -49,7 +49,7 @@ export function VendorDetailPage() {
       key: "title",
       header: "Tên hợp đồng",
       render: (row) => (
-        <Link to={`/app/contracts/${row._id}`} className="font-medium text-primary hover:underline">
+        <Link to={`/app/contracts/${row._id}`} className="font-medium text-primary link-hover">
           {row.title}
         </Link>
       ),
@@ -101,11 +101,14 @@ export function VendorDetailPage() {
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-foreground">Hợp đồng đã ký</h2>
-          <PermissionGuard permission={PERMISSIONS.CONTRACT_CREATE}>
-            <Button variant="secondary" size="sm" onClick={() => setCreateContractOpen(true)}>
-              <Plus /> Tạo hợp đồng
-            </Button>
-          </PermissionGuard>
+          {/* F6-03: nhà cung cấp đã ngừng hợp tác thì backend luôn từ chối tạo hợp đồng mới (404) — không hiện nút. */}
+          {vendor.isActive && (
+            <PermissionGuard permission={PERMISSIONS.CONTRACT_CREATE}>
+              <Button variant="secondary" size="sm" onClick={() => setCreateContractOpen(true)}>
+                <Plus /> Tạo hợp đồng
+              </Button>
+            </PermissionGuard>
+          )}
         </div>
         <DataTable
           columns={columns}

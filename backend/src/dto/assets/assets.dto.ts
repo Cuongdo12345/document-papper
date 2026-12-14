@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { objectId } from "../common.dto";
 import { AssetStatus, AssetType } from "../../models/assets/asset.model";
+import { ASSET_MAX_PRICE, assertAssetDatesCoherent, isNotFutureDate } from "../../services/assets/assetValidation.helper";
 
 /* =====================================================================
    ASSET CATEGORY
@@ -21,14 +22,15 @@ export const UpdateAssetCategoryDTO = z.object({
   // DEV-080: `null` = gỡ danh mục cha (đưa lên cấp gốc) — xem `updateAssetCategoryService`.
   parentCategory: objectId("parentCategory không hợp lệ").nullable().optional(),
   defaultWarrantyMonths: z.coerce.number().int().min(0).optional(),
-  isActive: z.boolean().optional(),
+  // DEV-152 (L5-04): ĐÃ BỎ `isActive` — field xoá mềm, phải đi qua DELETE/restore (có chốt chặn + deletedAt/deletedBy).
   // DEV-112: chỉ hợp lệ khi danh mục là/trở thành gốc (kiểm ở service).
   assetType: z.nativeEnum(AssetType).optional(),
 });
 
 export const QueryAssetCategoryDTO = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).default(10),
+  // DEV-144 (A2): trần 500 — giao diện xin tối đa 300 (ô chọn danh mục tải hết).
+  limit: z.coerce.number().int().min(1).max(500).default(10),
   keyword: z.string().trim().optional(),
   // ⚠️ THÊM (Asset Categories UI, 2026-09-09): trước đây KHÔNG có field này —
   // `getAllAssetCategoriesService` HARD-CODE `filter.isActive = true`, không
@@ -50,6 +52,21 @@ export const QueryAssetCategoryDTO = z.object({
    ASSET
 ===================================================================== */
 
+/**
+ * DEV-152 (L5-10/L5-11) — dùng chung cho tạo/sửa tài sản.
+ * - `ASSET_MAX_PRICE`: trần giá mua (1.000 tỷ) chặn gõ nhầm thừa số 0.
+ * - `purchaseDate` không ở tương lai (chừa 1 ngày bù lệch múi giờ).
+ * - `warrantyExpiredAt` không trước `purchaseDate`.
+ */
+const emptyToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
+const clearableText = z.preprocess(emptyToNull, z.string().trim().nullable().optional());
+const clearableDate = z.preprocess(emptyToNull, z.coerce.date().nullable().optional());
+const clearablePrice = z.preprocess(
+  emptyToNull,
+  z.coerce.number().nonnegative().max(ASSET_MAX_PRICE, "Giá mua quá lớn").nullable().optional(),
+);
+
+
 export const CreateAssetDTO = z.object({
   category: objectId("category không hợp lệ"),
   department: objectId("department không hợp lệ"),
@@ -61,11 +78,14 @@ export const CreateAssetDTO = z.object({
   location: z.string().trim().optional(),
 
   purchaseDate: z.coerce.date().optional(),
-  purchasePrice: z.coerce.number().nonnegative().optional(),
+  purchasePrice: z.coerce.number().nonnegative().max(ASSET_MAX_PRICE, "Giá mua quá lớn").optional(),
   warrantyExpiredAt: z.coerce.date().optional(),
   supplier: z.string().trim().optional(),
 
   specs: z.record(z.string(), z.any()).optional(),
+}).superRefine((data, ctx) => {
+  const msg = assertAssetDatesCoherent(data.purchaseDate, data.warrantyExpiredAt);
+  if (msg) ctx.addIssue({ code: "custom", message: msg, path: [data.purchaseDate && !isNotFutureDate(data.purchaseDate) ? "purchaseDate" : "warrantyExpiredAt"] });
 });
 
 /**
@@ -82,25 +102,42 @@ export const CreateAssetDTO = z.object({
  * riêng, không PATCH thẳng qua update thông thường). Xem
  * `assets.constants.ts` (`ASSET_UPDATE_WHITELIST`).
  */
+/**
+ * DEV-152 (L5-10): các trường mô tả nhận `""` hoặc `null` = XOÁ giá trị đã nhập (service `$unset`) — giống DTO hồ sơ CNTT/bản quyền.
+ * Kiểm chéo ngày (mua/bảo hành) làm ở service vì cần giá trị đang lưu khi chỉ gửi 1 trong 2 ngày.
+ */
 export const UpdateAssetDTO = z.object({
   category: objectId("category không hợp lệ").optional(),
   name: z.string().trim().min(1).optional(),
-  serialNumber: z.string().trim().optional(),
-  model: z.string().trim().optional(),
-  manufacturer: z.string().trim().optional(),
-  location: z.string().trim().optional(),
+  serialNumber: clearableText,
+  model: clearableText,
+  manufacturer: clearableText,
+  location: clearableText,
 
-  purchaseDate: z.coerce.date().optional(),
-  purchasePrice: z.coerce.number().nonnegative().optional(),
-  warrantyExpiredAt: z.coerce.date().optional(),
-  supplier: z.string().trim().optional(),
+  purchaseDate: clearableDate,
+  purchasePrice: clearablePrice,
+  warrantyExpiredAt: clearableDate,
+  supplier: clearableText,
 
   specs: z.record(z.string(), z.any()).optional(),
 });
 
+// DEV-144 (A1): trường được phép sắp xếp danh sách tài sản (trước đây `z.string()` — tên lạ như "$x" làm Mongo lỗi 500).
+export const ASSET_SORT_FIELDS = [
+  "createdAt",
+  "updatedAt",
+  "name",
+  "assetCode",
+  "status",
+  "purchaseDate",
+  "purchasePrice",
+  "warrantyExpiredAt",
+] as const;
+
 export const QueryAssetDTO = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).default(10),
+  // DEV-144 (A2): trần 200 dòng/trang (giao diện dùng ≤ 100).
+  limit: z.coerce.number().int().min(1).max(200).default(10),
   keyword: z.string().trim().optional(),
   department: objectId("department không hợp lệ").optional(),
   category: objectId("category không hợp lệ").optional(),
@@ -116,7 +153,7 @@ export const QueryAssetDTO = z.object({
     .enum(["true", "false"])
     .optional()
     .transform((v) => (v === undefined ? undefined : v === "true")),
-  sortBy: z.string().default("createdAt"),
+  sortBy: z.enum(ASSET_SORT_FIELDS).default("createdAt"),
   order: z.enum(["asc", "desc"]).default("desc"),
 });
 
@@ -181,5 +218,6 @@ export const ReturnAssetDTO = z.object({
 
 export const QueryAssetAssignmentHistoryDTO = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).default(20),
+  // DEV-144 (A2): trần 100 dòng/trang.
+  limit: z.coerce.number().int().min(1).max(100).default(20),
 });

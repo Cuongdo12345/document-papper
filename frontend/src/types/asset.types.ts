@@ -112,8 +112,20 @@ export interface CreateAssetRequest {
  * Khớp `UpdateAssetDTO` — CHỦ Ý không có `status`/`assignedTo`/`department`
  * (đổi qua endpoint assign/transfer/return riêng, xem `assets.dto.ts` comment gốc).
  */
-export type UpdateAssetRequest = Omit<CreateAssetRequest, "category" | "department"> & {
+export type UpdateAssetRequest = Omit<
+  CreateAssetRequest,
+  "category" | "department" | "serialNumber" | "model" | "manufacturer" | "location" | "purchaseDate" | "purchasePrice" | "warrantyExpiredAt" | "supplier"
+> & {
   category?: string;
+  // DEV-152 (L5-10): `null` (hoặc chuỗi rỗng) = xoá giá trị đã lưu.
+  serialNumber?: string | null;
+  model?: string | null;
+  manufacturer?: string | null;
+  location?: string | null;
+  purchaseDate?: string | null;
+  purchasePrice?: number | null;
+  warrantyExpiredAt?: string | null;
+  supplier?: string | null;
 };
 
 /**

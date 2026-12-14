@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { FormDateInput } from "@/components/shared/FormDateInput";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AppModal } from "@/components/shared/AppModal";
@@ -13,7 +14,11 @@ import { CALIBRATION_RESULTS, type CalibrationResult } from "@/types/medicalDevi
 /** Khớp `CreateCalibrationRecordDTO` — `nextDueDate` BẮT BUỘC nhập tay (không tự suy ra từ chu kỳ, xem comment gốc DTO backend: kết quả FAIL/CONDITIONAL_PASS có thể rút ngắn hạn). */
 const calibrationRecordSchema = z
   .object({
-    calibratedAt: z.string().min(1, "Vui lòng chọn ngày kiểm định"),
+    // DEV-152 (L5-03/F5-05): không nhận ngày ở tương lai — gõ nhầm năm làm kẹt hồ sơ vì chưa có chức năng sửa/xoá bản ghi.
+    calibratedAt: z
+      .string()
+      .min(1, "Vui lòng chọn ngày kiểm định")
+      .refine((v) => v <= new Date().toLocaleDateString("en-CA"), "Ngày kiểm định không được ở tương lai"),
     calibratedBy: z.string().trim().min(1, "Vui lòng nhập tên đơn vị kiểm định"),
     result: z.enum(CALIBRATION_RESULTS),
     certificateFileUrl: z.string().trim().optional(),
@@ -99,13 +104,7 @@ export function CalibrationRecordModal({ open, onClose, assetId }: CalibrationRe
             <label htmlFor="cr-calibratedAt" className="text-sm font-medium text-foreground">
               Ngày kiểm định
             </label>
-            <input
-              id="cr-calibratedAt"
-              type="date"
-              aria-invalid={!!formState.errors.calibratedAt}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("calibratedAt")}
-            />
+            <FormDateInput id="cr-calibratedAt" control={control} name="calibratedAt" invalid={!!formState.errors.calibratedAt} />
             {formState.errors.calibratedAt && <p className="text-xs text-destructive">{formState.errors.calibratedAt.message}</p>}
           </div>
 
@@ -113,13 +112,7 @@ export function CalibrationRecordModal({ open, onClose, assetId }: CalibrationRe
             <label htmlFor="cr-nextDueDate" className="text-sm font-medium text-foreground">
               Hạn kiểm định kế tiếp
             </label>
-            <input
-              id="cr-nextDueDate"
-              type="date"
-              aria-invalid={!!formState.errors.nextDueDate}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("nextDueDate")}
-            />
+            <FormDateInput id="cr-nextDueDate" control={control} name="nextDueDate" invalid={!!formState.errors.nextDueDate} />
             {formState.errors.nextDueDate && <p className="text-xs text-destructive">{formState.errors.nextDueDate.message}</p>}
           </div>
         </div>

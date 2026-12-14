@@ -1,0 +1,8 @@
+# Quy tắc quy trình duyệt tài liệu (user chốt 2026-12-13, DEV-149)
+
+- **Bước "Trưởng khoa duyệt" phải CÙNG khoa với tài liệu.** Cách làm: cờ `sameDepartment` ở TỪNG bước của mẫu quy trình (không hard-code theo tên role). Có cờ → người duyệt/từ chối phải cùng khoa với tài liệu; hộp thư chờ duyệt, thông báo bước và nhắc SLA cũng chỉ tính người cùng khoa. ADMIN vẫn duyệt thay. Role liên khoa (Vật tư-TTB, Ban giám đốc) KHÔNG đặt cờ. Mẫu mới tạo qua `POST /workflows/templates` phải gửi `sameDepartment: true` ở bước trưởng khoa; mẫu cũ đã gắn cờ bằng `backend/scripts/backfill-workflow-same-department.ts --apply` (DB dev đã chạy; **production phải chạy**, mặc định chạy thử, `--undo` để gỡ).
+- **Khoá sửa nội dung khi quy trình đang chạy** (`pending`), ADMIN là ngoại lệ (sửa được). Muốn sửa: huỷ quy trình (người tạo, khi chưa ai duyệt) hoặc chờ bị từ chối/huỷ rồi gửi lại. Ngoại lệ tự thêm (cần user xác nhận nếu muốn bỏ): biên bản đã tự gửi duyệt nhưng giấy đề xuất của nó chưa duyệt xong (chưa ai duyệt được bước nào) vẫn sửa được, nếu không thì biên bản tự gửi sẽ không điền tiếp được.
+- **Cho tự duyệt giấy của mình:** user chốt KHÔNG cần cấm (người tạo có đúng role vẫn duyệt được).
+- **Loại giấy ↔ mẫu quy trình** (L2-07): user để sau, hiện người gửi vẫn chọn mẫu tuỳ ý. Đừng tự làm khi chưa được hỏi lại.
+- **2 tài khoản mất role** (L2-13): user cho biết `dungkhth` thuộc Phòng KHTH-VTTBYT, `vandongkhth` thuộc Phòng Đào tạo - Nghiên cứu khoa học - Chỉ đạo tuyến. User không nói role; Claude gán `USER` (giống 3 nhân viên khác của KHTH) và đổi khoa của `vandongkhth`. Nếu hai người cần role khác thì đổi qua màn Người dùng.
+Nguồn: `docs/development/tasks/DEV-149.md`, `docs/development/tasks/DEV-147.md` mục Đợt 2.

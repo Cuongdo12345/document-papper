@@ -26,7 +26,7 @@ export const findActiveDocument = (id: any) => {
  *
  * `session` MỚI (DEV-045, 2026-09-12 — RV05-07 TOCTOU): tham số optional để
  * gọi được TỪ BÊN TRONG 1 transaction (`createDocumentService`), cùng
- * pattern `createDocument()` ở trên + ARCH-21 (`excel.service.ts`) — đọc qua
+ * pattern `createDocument()` ở trên + ARCH-21 (`excelImport.service.ts`) — đọc qua
  * đúng `session` của transaction đang tạo document, thay vì đọc rời rạc
  * ngoài transaction (window TOCTOU rộng hơn).
  */
@@ -42,7 +42,7 @@ export const findPendingRepairProposalForAsset = (assetId: any, session?: Client
 /**
  * DEV-127 (2026-12-03) — biên bản ĐANG HOẠT ĐỘNG cùng loại đã tham chiếu 1 giấy đề xuất chưa?
  * Dùng để chặn lập biên bản thứ 2 cho cùng đề xuất (user chốt: 1 biên bản đang hoạt động / đề xuất,
- * khớp cách nhập Excel ở `excel.service.ts`). Gọi TRONG transaction (cùng pattern với
+ * khớp cách nhập Excel ở `excelImport.service.ts`). Gọi TRONG transaction (cùng pattern với
  * `findPendingRepairProposalForAsset`).
  */
 export const findActiveReportForProposal = (

@@ -18,6 +18,7 @@ import { sendMail } from "../../shared/utils/mailer";
 import { buildPasswordResetEmail } from "../../shared/helpers/passwordReset.template";
 import { buildTwoFactorOtpEmail } from "../../shared/helpers/twoFactorOtp.template";
 import { parseUserAgent } from "../../shared/helpers/userAgent.helper";
+import { logger } from "../../shared/logger/logger";
 
 /**
  * Roadmap C1 (Xác thực 2 lớp qua email OTP, DEV-068, 2026-09-19) — CHỈ 4 role
@@ -298,7 +299,7 @@ const issueTwoFactorOtp = async (user: any, context: "login" | "enable") => {
   try {
     await sendMail({ to: user.email, subject, html, text });
   } catch (err) {
-    console.error("[twoFactor] Gửi email mã OTP thất bại:", err);
+    logger.error("[twoFactor] Gửi email mã OTP thất bại:", err);
     throw ApiError.internal("Không gửi được mã xác thực, vui lòng thử lại sau");
   }
 };
@@ -494,6 +495,12 @@ export const refresh = async (refreshToken: string) => {
 
   const user: any = storedToken.user;
 
+  // DEV-148 (L1-09): user đã bị xoá cứng khỏi DB → populate trả null; trước đây
+  // `user.isActive` ném TypeError → 500.
+  if (!user) {
+    throw ApiError.unauthorized("Refresh token không hợp lệ hoặc đã bị thu hồi");
+  }
+
   if (!user.isActive) {
     throw ApiError.badRequest("Tài khoản đã bị khóa");
   }
@@ -658,11 +665,19 @@ export const forgotPassword = async (username: string) => {
     createdAt: { $gte: fifteenMinutesAgo }
   });
 
+  // DEV-148 (L1-04): trước đây đếm xong lại `deleteMany` TOÀN BỘ token của user
+  // nên bộ đếm luôn ≤ 1 và giới hạn này không bao giờ chạy. Nay token cũ trong
+  // 15 phút được GIỮ LẠI để đếm (chỉ đánh dấu đã dùng, để vẫn chỉ token mới
+  // nhất có hiệu lực), token quá 15 phút thì xoá.
+  // Vượt giới hạn: trả `{silent:true}` như nhánh user không tồn tại, KHÔNG
+  // ném 429 — ném lỗi riêng cho user có thật sẽ lộ username hợp lệ.
   if (requestCount >= 3) {
-    throw ApiError.tooManyRequests("Quá nhiều yêu cầu reset mật khẩu trong khoảng thời gian 15 phút");
+    logger.warn(`[forgotPassword] User ${user._id} vượt giới hạn 3 yêu cầu/15 phút — bỏ qua, không gửi email.`);
+    return { silent: true };
   }
 
-  await PasswordResetToken.deleteMany({ user: user._id });
+  await PasswordResetToken.deleteMany({ user: user._id, createdAt: { $lt: fifteenMinutesAgo } });
+  await PasswordResetToken.updateMany({ user: user._id, used: false }, { used: true });
 
   const rawToken = generateResetToken();
   const hashedToken = hashResetToken(rawToken);
@@ -682,33 +697,38 @@ export const forgotPassword = async (username: string) => {
   });
 
   // Gửi email — KHÔNG để lỗi gửi mail làm hỏng luồng / lộ thông tin ra client.
-  try {
-    const resetLink = `${process.env.CLIENT_URL}/reset-password?token=${rawToken}`;
-    const { subject, html, text } = buildPasswordResetEmail({
-      fullName: user.fullName,
-      resetLink,
-      expiresInMinutes,
-    });
-
-    if (!user.email) {
-      // User cũ tạo trước khi field `email` tồn tại (xem migration note ở
-      // `user.model.ts`) — không có email để gửi. Log lại để biết cần
-      // backfill, KHÔNG throw ra client (giữ nguyên response `{silent:true}`).
-      console.warn(`[forgotPassword] User ${user._id} chưa có email — không thể gửi link reset.`);
-    } else {
-      await sendMail({
-        to: user.email,
-        subject,
-        html,
-        text,
+  // DEV-148 (L1-05): KHÔNG `await` việc gửi mail — trước đây nhánh "user có
+  // thật" chờ SMTP (hàng trăm ms) còn nhánh "không tồn tại" trả ngay, nên đo
+  // thời gian phản hồi dò được username hợp lệ. Gửi nền, lỗi chỉ ghi log.
+  void (async () => {
+    try {
+      const resetLink = `${process.env.CLIENT_URL}/reset-password?token=${rawToken}`;
+      const { subject, html, text } = buildPasswordResetEmail({
+        fullName: user.fullName,
+        resetLink,
+        expiresInMinutes,
       });
+
+      if (!user.email) {
+        // User cũ tạo trước khi field `email` tồn tại (xem migration note ở
+        // `user.model.ts`) — không có email để gửi. Log lại để biết cần
+        // backfill, KHÔNG throw ra client (giữ nguyên response `{silent:true}`).
+        logger.warn(`[forgotPassword] User ${user._id} chưa có email — không thể gửi link reset.`);
+      } else {
+        await sendMail({
+          to: user.email,
+          subject,
+          html,
+          text,
+        });
+      }
+    } catch (err) {
+      // Chỉ log server-side để dev/DevOps biết SMTP có vấn đề — không throw,
+      // không đổi response trả về client (vẫn phải trả `{ silent: true }` để
+      // không lộ khác biệt giữa "gửi mail thành công" và "gửi mail lỗi").
+      logger.error("[forgotPassword] Gửi email reset mật khẩu thất bại:", err);
     }
-  } catch (err) {
-    // Chỉ log server-side để dev/DevOps biết SMTP có vấn đề — không throw,
-    // không đổi response trả về client (vẫn phải trả `{ silent: true }` để
-    // không lộ khác biệt giữa "gửi mail thành công" và "gửi mail lỗi").
-    console.error("[forgotPassword] Gửi email reset mật khẩu thất bại:", err);
-  }
+  })();
 
   return { silent: true };
 };
@@ -736,11 +756,17 @@ export const resetPassword = async (token: string, newPassword: string) => {
   }
 
   const hashedToken = hashResetToken(token);
-  const resetToken = await PasswordResetToken.findOne({
-    token: hashedToken,
-    used: false,
-    expiresAt: { $gt: new Date() }
-  }).populate("user");
+  // DEV-148 (L1-06): "tìm token chưa dùng" + "đánh dấu đã dùng" gộp thành MỘT
+  // thao tác nguyên tử — trước đây `findOne` rồi `save()` sau, 2 request song
+  // song cùng token đều qua được. Chỉ request đầu tiên nhận được bản ghi.
+  const resetToken = await PasswordResetToken.findOneAndUpdate(
+    {
+      token: hashedToken,
+      used: false,
+      expiresAt: { $gt: new Date() }
+    },
+    { used: true },
+  ).populate("user");
 
   if (!resetToken) {
     throw ApiError.badRequest("Token reset mật khẩu không hợp lệ");
@@ -748,15 +774,12 @@ export const resetPassword = async (token: string, newPassword: string) => {
 
   const user: any = resetToken.user;
 
-  if (!user.isActive) {
+  if (!user || !user.isActive) {
     throw ApiError.badRequest("Tài khoản đã bị khóa");
   }
 
   user.password = await bcrypt.hash(newPassword, 10);
   await user.save();
-
-  resetToken.used = true;
-  await resetToken.save();
 
   await RefreshToken.updateMany(
     { user: user._id },

@@ -46,10 +46,10 @@ export function AppModal({ open, onClose, title, description, size = "md", foote
               )}
             </div>
             <Dialog.Close
-              className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="group/close shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label="Đóng"
             >
-              <X className="size-4" />
+              <X className="size-4 transition-transform duration-500 motion-safe:group-hover/close:rotate-90" />
             </Dialog.Close>
           </div>
 

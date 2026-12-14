@@ -128,9 +128,11 @@ for (const role of ROLE_KEYS) {
           await expect(h1).toContainText(assetName());
           await expect(button(page, "Sửa"), `Sửa phải ${visible(caps.update)}`).toHaveCount(caps.update ? 1 : 0);
           await expect(button(page, "Xoá"), `Xoá phải ${visible(caps.delete)}`).toHaveCount(caps.delete ? 1 : 0);
-          await expect(page.getByRole("heading", { name: "Cấp phát / Luân chuyển" })).toHaveCount(caps.assign ? 1 : 0);
+          // FE-68: nút cấp phát nằm trong thẻ tóm tắt (nhóm "Cấp phát / Luân chuyển"), không còn khối riêng có tiêu đề.
+          await expect(page.getByRole("group", { name: "Cấp phát / Luân chuyển" })).toHaveCount(caps.assign ? 1 : 0);
           if (moduleKey === "IT") {
-            // Hồ sơ CNTT: chưa có hồ sơ → chỉ role được sửa thiết bị CNTT thấy nút tạo.
+            // Hồ sơ CNTT: chưa có hồ sơ → chỉ role được sửa thiết bị CNTT thấy nút tạo. (FE-68: nằm ở tab "Hồ sơ CNTT & bản quyền".)
+            await page.getByRole("tab", { name: "Hồ sơ CNTT & bản quyền" }).click();
             await expect(page.getByRole("heading", { name: "Hồ sơ thiết bị CNTT" })).toBeVisible();
             await expect(button(page, "Tạo hồ sơ CNTT")).toHaveCount(caps.update ? 1 : 0);
           }

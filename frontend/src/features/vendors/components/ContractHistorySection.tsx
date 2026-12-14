@@ -48,7 +48,7 @@ export function ContractHistorySection({ assetId }: { assetId: string }) {
           {contracts.map((c) => (
             <li key={c._id} className="rounded-md border border-border bg-background px-3 py-2 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Link to={`/app/contracts/${c._id}`} className="font-medium text-primary hover:underline">
+                <Link to={`/app/contracts/${c._id}`} className="font-medium text-primary link-hover">
                   {c.title}
                 </Link>
                 {statusBadge(c)}

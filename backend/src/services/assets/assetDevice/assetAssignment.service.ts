@@ -45,9 +45,13 @@ const assertUserExists = async (id: any) => {
  * như đồng thời (VD 2 nhân viên IT thao tác cùng lúc), request thua cuộc sẽ
  * nhận `VersionError`. Trước đây KHÔNG bắt riêng lỗi này — rơi xuống nhánh
  * 500 "lỗi không xác định" của `error.middleware.ts` (message thư viện khó
- * hiểu, sai status). Bắt riêng ở đây, trả `409 Conflict` rõ nghĩa — an toàn
- * dữ liệu vẫn được Mongoose versioning đảm bảo dù có bắt lỗi hay không (bắt
- * lỗi chỉ cải thiện UX của response, không đổi hành vi ghi dữ liệu).
+ * hiểu, sai status). Bắt riêng ở đây, trả `409 Conflict` rõ nghĩa.
+ *
+ * DEV-152 (L5-01): TRƯỚC ĐÂY đoạn này không bao giờ chạy — `Asset` không bật
+ * `optimisticConcurrency` nên Mongoose chỉ kiểm `__v` khi sửa MẢNG; 2 thao tác
+ * cấp phát/thu hồi đồng thời đều trả 200 và ghi trùng lịch sử. Nay `Asset` bật
+ * `optimisticConcurrency: true` (asset.model.ts) nên bên thua nhận `VersionError`
+ * -> 409 như ý định ban đầu.
  */
 const runAssignmentTransaction = async <T>(
   fn: (session: mongoose.ClientSession) => Promise<T>,

@@ -155,9 +155,11 @@ router.delete(
 
 // TASK-002 (Việc 2): endpoint riêng để gán role cho user, wire lại
 // assignRole() (vốn trước đây là dead code) — dùng permission RIÊNG
-// "USER_ASSIGN_ROLE", tách khỏi "USER_UPDATE" (không cho phép đổi role qua
-// PUT /:id nữa kể từ TASK-001). assignRole() tự chặn gán ADMIN + chặn tự đổi
-// role chính mình + tự clear permission cache.
+// "USER_ASSIGN_ROLE", tách khỏi "USER_UPDATE". assignRole() tự chặn gán ADMIN +
+// chặn tự đổi role chính mình + chặn đổi role của ADMIN + tự clear permission cache.
+// DEV-148 (L1-02, user chốt 2026-12-13): PUT /:id VẪN nhận `role` (form Sửa user
+// đổi role qua đó) nhưng khi role thật sự đổi thì `update()` áp cùng các rào
+// trên và đòi thêm USER_ASSIGN_ROLE (comment cũ ở đây nói ngược lại, sai).
 router.patch(
   "/:id/role",
   authenticate,

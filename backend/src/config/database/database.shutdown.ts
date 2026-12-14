@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { flushPerformanceLogBuffer } from "../../shared/performance/performanceLogBuffer";
+import { logger } from "../../shared/logger/logger";
 
 /**
  * Đăng ký các event listener cho kết nối MongoDB để log rõ ràng trạng thái kết nối, lỗi, ngắt kết nối và tái kết nối. Điều này giúp dev dễ dàng theo dõi và debug trong cả môi trường development và production.
@@ -19,10 +20,10 @@ export const registerMongoShutdown = () => {
       // vài request cuối cùng trước lúc server tắt.
       await flushPerformanceLogBuffer();
       await mongoose.connection.close();
-      console.log("🛑 MongoDB connection closed");
+      logger.info("🛑 MongoDB connection closed");
       process.exit(0);
     } catch (err) {
-      console.error("Error closing MongoDB:", err);
+      logger.error("Error closing MongoDB:", err);
       process.exit(1);
     }
   };

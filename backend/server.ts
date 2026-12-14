@@ -10,6 +10,7 @@ import { connectDB } from "./src/config/database/database";
 import { registerMongoEvents } from "./src/config/database/database.events";
 import { registerMongoShutdown } from "./src/config/database/database.shutdown";
 import { registerCronJobs } from "./src/shared/cron";
+import { logger } from "./src/shared/logger/logger";
 
 
 // ==============================
@@ -70,8 +71,8 @@ const startServer = async () => {
     const server = http.createServer(app);
 
     server.listen(PORT, () => {
-      console.log(`🚀 Server running at http://localhost:${PORT}`);
-      console.log(`📘 Swagger docs at http://localhost:${PORT}/api-docs`);
+      logger.info(`🚀 Server running at http://localhost:${PORT}`);
+      logger.info(`📘 Swagger docs at http://localhost:${PORT}/api-docs`);
     });
 
     // ==============================
@@ -79,17 +80,17 @@ const startServer = async () => {
     // ==============================
 
     process.on("unhandledRejection", (reason) => {
-      console.error("❌ Unhandled Rejection:", reason);
+      logger.error("❌ Unhandled Rejection:", reason);
       server.close(() => process.exit(1));
     });
 
     process.on("uncaughtException", (error) => {
-      console.error("❌ Uncaught Exception:", error);
+      logger.error("❌ Uncaught Exception:", error);
       server.close(() => process.exit(1));
     });
 
   } catch (error) {
-    console.error("❌ Failed to start server:", error);
+    logger.error("❌ Failed to start server:", error);
     process.exit(1);
   }
 };

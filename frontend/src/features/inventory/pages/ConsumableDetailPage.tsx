@@ -38,14 +38,17 @@ export function ConsumableDetailPage() {
         breadcrumb={[{ label: "Vật tư tiêu hao", to: "/app/inventory" }, { label: item.name }]}
         actions={
           <div className="flex flex-wrap gap-2">
-            <PermissionGuard permission={PERMISSIONS.CONSUMABLE_TRANSACTION_CREATE}>
-              <Button variant="secondary" size="sm" onClick={() => setTransactionType("IN")}>
-                <ArrowDownToLine /> Nhập kho
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => setTransactionType("OUT")}>
-                <ArrowUpFromLine /> Xuất kho
-              </Button>
-            </PermissionGuard>
+            {/* F6-03: vật tư đã ngừng theo dõi thì backend luôn từ chối nhập/xuất (400) — không hiện nút. */}
+            {item.isActive && (
+              <PermissionGuard permission={PERMISSIONS.CONSUMABLE_TRANSACTION_CREATE}>
+                <Button variant="secondary" size="sm" onClick={() => setTransactionType("IN")}>
+                  <ArrowDownToLine /> Nhập kho
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => setTransactionType("OUT")}>
+                  <ArrowUpFromLine /> Xuất kho
+                </Button>
+              </PermissionGuard>
+            )}
             <PermissionGuard permission={PERMISSIONS.CONSUMABLE_UPDATE}>
               <Button size="sm" onClick={() => setEditOpen(true)}>
                 <Pencil /> Sửa

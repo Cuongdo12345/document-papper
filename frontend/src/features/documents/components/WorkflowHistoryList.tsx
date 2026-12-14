@@ -49,7 +49,7 @@ export function WorkflowHistoryList() {
       render: (row) => (
         <button
           type="button"
-          className="font-medium text-primary hover:underline"
+          className="font-medium text-primary link-hover"
           onClick={() => navigate(`/app/documents/${row.documentId._id}`)}
         >
           {row.documentId.title}

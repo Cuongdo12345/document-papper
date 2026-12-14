@@ -61,7 +61,7 @@ export function SupplierStatementsListPage() {
       // Mã bảng kê để dòng phụ dưới tháng (bảng đủ cột "Cần xem" ở màn 1280px — ảnh chụp FE-52 phần 5).
       render: (row) => (
         <div>
-          <Link to={`/app/supplier-statements/${row.id}`} className="font-medium text-primary hover:underline">
+          <Link to={`/app/supplier-statements/${row.id}`} className="font-medium text-primary link-hover">
             {formatMonth(row.month, row.year)}
           </Link>
           <div className="text-xs text-muted-foreground">{row.documentCode}</div>

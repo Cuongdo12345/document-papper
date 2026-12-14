@@ -61,6 +61,7 @@ Thứ tự khởi động `backend/server.ts`: `connectDB()` → `registerCronJo
 | `/api/users` | Người dùng | 3.1, 5 |
 | `/api/user-audits` | Đọc nhật ký UserAudit | 5 |
 | `/api/departments` | Khoa/phòng | 3.6 |
+| `/api/signatures` | Thư viện chữ ký khoa/phòng (ảnh cắt từ bản scan giấy đề xuất, DEV-145) | 3.2 |
 | `/api/rbac` | Quyền, role, policy | 2, 5 |
 | `/api/documents` | Hồ sơ (đề xuất/báo cáo), xuất PDF | 3.2 |
 | `/api/supplier-statements` | Bảng kê công nợ nhà cung cấp hằng tháng (bảng riêng `SupplierStatement` + `SupplierStatementLine`, DEV-133) | 3.2 |
@@ -230,6 +231,9 @@ sequenceDiagram
     D->>DB: sinh documentCode (Counter)
     D->>DB: transaction: Document + UserAudit CREATE (PROPOSE_REPAIR: chặn nếu tài sản đã có đề xuất chưa duyệt xong, biên bản: chặn 409 nếu giấy đề xuất đã có biên bản đang hoạt động cùng loại)
     D-)N: báo cả khoa "Có tài liệu mới" (không chặn)
+    opt biên bản + người tạo có WORKFLOW_SUBMIT + giấy đề xuất có workflow pending/approved/completed
+        D->>W: tự gửi duyệt biên bản theo mẫu workflow của giấy đề xuất (DEV-142, lỗi chỉ log)
+    end
     D-->>FE: 201
 
     NV->>FE: Gửi duyệt (chọn mẫu workflow)
@@ -237,10 +241,14 @@ sequenceDiagram
     W->>DB: hồ sơ còn hoạt động, cùng khoa hoặc ADMIN, workflow gần nhất phải rejected/cancelled hoặc chưa có
     W->>DB: transaction: WorkflowInstance (currentStep 0) + Document.workflowStatus = pending
     W-)N: báo role của bước 1 (không chặn)
+    opt hồ sơ là giấy đề xuất
+        W->>DB: gửi luôn các biên bản đang hoạt động của giấy đó: cùng mẫu, workflow riêng, chưa báo bước 1 (DEV-142)
+    end
 
     DY->>FE: Duyệt
     FE->>W: POST /api/workflows/:id/approve (WORKFLOW_APPROVE)
     W->>W: instance đang pending, role người duyệt phải khớp step.role
+    W->>W: biên bản: giấy đề xuất phải đã approved/completed, nếu không 400 kể cả ADMIN (DEV-142)
     alt còn bước sau
         W->>DB: transaction: lưu instance (currentStep + 1)
         W-)N: báo role của bước kế tiếp
@@ -249,11 +257,17 @@ sequenceDiagram
         W->>A: syncAssetOnDocumentApproved (sau commit, lỗi chỉ log)
         A->>DB: PROPOSE_REPAIR: tài sản sang UNDER_MAINTENANCE.<br/>CHECK_DAMAGE: IN_USE hoặc DISPOSED theo meta.repairResult
         W-)N: báo người tạo "đã duyệt"
+        opt hồ sơ là giấy đề xuất
+            W-)N: báo role đang chờ ở các biên bản của giấy đó "đã duyệt được" (DEV-142)
+        end
     end
 
     DY->>FE: Từ chối
     FE->>W: POST /api/workflows/:id/reject (WORKFLOW_REJECT)
     W->>DB: transaction: instance rejected + Document.workflowStatus rejected
+    opt hồ sơ là giấy đề xuất (từ chối hoặc huỷ)
+        W->>DB: huỷ workflow các biên bản của giấy đó nếu chưa có bước nào duyệt (DEV-142)
+    end
     W-)N: báo người tạo "bị từ chối"
 ```
 
@@ -284,13 +298,16 @@ dựa vào riêng `workflowStatus`. Hồ sơ ở trạng thái `approved` hoặc
 | Gửi duyệt | `backend/src/services/documents/workflow.service.ts#submitWorkflow`, FE `frontend/src/features/documents/hooks/useSubmitWorkflow.ts#useSubmitWorkflow` |
 | Duyệt / từ chối | `backend/src/services/documents/workflow.service.ts#approveStep`, `backend/src/services/documents/workflow.service.ts#rejectStep`, FE `frontend/src/features/documents/hooks/useWorkflowActions.ts#useApproveWorkflow` |
 | Huỷ / hoàn tất thủ công | `backend/src/services/documents/workflow.service.ts#cancelWorkflow`, `backend/src/services/documents/workflow.service.ts#completeWorkflow` |
+| Biên bản tự gửi duyệt (DEV-142) | `backend/src/services/documents/workflow.service.ts#autoSubmitNewReport` (gọi từ `backend/src/services/documents/document.service.ts#createDocumentService`; giấy đề xuất gửi duyệt thì `submitWorkflow` gửi theo các biên bản), chặn duyệt sớm `backend/src/services/documents/workflow.service.ts#findProposalBlockingReport` (gọi trong `approveStep`) |
 | Đồng bộ tài sản | `backend/src/services/documents/workflow.service.ts#syncAssetOnDocumentApproved` → `backend/src/services/assets/assetDevice/assetMaintenance.service.ts#startAssetMaintenanceService` / `backend/src/services/assets/assetDevice/assetMaintenance.service.ts#resolveAssetMaintenanceService` |
 
 Ghi chú:
 
+- **Biên bản tự gửi duyệt theo giấy đề xuất (DEV-142, user chốt 2026-12-10).** Biên bản đi theo mẫu workflow của giấy đề xuất nhưng có workflow RIÊNG. Gửi khi: lưu biên bản lúc giấy đề xuất đã/đang có workflow (cần người tạo có `WORKFLOW_SUBMIT`, giấy "đã ký, hoàn tất" thì không), hoặc khi giấy đề xuất được gửi duyệt/gửi lại. Biên bản chỉ **duyệt** được sau khi giấy đề xuất `approved`/`completed` (400 nếu sớm, kể cả ADMIN duyệt thay; từ chối thì được) — vì duyệt CHECK_DAMAGE đóng luồng sửa chữa mà tài sản chỉ ở `UNDER_MAINTENANCE` sau khi giấy đề xuất duyệt xong. Giấy đề xuất bị từ chối/huỷ thì workflow biên bản chưa có bước duyệt tự `cancelled`. Hộp thư `GET /api/workflows/pending` bỏ các biên bản chưa duyệt được.
 - **Hồ sơ không có file đính kèm.** Model `Document` không tham chiếu `Upload`; file tải lên được quản lý riêng ở luồng 3.7. Bảng kê công nợ (nay ở bảng riêng `SupplierStatement`, DEV-133) trỏ file Excel gốc từ `SupplierStatement.sourceFile` (bản ghi `Upload`).
 - **Bảng kê công nợ (DEV-130, `/api/supplier-statements`, quyền `SUPPLIER_STATEMENT_*`).** Xem trước đọc file + đối chiếu khoa theo `Department.aliases`, không ghi DB (`backend/src/services/documents/supplierStatement.service.ts#previewSupplierStatementService`). Lưu nháp đọc lại file ở máy chủ, ghi file gốc vào uploads + `Upload`, tạo hoặc ghi đè nháp cùng tháng (đầu `SupplierStatement` + thay toàn bộ dòng `SupplierStatementLine`; từ DEV-133 không còn lưu bản cũ vào `DocumentVersion`) trong 1 transaction (`backend/src/services/documents/supplierStatement.service.ts#importSupplierStatementService`). Sửa dòng có thể thêm tên gọi khác cho khoa (`backend/src/services/documents/supplierStatement.service.ts#updateSupplierStatementLineService`). Xác nhận khoá sửa; chỉ ADMIN huỷ xác nhận. Route tài liệu chung trả 400 cho bảng kê.
 - **Đối chiếu bảng kê ↔ giấy tờ (DEV-133 đợt 6, `/api/supplier-statements/:id/reconciliation…`, quyền `SUPPLIER_STATEMENT_RECONCILE`).** Mỗi phần (dòng × khoa) cần 1 loại giấy theo quy tắc của dòng (`backend/src/services/documents/supplierStatementReconcile.ts#lineKindOf`): sạc mực ↔ giấy thay mực, linh kiện máy in ↔ BB xác nhận tình trạng, "Sửa…" ↔ giấy sửa chữa, linh kiện máy tính ↔ BB kiểm tra hư hỏng, còn lại ↔ giấy dự trù. Đọc dòng + liên kết đã lưu (`SupplierStatementMatch`) + giấy cùng khoảng ngày, bỏ giấy đã ghép ở bảng kê khác, rồi ghép thuần (`backend/src/services/documents/supplierStatementReconcile.ts#reconcileStatement`: giữ liên kết đã lưu, gợi ý phần còn lại theo điểm, gom nhóm nhiều ↔ nhiều, so tổng tiền). Xem không ghi DB (`backend/src/services/documents/supplierStatementReconciliation.service.ts#reconciliationView`); sửa tay ghi liên kết MANUAL (`backend/src/services/documents/supplierStatementReconciliation.service.ts#updateReconciliationMatchesService`); chốt lưu gợi ý thành AUTO và khoá sửa (`backend/src/services/documents/supplierStatementReconciliation.service.ts#lockReconciliationService`); chỉ ADMIN huỷ chốt; xuất Excel 2 sheet (`backend/src/services/documents/supplierStatementReconciliation.service.ts#buildReconciliationWorkbook`). Đã chốt thì không huỷ xác nhận bảng kê được; nhập đè nháp xoá liên kết của bảng kê đó.
+- **Chữ ký khoa/phòng trên giấy đề xuất (DEV-145, `/api/signatures`, quyền `SIGNATURE_*`).** Ảnh PNG đã cắt ở trình duyệt từ bản scan được kiểm lại (magic bytes, kích thước, trùng băm) rồi lưu trong MongoDB, không có URL tĩnh (`backend/src/services/signatures/signatures.service.ts#createSignatureService`). Khi lập/sửa giấy đề xuất, `meta.signatures` (ô `khth`/`head`/`preparer`) được kiểm quyền từng ô bị đổi: chỉ chữ ký khoa mình, ô trưởng khoa cần `SIGNATURE_ATTACH_HEAD`, khoa khác cần `SIGNATURE_ATTACH_ANY_DEPARTMENT`; mỗi lần gán/gỡ ghi một dòng `UserAudit` `SIGNATURE_ATTACH` cùng transaction với ghi giấy (`backend/src/services/signatures/signatures.service.ts#applySignaturesToMeta`). Bản giấy web, bản xem trước chưa lưu và PDF nạp ảnh đã gắn rồi nhúng dưới nhãn ô ký (`backend/src/services/signatures/signatures.service.ts#loadPaperSignatureImages`).
 - Khi tài sản bị thanh lý (`DISPOSED`) qua CHECK_DAMAGE, bản quyền phần mềm đang gán cho máy đó được tự trả slot (`backend/src/services/itDevices/assetLifecycle.hooks.ts#releaseAssetFromSoftwareLicenses`).
 - Sau duyệt/từ chối, FE invalidate cache workflow và hồ sơ, **không** invalidate cache tài sản. Trang tài sản vẫn có dữ liệu mới khi mở lại vì `staleTime: 0`.
 - Xuất PDF hồ sơ: `GET /api/documents/:id/export-pdf` ghi bản ghi `DocumentPdfExport` để tra cứu mã xác thực qua `GET /api/documents/pdf-exports/:exportId/verify`. Từ DEV-125, trang 1 in đúng mẫu giấy của bệnh viện (`backend/src/services/documents/documentForm.template.ts#buildFormContent`, câu chữ ở `backend/src/shared/constants/documentForms.ts`), trang 2 là phụ lục (chi phí, phê duyệt, mã QR). Biên bản chưa ghi tên thiết bị thì đọc thêm `meta` của giấy đề xuất được tham chiếu.
@@ -432,7 +449,7 @@ sequenceDiagram
     autonumber
     participant FE as FE
     participant API as /api/export hoặc /api/{it|medical}-assets
-    participant S as excel.service / assetExcel.service
+    participant S as services/excel/* / assetExcel.service
     participant DB as MongoDB
 
     FE->>API: POST /import-proposal?dryRun=true|false (file .xlsx, multer bộ nhớ)
@@ -457,10 +474,10 @@ sequenceDiagram
 
 | Bước | Bằng chứng |
 |---|---|
-| Nhập hồ sơ | `backend/src/services/excel/excel.service.ts#importDocumentsExcel`, FE `frontend/src/features/documents/hooks/useImportDocumentsExcel.ts#useImportDocumentsExcel` |
-| Xuất hồ sơ / file mẫu | `backend/src/services/excel/excel.service.ts#exportDocumentsExcelPRO`, `backend/src/services/excel/excel.service.ts#getImportExcelTemplate` |
-| Lịch sử nhập | `backend/src/services/excel/excel.service.ts#listImportHistory`, FE `frontend/src/features/documents/hooks/useImportHistory.ts#useImportHistory` |
-| Đồng bộ khoa/phòng | `backend/src/services/excel/excel.service.ts#syncDepartmentFromExcel` (có dryRun, `Department.insertMany`) |
+| Nhập hồ sơ | `backend/src/services/excel/excelImport.service.ts#importDocumentsExcel`, FE `frontend/src/features/documents/hooks/useImportDocumentsExcel.ts#useImportDocumentsExcel` |
+| Xuất hồ sơ / file mẫu | `backend/src/services/excel/excelExport.service.ts#exportDocumentsExcelPRO`, `backend/src/services/excel/excelTemplate.service.ts#getImportExcelTemplate` |
+| Lịch sử nhập | `backend/src/services/excel/excelImport.service.ts#listImportHistory`, FE `frontend/src/features/documents/hooks/useImportHistory.ts#useImportHistory` |
+| Đồng bộ khoa/phòng | `backend/src/services/excel/departmentSync.service.ts#syncDepartmentFromExcel` (có dryRun, `Department.insertMany`) |
 | Nhập / xuất tài sản | `backend/src/services/assets/assetDevice/assetExcel.service.ts#importAssetsExcel` (chỉ tạo mới, ghi ImportHistory), `backend/src/services/assets/assetDevice/assetExcel.service.ts#exportAssetsExcelPRO`, FE `frontend/src/features/assets/hooks/useImportAssetsExcel.ts#useImportAssetsExcel` |
 | Tải file về ở FE | `frontend/src/utils/downloadBlob.ts#triggerBrowserDownload` |
 

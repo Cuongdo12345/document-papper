@@ -22,6 +22,8 @@ import {
 import { Role } from "../../models/rbac/role.model";
 import { User } from "../../models/users/user.model";
 import { notifyUsersByRoleName } from "../notifications/notification.service";
+import { logger } from "../../shared/logger/logger";
+import { startOfVnToday } from "../../shared/utils/paperDate.util";
 
 const ALERT_RECIPIENT_ROLE = "PHONG_VAT_TU_TTB";
 
@@ -32,7 +34,7 @@ const CONTRACT_ALERT_DAYS_BEFORE = 30;
 const hasValidRecipients = async (roleName: string): Promise<boolean> => {
   const role = await Role.findOne({ name: roleName }).select("_id");
   if (!role) {
-    console.warn(
+    logger.warn(
       `[contractAlerts] Không tìm thấy role "${roleName}" trong DB — bỏ qua kiểm tra cảnh báo hợp đồng để tránh đánh dấu "đã gửi" nhầm.`,
     );
     return false;
@@ -40,7 +42,7 @@ const hasValidRecipients = async (roleName: string): Promise<boolean> => {
 
   const recipientCount = await User.countDocuments({ role: role._id, isActive: true });
   if (recipientCount === 0) {
-    console.warn(
+    logger.warn(
       `[contractAlerts] Role "${roleName}" chưa có user nào đang active — bỏ qua kiểm tra cảnh báo hợp đồng để tránh đánh dấu "đã gửi" nhầm.`,
     );
     return false;
@@ -75,7 +77,8 @@ export const checkContractsExpiringService = async () => {
   let notified = 0;
 
   for (const contract of contracts) {
-    const isAlreadyExpired = contract.endDate < now;
+    // DEV-153 (L6-09): hết hạn khi đã sang ngày VN kế tiếp, không phải từ 07:00 sáng ngày hết hạn.
+    const isAlreadyExpired = contract.endDate < startOfVnToday(now);
     const vendorName = (contract.vendor as any)?.name ?? "";
 
     await notifyUsersByRoleName(ALERT_RECIPIENT_ROLE, {
@@ -90,8 +93,12 @@ export const checkContractsExpiringService = async () => {
       sendEmail: true,
     });
 
-    contract.expiryAlertSentAt = now;
-    await contract.save();
+    // DEV-153 (L6-04): đánh dấu có điều kiện, không `save()` cả document — nếu trong lúc gửi có người đổi ngày hết hạn/huỷ hợp đồng
+    // thì không ghi đè cờ (và không làm cả lượt cron dừng vì VersionError).
+    await Contract.updateOne(
+      { _id: contract._id, status: ContractStatus.ACTIVE, endDate: contract.endDate, expiryAlertSentAt: null },
+      { $set: { expiryAlertSentAt: now } },
+    );
     notified++;
   }
 

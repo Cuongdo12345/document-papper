@@ -101,13 +101,22 @@ export function UserFormDrawer({ open, onClose, user }: UserFormDrawerProps) {
 
   const apiError = mutation.error ? parseApiError(mutation.error) : null;
 
+  // DEV-148 (L1-11): dòng ADMIN có role hệ thống KHÔNG nằm trong danh sách role gán được
+  // → trước đây ô Vai trò rỗng (bắt chọn lại) hoặc phải chọn role khác. Nay hiển thị cố định,
+  // không cho đổi ở form này.
+  const roleLocked =
+    isEdit && !!rolesQuery.data && !rolesQuery.data.some((r) => r._id === user.role);
+
   function onSubmit(values: CreateFormValues | EditFormValues) {
     const department = values.department || undefined;
     const email = values.email || undefined;
 
     if (isEdit) {
+      // Chỉ gửi `role` khi người dùng thật sự đổi (đổi role cần quyền USER_ASSIGN_ROLE ở backend).
+      const { role, ...rest } = values;
+      const roleChanged = !roleLocked && role !== user.role;
       updateMutation.mutate(
-        { id: user._id, body: { ...values, department, email } },
+        { id: user._id, body: { ...rest, ...(roleChanged ? { role } : {}), department, email } },
         {
           onSuccess: () => {
             toast.success("Đã cập nhật user");
@@ -201,19 +210,28 @@ export function UserFormDrawer({ open, onClose, user }: UserFormDrawerProps) {
             <label htmlFor="user-role" className="text-sm font-medium text-foreground">
               Vai trò
             </label>
-            <select
-              id="user-role"
-              aria-invalid={!!errors.role}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("role")}
-            >
-              <option value="">-- Chọn vai trò --</option>
-              {rolesQuery.data?.map((r) => (
-                <option key={r._id} value={r._id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
+            {roleLocked ? (
+              <p
+                id="user-role"
+                className="w-full rounded-md border border-input bg-muted px-3 py-2 text-sm text-muted-foreground"
+              >
+                Vai trò hệ thống — không đổi ở form này
+              </p>
+            ) : (
+              <select
+                id="user-role"
+                aria-invalid={!!errors.role}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                {...register("role")}
+              >
+                <option value="">-- Chọn vai trò --</option>
+                {rolesQuery.data?.map((r) => (
+                  <option key={r._id} value={r._id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            )}
             {errors.role && <p className="text-xs text-destructive">{errors.role.message}</p>}
           </div>
 

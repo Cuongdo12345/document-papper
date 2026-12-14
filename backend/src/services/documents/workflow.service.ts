@@ -1,6 +1,6 @@
 import WorkflowTemplate from "../../models/documents/workflowTemplate.model";
 import WorkflowInstance from "../../models/documents/workflowInstance.model";
-import { Document, DocumentSubType } from "../../models/documents/document.model";
+import { Document, DocumentCategory, DocumentSubType } from "../../models/documents/document.model";
 import { Role } from "../../models/rbac/role.model";
 import ApiError from "../../shared/errors/ApiError";
 import {
@@ -18,7 +18,8 @@ import {
   notifyUsersByRoleName,
 } from "../notifications/notification.service";
 import { withTransaction } from "../../shared/utils/withTransaction";
-import { isSameDepartment } from "./documents.scope";
+import { canViewAcrossDepartments, isSameDepartment, stepNotifyArgs } from "./documents.scope";
+import { logger } from "../../shared/logger/logger";
 
 /**
  * ✅ KHÔI PHỤC TRANSACTION (MongoDB đã chuyển sang replica set — xem
@@ -173,11 +174,235 @@ const syncAssetOnDocumentApproved = async (document: any, actorUserId: any) => {
       );
     }
   } catch (err) {
-    console.error(
+    logger.error(
       `[Asset Sync] Lỗi đồng bộ trạng thái Asset khi duyệt Document "${document._id}" (subType=${document.subType}):`,
       err,
     );
   }
+};
+
+/* =====================================================================
+   DEV-142 (2026-12-10, user chốt) — BIÊN BẢN TỰ ĐỘNG GỬI DUYỆT theo giấy đề xuất
+
+   Quy tắc đã chốt với user:
+     1. Biên bản (REPORT) tự gửi duyệt, đi theo ĐÚNG quy trình (template) của giấy đề xuất mà nó tham chiếu:
+          - biên bản được LƯU khi giấy đề xuất đã/đang có quy trình  → tự gửi ngay;
+          - giấy đề xuất được GỬI DUYỆT (kể cả gửi lại)               → mọi biên bản đang hoạt động của nó tự gửi theo.
+     2. Biên bản chỉ được DUYỆT sau khi giấy đề xuất duyệt xong (`approved`/`completed`). Lý do không phải thủ tục mà là dữ
+        liệu: duyệt CHECK_DAMAGE đóng luồng sửa chữa (`syncAssetOnDocumentApproved` → resolveAssetMaintenance, đòi tài sản
+        đang UNDER_MAINTENANCE). Duyệt biên bản TRƯỚC giấy đề xuất thì bước đó lỗi (bị nuốt, chỉ log), rồi giấy đề xuất duyệt
+        xong lại đưa tài sản vào UNDER_MAINTENANCE và KHÔNG còn gì đóng nó → tài sản kẹt vĩnh viễn.
+     3. Giấy đề xuất bị TỪ CHỐI / HUỶ → quy trình của các biên bản đã gửi tự huỷ (giữ nguyên nội dung biên bản); giấy đề
+        xuất gửi lại thì biên bản tự gửi lại.
+   Tự gửi KHÔNG phải đường vòng quyền: tạo biên bản chỉ tự gửi nếu người tạo có WORKFLOW_SUBMIT (controller truyền cờ),
+   còn nhánh "giấy đề xuất được gửi" luôn chạy dưới quyền của chính người vừa gửi (đã qua WORKFLOW_SUBMIT + kiểm khoa).
+===================================================================== */
+
+/** Giấy đề xuất ở các trạng thái này thì biên bản của nó được phép duyệt. */
+const PROPOSAL_DONE_STATUSES: Array<"approved" | "completed"> = ["approved", "completed"];
+
+/**
+ * DEV-149 (L2-01, user chốt 2026-12-13): bước đặt `sameDepartment` chỉ người CÙNG khoa/phòng với tài liệu mới duyệt/từ chối
+ * được (ADMIN vẫn duyệt thay). Thiếu khoa ở một trong hai bên → từ chối (fail-closed, như `canUpdateInDepartment`).
+ */
+const assertSameDepartmentStep = async (
+  wf: any,
+  step: any,
+  caller: { isAdmin: boolean; callerDepartment?: any },
+  verb: string,
+) => {
+  if (!step?.sameDepartment || caller.isAdmin) return;
+  const doc: any = await Document.findById(wf.documentId, "department");
+  if (!isSameDepartment(doc?.department, caller.callerDepartment)) {
+    throw ApiError.forbidden(`Bước "${step.name ?? step.role}" chỉ người cùng khoa/phòng với tài liệu mới được ${verb}`);
+  }
+};
+
+/** Workflow của giấy đề xuất còn "sống" (đang chạy hoặc đã xong) — biên bản mới lập sẽ đi theo quy trình này. */
+const LIVE_WORKFLOW_STATUSES = ["pending", "approved", "completed"];
+
+/**
+ * Nếu `reportId` là biên bản mà giấy đề xuất tham chiếu CHƯA duyệt xong → trả về giấy đề xuất đó (để báo lỗi/ẩn nút);
+ * ngược lại (không phải biên bản, không có tham chiếu, giấy đề xuất đã xoá, hoặc đã duyệt xong) → null.
+ * Dùng `findById(id, projection)` (không nối `.select`) để các unit test mock `Document` vẫn chạy.
+ */
+export const findProposalBlockingReport = async (reportId: any) => {
+  const report: any = await Document.findById(reportId, "category referenceTo");
+  if (report?.category !== DocumentCategory.REPORT) return null;
+
+  const proposalId = report.referenceTo?.[0];
+  if (!proposalId) return null;
+
+  const proposal: any = await Document.findById(proposalId, "workflowStatus isActive documentCode");
+  if (!proposal || proposal.isActive === false) return null;
+  if (PROPOSAL_DONE_STATUSES.includes(proposal.workflowStatus)) return null;
+  return proposal;
+};
+
+/**
+ * Giấy đề xuất vừa được gửi duyệt (hoặc gửi lại) → gửi luôn các biên bản đang hoạt động của nó với CÙNG quy trình.
+ * Bỏ qua biên bản đã hoàn tất/đã duyệt, hoặc đang có quy trình chạy (`submitWorkflow` tự từ chối 400 → bỏ qua im lặng).
+ * KHÔNG báo bước đầu: biên bản chưa duyệt được tới khi giấy đề xuất xong; sẽ báo ở `notifyReportsReadyForApproval`.
+ * Lỗi ở 1 biên bản không được làm hỏng việc gửi giấy đề xuất (đã commit) nên chỉ log.
+ */
+const autoSubmitReportsOfProposal = async (
+  proposalId: any,
+  templateId: any,
+  actor: { callerDepartment?: any; isAdmin: boolean },
+) => {
+  try {
+    const reports = await Document.find(
+      {
+        category: DocumentCategory.REPORT,
+        isActive: true,
+        referenceTo: proposalId,
+        workflowStatus: { $in: ["pending", "rejected", "cancelled"] },
+      },
+      "_id",
+    );
+    for (const report of reports ?? []) {
+      try {
+        await submitWorkflow(report._id, templateId, actor, { notifyFirstStep: false, reuseTemplate: true });
+      } catch (err: any) {
+        if (err?.status !== 400) {
+          logger.error(`[Auto-submit biên bản] Không gửi duyệt được biên bản "${report._id}" của giấy đề xuất "${proposalId}":`, err);
+        }
+      }
+    }
+  } catch (err) {
+    logger.error(`[Auto-submit biên bản] Lỗi khi tìm biên bản của giấy đề xuất "${proposalId}":`, err);
+  }
+};
+
+/**
+ * Biên bản vừa được lưu → nếu giấy đề xuất đã có quy trình còn sống thì gửi duyệt luôn theo quy trình đó.
+ * Trả `true` nếu đã gửi. Không bao giờ throw (biên bản đã lưu thành công, tự gửi chỉ là việc kèm theo).
+ */
+export const autoSubmitNewReport = async (
+  reportId: any,
+  proposalId: any,
+  actor: { callerDepartment?: any; isAdmin: boolean },
+): Promise<boolean> => {
+  try {
+    const latest: any = await WorkflowInstance.findOne({ documentId: proposalId })
+      .sort({ createdAt: -1 })
+      .select("templateId status");
+    if (!latest || !LIVE_WORKFLOW_STATUSES.includes(latest.status)) return false;
+
+    // Giấy đề xuất đã duyệt xong → biên bản duyệt được ngay, báo người duyệt bước đầu; còn đang chờ thì chưa báo.
+    await submitWorkflow(reportId, latest.templateId, actor, {
+      notifyFirstStep: PROPOSAL_DONE_STATUSES.includes(latest.status),
+      reuseTemplate: true,
+    });
+    return true;
+  } catch (err) {
+    logger.error(`[Auto-submit biên bản] Không tự gửi duyệt được biên bản "${reportId}" (giấy đề xuất "${proposalId}"):`, err);
+    return false;
+  }
+};
+
+/**
+ * Giấy đề xuất bị từ chối/huỷ → huỷ quy trình của các biên bản đã gửi (chỉ khi CHƯA có bước nào duyệt; trước DEV-142 có
+ * thể có biên bản duyệt dở — để nguyên, không "lật" lịch sử duyệt). Biên bản về trạng thái "cancelled" = gửi lại được.
+ */
+const cancelReportWorkflowsOfProposal = async (proposalId: any, reason: string) => {
+  try {
+    const reports = await Document.find(
+      { category: DocumentCategory.REPORT, isActive: true, referenceTo: proposalId, workflowStatus: "pending" },
+      "_id",
+    );
+    for (const report of reports ?? []) {
+      const wf: any = await WorkflowInstance.findOne({ documentId: report._id }).sort({ createdAt: -1 });
+      if (!wf || wf.status !== "pending" || wf.currentStep !== 0 || wf.steps[0]?.status !== "pending") continue;
+
+      wf.status = "cancelled";
+      wf.steps[0].status = "cancelled";
+      wf.steps[0].comment = reason;
+      wf.steps[0].approvedAt = new Date();
+      await withTransaction(async (session) => {
+        await wf.save({ session });
+        await Document.findByIdAndUpdate(report._id, { workflowStatus: "cancelled" }, { session });
+      });
+    }
+  } catch (err) {
+    logger.error(`[Auto-submit biên bản] Lỗi khi huỷ quy trình biên bản của giấy đề xuất "${proposalId}":`, err);
+  }
+};
+
+/** Giấy đề xuất vừa duyệt xong → báo người duyệt bước hiện tại của các biên bản đang chờ: nay biên bản đã duyệt được. */
+const notifyReportsReadyForApproval = async (proposalId: any) => {
+  try {
+    const reports = await Document.find(
+      { category: DocumentCategory.REPORT, isActive: true, referenceTo: proposalId, workflowStatus: "pending" },
+      "_id title department",
+    );
+    for (const report of reports ?? []) {
+      const wf: any = await WorkflowInstance.findOne({ documentId: report._id }).sort({ createdAt: -1 });
+      const step = wf?.status === "pending" ? wf.steps[wf.currentStep] : undefined;
+      if (!step?.role) continue;
+      notifyUsersByRoleName(
+        step.role,
+        {
+          type: NotificationType.WORKFLOW_STEP_ASSIGNED,
+          title: "Có tài liệu cần duyệt",
+          message: `Biên bản "${report.title}" đã duyệt được (giấy đề xuất đã duyệt xong), cần bạn duyệt ở bước "${step.name ?? step.role}"`,
+          resourceType: NotificationResourceType.WORKFLOW_INSTANCE,
+          resourceId: wf._id,
+          sendEmail: true,
+        },
+        ...stepNotifyArgs(step, (report as any).department),
+      );
+    }
+  } catch (err) {
+    logger.error(`[Auto-submit biên bản] Lỗi khi báo biên bản của giấy đề xuất "${proposalId}":`, err);
+  }
+};
+
+/**
+ * Id các biên bản đang chờ `role` duyệt NHƯNG chưa duyệt được (giấy đề xuất còn chờ) — để hộp thư chờ duyệt không hiện
+ * việc chưa làm được (và số đếm chờ duyệt không đếm đôi mỗi giấy đề xuất).
+ */
+/**
+ * DEV-149 (L2-01): id các tài liệu đang chờ `role` ở bước "cùng khoa" nhưng KHÁC khoa với người gọi — loại khỏi hộp thư.
+ * Người gọi không có khoa → loại hết các việc "cùng khoa" (fail-closed).
+ */
+const findOtherDepartmentDocumentIds = async (pendingFilter: any, callerDepartment?: any): Promise<any[]> => {
+  const waiting: any[] = await WorkflowInstance.find(
+    {
+      $and: [
+        pendingFilter,
+        { $expr: { $eq: [{ $arrayElemAt: ["$steps.sameDepartment", "$currentStep"] }, true] } },
+      ],
+    },
+    "documentId",
+  ).lean();
+  if (!waiting?.length) return [];
+
+  const ids = waiting.map((w) => w.documentId);
+  if (!callerDepartment) return ids;
+
+  const sameDept: any[] = await Document.find({ _id: { $in: ids }, department: callerDepartment }, "_id").lean();
+  const keep = new Set(sameDept.map((d) => String(d._id)));
+  return ids.filter((id) => !keep.has(String(id)));
+};
+
+export const findBlockedReportDocumentIds = async (pendingFilter: any): Promise<any[]> => {
+  const waiting: any[] = await WorkflowInstance.find(pendingFilter, "documentId").lean();
+  if (!waiting?.length) return [];
+
+  const reports: any[] = await Document.find(
+    { _id: { $in: waiting.map((w) => w.documentId) }, category: DocumentCategory.REPORT },
+    "referenceTo",
+  ).lean();
+  const proposalIds = reports.map((r) => r.referenceTo?.[0]).filter(Boolean);
+  if (!proposalIds.length) return [];
+
+  const notDone: any[] = await Document.find(
+    { _id: { $in: proposalIds }, isActive: { $ne: false }, workflowStatus: { $nin: PROPOSAL_DONE_STATUSES } },
+    "_id",
+  ).lean();
+  const notDoneSet = new Set(notDone.map((p) => String(p._id)));
+  return reports.filter((r) => notDoneSet.has(String(r.referenceTo?.[0]))).map((r) => r._id);
 };
 
 /**
@@ -209,8 +434,12 @@ export const submitWorkflow = async (
   documentId: any,
   templateId: any,
   actor: { callerDepartment?: any; isAdmin: boolean },
+  // DEV-142: biên bản tự gửi duyệt chưa duyệt được (giấy đề xuất còn chờ) nên không báo người duyệt bước đầu ngay.
+  // DEV-144 (B3): `reuseTemplate` = đường tự gửi (biên bản theo giấy đề xuất) dùng lại ĐÚNG quy trình đang chạy của giấy đề xuất,
+  // nên không đòi mẫu còn bật; gửi duyệt trực tiếp qua API thì mẫu đã tắt bị từ chối.
+  options: { notifyFirstStep?: boolean; reuseTemplate?: boolean } = {},
 ) => {
-  const document = await Document.findById(documentId).select("department isActive category");
+  const document = await Document.findById(documentId).select("department isActive category workflowStatus");
   if (!document || !document.isActive) {
     throw ApiError.notFound("Không tìm thấy tài liệu");
   }
@@ -219,12 +448,24 @@ export const submitWorkflow = async (
     throw ApiError.forbidden("Không có quyền gửi duyệt tài liệu của phòng ban khác");
   }
 
+  // DEV-149 (L2-05): giấy đã duyệt/hoàn tất không gửi duyệt lại được — kể cả giấy "Hoàn tất" không có WorkflowInstance nào
+  // (giấy sinh từ bảng kê, giấy nhập bù đã ký: DB dev có 851 giấy) mà kiểm `latest` bên dưới không bắt được; gửi lại sẽ
+  // đưa `workflowStatus` về "pending" và mở khoá sửa nội dung.
+  if (document.workflowStatus === "approved" || document.workflowStatus === "completed") {
+    throw ApiError.badRequest(
+      `Tài liệu đã ở trạng thái "${document.workflowStatus}", không thể gửi duyệt lại`,
+    );
+  }
+
   const template = await WorkflowTemplate.findById(templateId);
   // Sửa Technical Debt #6: dùng `ApiError` thay vì `new Error()` thuần —
   // trước đây lỗi này rơi vào nhánh 500 mặc định của global error handler
   // thay vì đúng 404 (một khi `workflow.controller.ts` được bọc `catchAsync`
   // — xem ghi chú ở DOCUMENT_ERROR_ANALYSIS.md, nằm ngoài phạm vi file này).
   if (!template) throw ApiError.notFound("Workflow template not found");
+  if (template.isActive === false && !options.reuseTemplate) {
+    throw ApiError.badRequest("Mẫu quy trình này đã bị tắt, không thể dùng để gửi duyệt");
+  }
 
   const steps = template.steps.map((step) => ({
     ...step.toObject(),
@@ -275,18 +516,39 @@ export const submitWorkflow = async (
   // CHỦ Ý nằm NGOÀI transaction: đây là side-effect ngoài DB, không thuộc
   // phạm vi transaction MongoDB.
   const firstStep = workflow.steps[0];
-  if (firstStep?.role) {
-    notifyUsersByRoleName(firstStep.role, {
-      type: NotificationType.WORKFLOW_STEP_ASSIGNED,
-      title: "Có tài liệu cần duyệt",
-      message: `Tài liệu cần bạn duyệt ở bước "${firstStep.name ?? firstStep.role}"`,
-      resourceType: NotificationResourceType.WORKFLOW_INSTANCE,
-      resourceId: workflow._id,
-      sendEmail: true,
-    });
+  if (firstStep?.role && options.notifyFirstStep !== false) {
+    notifyUsersByRoleName(
+      firstStep.role,
+      {
+        type: NotificationType.WORKFLOW_STEP_ASSIGNED,
+        title: "Có tài liệu cần duyệt",
+        message: `Tài liệu cần bạn duyệt ở bước "${firstStep.name ?? firstStep.role}"`,
+        resourceType: NotificationResourceType.WORKFLOW_INSTANCE,
+        resourceId: workflow._id,
+        sendEmail: true,
+      },
+      ...stepNotifyArgs(firstStep, document.department),
+    );
+  }
+
+  // DEV-142: giấy đề xuất vừa gửi duyệt → các biên bản đang hoạt động của nó đi theo cùng quy trình.
+  if (document.category === DocumentCategory.PROPOSAL) {
+    await autoSubmitReportsOfProposal(documentId, templateId, actor);
   }
 
   return workflow;
+};
+
+/**
+ * DEV-144 (B2): `WorkflowInstance` bật `optimisticConcurrency` — 2 người cùng role bấm Duyệt/Từ chối cùng lúc đều đọc bước
+ * "pending" rồi `save`; người thứ hai gặp `VersionError` thay vì ghi chồng (trước đây cả hai thành công, bước cuối chạy đồng bộ
+ * tài sản + gửi thông báo 2 lần). Đổi thành 409 để giao diện báo "đã có người xử lý".
+ */
+const rethrowWorkflowConflict = (err: any): never => {
+  if (err?.name === "VersionError") {
+    throw ApiError.conflict("Quy trình vừa được người khác xử lý, vui lòng tải lại trang");
+  }
+  throw err;
 };
 
 /**
@@ -316,6 +578,8 @@ export const approveStep = async (
   role: string,
   comment?: string,
   isAdmin: boolean = false,
+  // DEV-149 (L2-01): khoa của người duyệt — chỉ dùng ở bước `sameDepartment`.
+  callerDepartment?: any,
 ) => {
   const wf = await WorkflowInstance.findById(workflowId);
   if (!wf) throw ApiError.notFound("Workflow not found");
@@ -335,6 +599,17 @@ export const approveStep = async (
   const isOverride = !!step.role && step.role !== role;
   if (isOverride && !isAdmin) {
     throw ApiError.forbidden(`Chỉ role "${step.role}" mới được duyệt bước này`);
+  }
+  await assertSameDepartmentStep(wf, step, { isAdmin, callerDepartment }, "duyệt");
+
+  // DEV-142: biên bản chỉ duyệt được sau khi giấy đề xuất duyệt xong (áp cả ADMIN duyệt thay — lý do là dữ liệu tài sản,
+  // xem khối chú thích DEV-142 phía trên). Từ chối biên bản vẫn được (`rejectStep` không bị chặn).
+  const blockingProposal = await findProposalBlockingReport(wf.documentId);
+  if (blockingProposal) {
+    const code = blockingProposal.documentCode ? ` ${blockingProposal.documentCode}` : "";
+    throw ApiError.badRequest(
+      `Biên bản chỉ được duyệt sau khi giấy đề xuất${code} duyệt xong (hiện: "${blockingProposal.workflowStatus}")`,
+    );
   }
 
   step.status = "approved";
@@ -366,7 +641,7 @@ export const approveStep = async (
         { new: true, session },
       );
     }
-  });
+  }).catch(rethrowWorkflowConflict);
 
   if (isLastStep) {
     // 🔗 GIAI ĐOẠN 3 — đồng bộ trạng thái Asset (nếu document này liên quan
@@ -378,6 +653,10 @@ export const approveStep = async (
     // chắn thành công.
     if (document) {
       await syncAssetOnDocumentApproved(document, userId);
+      // DEV-142: giấy đề xuất duyệt xong → báo người duyệt các biên bản đang chờ (nay đã duyệt được).
+      if (document.category === DocumentCategory.PROPOSAL) {
+        await notifyReportsReadyForApproval(document._id);
+      }
     }
 
     // Duyệt xong TOÀN BỘ workflow — báo cho người tạo document biết kết quả
@@ -399,15 +678,24 @@ export const approveStep = async (
     // Còn bước tiếp theo — báo cho nhóm role phụ trách bước kế.
     const nextStep = wf.steps[wf.currentStep];
     if (nextStep?.role) {
-      notifyUsersByRoleName(nextStep.role, {
-        createdBy: userId,
-        type: NotificationType.WORKFLOW_STEP_ASSIGNED,
-        title: "Có tài liệu cần duyệt",
-        message: `Tài liệu cần bạn duyệt ở bước "${nextStep.name ?? nextStep.role}"`,
-        resourceType: NotificationResourceType.WORKFLOW_INSTANCE,
-        resourceId: wf._id,
-        sendEmail: true,
-      });
+      let nextArgs: [] | [{ departmentId: any }] = [];
+      if (nextStep.sameDepartment) {
+        const doc: any = await Document.findById(wf.documentId, "department");
+        nextArgs = stepNotifyArgs(nextStep, doc?.department);
+      }
+      notifyUsersByRoleName(
+        nextStep.role,
+        {
+          createdBy: userId,
+          type: NotificationType.WORKFLOW_STEP_ASSIGNED,
+          title: "Có tài liệu cần duyệt",
+          message: `Tài liệu cần bạn duyệt ở bước "${nextStep.name ?? nextStep.role}"`,
+          resourceType: NotificationResourceType.WORKFLOW_INSTANCE,
+          resourceId: wf._id,
+          sendEmail: true,
+        },
+        ...nextArgs,
+      );
     }
   }
 
@@ -427,6 +715,8 @@ export const rejectStep = async (
   role: string,
   comment?: string,
   isAdmin: boolean = false,
+  // DEV-149 (L2-01): khoa của người từ chối — chỉ dùng ở bước `sameDepartment`.
+  callerDepartment?: any,
 ) => {
   const wf = await WorkflowInstance.findById(workflowId);
   if (!wf) throw ApiError.notFound("Workflow not found");
@@ -449,6 +739,7 @@ export const rejectStep = async (
       `Chỉ role "${step.role}" mới được từ chối bước này`,
     );
   }
+  await assertSameDepartmentStep(wf, step, { isAdmin, callerDepartment }, "từ chối");
 
   step.status = "rejected";
   step.approvedBy = userId;
@@ -471,7 +762,12 @@ export const rejectStep = async (
       { workflowStatus: "rejected" },
       { new: true, session },
     );
-  });
+  }).catch(rethrowWorkflowConflict);
+
+  // DEV-142: giấy đề xuất bị từ chối → huỷ quy trình các biên bản đã tự gửi (gửi lại giấy đề xuất thì biên bản tự gửi lại).
+  if (document?.category === DocumentCategory.PROPOSAL) {
+    await cancelReportWorkflowsOfProposal(document._id, "Giấy đề xuất bị từ chối — tự huỷ quy trình duyệt biên bản");
+  }
 
   if (document?.createdBy) {
     createNotification({
@@ -509,16 +805,46 @@ export const rejectStep = async (
 ===================================================================== */
 
 /**
+ * DEV-149 (L2-03): người xem quy trình của 1 tài liệu — cùng quy tắc XEM chi tiết tài liệu (`GET /documents/:id`): ADMIN /
+ * `DOCUMENT_VIEW_ALL_DEPARTMENTS` / cùng khoa với tài liệu / role có mặt ở một bước LIÊN KHOA của quy trình (Vật tư-TTB,
+ * Ban giám đốc...). Bước `sameDepartment` (trưởng khoa) KHÔNG mở đường xem cho khoa khác. Trước đây chỉ cần `WORKFLOW_VIEW`
+ * nên user khoa B đọc được tên bước, người duyệt và ghi chú duyệt/từ chối của giấy khoa A.
+ */
+export interface WorkflowViewer {
+  isAdmin: boolean;
+  canViewAllDepartments?: boolean;
+  callerDepartment?: any;
+  callerRole?: string;
+}
+
+const assertCanViewWorkflowOfDocument = async (documentId: any, viewer: WorkflowViewer) => {
+  if (canViewAcrossDepartments(viewer)) return;
+
+  const document: any = await Document.findById(documentId, "department");
+  if (isSameDepartment(document?.department, viewer.callerDepartment)) return;
+
+  if (viewer.callerRole) {
+    const all: any[] = await WorkflowInstance.find({ documentId }).select("steps.role steps.sameDepartment").lean();
+    const participates = all.some((w) =>
+      (w.steps ?? []).some((st: any) => st.role === viewer.callerRole && !st.sameDepartment),
+    );
+    if (participates) return;
+  }
+  throw ApiError.forbidden("Không có quyền xem quy trình duyệt của tài liệu thuộc phòng ban khác");
+};
+
+/**
  * 📌 GET BY ID — xem chi tiết 1 workflow instance, kèm tên template và
  * người đã duyệt từng bước (populate).
  */
-export const getWorkflowById = async (workflowId: any) => {
+export const getWorkflowById = async (workflowId: any, viewer: WorkflowViewer) => {
   const wf = await WorkflowInstance.findById(workflowId)
     .populate("templateId", "name")
     .populate("steps.approvedBy", "username fullName");
 
   if (!wf) throw ApiError.notFound("Workflow not found");
 
+  await assertCanViewWorkflowOfDocument(wf.documentId, viewer);
   return wf;
 };
 
@@ -531,15 +857,17 @@ export const getWorkflowById = async (workflowId: any) => {
  * submit lần đầu bị huỷ, rồi submit lại lần 2 với template khác) — sắp
  * xếp theo `createdAt` giảm dần.
  */
-export const getWorkflowByDocument = async (documentId: any) => {
+export const getWorkflowByDocument = async (documentId: any, viewer: WorkflowViewer) => {
   const wf = await WorkflowInstance.findOne({ documentId })
     .sort({ createdAt: -1 })
     .populate("templateId", "name")
     .populate("steps.approvedBy", "username fullName");
 
-  if (!wf) throw ApiError.notFound("Document này chưa được submit workflow nào");
-
-  return wf;
+  // DEV-154 (L7-06, user chốt 2026-12-14): giấy chưa có quy trình là trạng thái bình thường, không phải lỗi → trả `null` (200) thay vì 404
+  // (trước đây 97% lỗi 404 trong số liệu hiệu năng là câu hỏi này). Vẫn kiểm quyền xem tài liệu TRƯỚC khi trả lời, nên người không được
+  // xem tài liệu khoa khác vẫn nhận 403 và không dò được giấy nào đã/chưa có quy trình.
+  await assertCanViewWorkflowOfDocument(documentId, viewer);
+  return wf ?? null;
 };
 
 /**
@@ -556,18 +884,28 @@ export const getWorkflowByDocument = async (documentId: any) => {
 export const getPendingApprovalsForRole = async (
   role: string,
   query: any = {},
+  // DEV-149 (L2-01): khoa của người gọi — việc ở bước "cùng khoa" chỉ hiện cho người cùng khoa với tài liệu.
+  callerDepartment?: any,
 ) => {
   const { page = 1, limit = 10 } = query;
   const pageNumber = Math.max(parseInt(page, 10), 1);
   const pageSize = Math.max(parseInt(limit, 10), 1);
   const skip = (pageNumber - 1) * pageSize;
 
-  const filter = {
+  const pendingFilter = {
     status: "pending" as const,
     $expr: {
       $eq: [{ $arrayElemAt: ["$steps.role", "$currentStep"] }, role],
     },
   };
+
+  // DEV-142: bỏ biên bản chưa duyệt được (giấy đề xuất còn chờ) khỏi hộp thư — chưa có việc cho người duyệt làm.
+  const blockedDocumentIds = [
+    ...(await findBlockedReportDocumentIds(pendingFilter)),
+    ...(await findOtherDepartmentDocumentIds(pendingFilter, callerDepartment)),
+  ];
+  const filter =
+    blockedDocumentIds.length > 0 ? { ...pendingFilter, documentId: { $nin: blockedDocumentIds } } : pendingFilter;
 
   const [data, total] = await Promise.all([
     WorkflowInstance.find(filter)
@@ -710,7 +1048,12 @@ export const cancelWorkflow = async (
       { workflowStatus: "cancelled" },
       { session },
     );
-  });
+  }).catch(rethrowWorkflowConflict);
+
+  // DEV-142: giấy đề xuất bị huỷ → huỷ quy trình các biên bản đã tự gửi.
+  if (document.category === DocumentCategory.PROPOSAL) {
+    await cancelReportWorkflowsOfProposal(document._id, "Giấy đề xuất bị huỷ — tự huỷ quy trình duyệt biên bản");
+  }
 
   return wf;
 };
@@ -766,7 +1109,7 @@ export const completeWorkflow = async (
       { workflowStatus: "completed" },
       { session },
     );
-  });
+  }).catch(rethrowWorkflowConflict);
 
   // Không cần đụng tới `wf.steps` — các bước đã "approved" từ trước, việc
   // "complete" là hành động Ở CẤP WORKFLOW/DOCUMENT, không phải thêm 1 bước

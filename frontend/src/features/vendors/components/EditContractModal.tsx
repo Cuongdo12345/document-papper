@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { FormDateInput } from "@/components/shared/FormDateInput";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AppModal } from "@/components/shared/AppModal";
@@ -51,7 +52,7 @@ export function EditContractModal({ open, onClose, contract }: EditContractModal
       endDate: toDateInputValue(contract.endDate),
     },
   });
-  const { register, handleSubmit, formState } = form;
+  const { register, handleSubmit, formState, control } = form;
   const apiError = updateMutation.error ? parseApiError(updateMutation.error) : null;
 
   function onSubmit(values: FormValues) {
@@ -61,14 +62,21 @@ export function EditContractModal({ open, onClose, contract }: EditContractModal
     }
     setAssetsError(undefined);
 
+    // DEV-153/FE-79 (F6-02): chỉ gửi danh sách tài sản khi người dùng thực sự đổi nó — gửi nguyên danh sách cũ làm hợp đồng còn
+    // tài sản đã xoá mềm không lưu nổi các thay đổi khác.
+    const originalIds = contract.assets.map((a) => (typeof a === "string" ? a : a._id));
+    const pickedIds = pickedAssets.map((a) => a.id);
+    const assetsChanged = pickedIds.length !== originalIds.length || pickedIds.some((id) => !originalIds.includes(id));
+
     updateMutation.mutate(
       {
         id: contract._id,
         body: {
-          assets: pickedAssets.map((a) => a.id),
-          contractNumber: values.contractNumber || undefined,
+          ...(assetsChanged ? { assets: pickedIds } : {}),
+          // F6-01: ô để trống = xoá giá trị đã lưu (gửi "" thay vì undefined — undefined nghĩa là "không đổi").
+          contractNumber: values.contractNumber ?? "",
           title: values.title,
-          description: values.description || undefined,
+          description: values.description ?? "",
           startDate: values.startDate,
           endDate: values.endDate,
         },
@@ -131,26 +139,14 @@ export function EditContractModal({ open, onClose, contract }: EditContractModal
             <label htmlFor="ec-start" className="text-sm font-medium text-foreground">
               Ngày bắt đầu
             </label>
-            <input
-              id="ec-start"
-              type="date"
-              aria-invalid={!!formState.errors.startDate}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("startDate")}
-            />
+            <FormDateInput id="ec-start" control={control} name="startDate" invalid={!!formState.errors.startDate} />
             {formState.errors.startDate && <p className="text-xs text-destructive">{formState.errors.startDate.message}</p>}
           </div>
           <div className="space-y-1.5">
             <label htmlFor="ec-end" className="text-sm font-medium text-foreground">
               Ngày kết thúc
             </label>
-            <input
-              id="ec-end"
-              type="date"
-              aria-invalid={!!formState.errors.endDate}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("endDate")}
-            />
+            <FormDateInput id="ec-end" control={control} name="endDate" invalid={!!formState.errors.endDate} />
             {formState.errors.endDate && <p className="text-xs text-destructive">{formState.errors.endDate.message}</p>}
           </div>
         </div>

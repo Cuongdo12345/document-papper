@@ -13,6 +13,7 @@
 
 import cron from "node-cron";
 import { runAssetAlertsService } from "../../services/assets/assetDevice/assetAlerts.service";
+import { logger } from "../logger/logger";
 
 /**
  * Giờ chạy: 08:00 sáng mỗi ngày (giờ server). Chọn 08:00 vì đây là giờ bắt
@@ -28,17 +29,17 @@ export const registerAssetAlertsCron = () => {
   cron.schedule(
     ASSET_ALERTS_CRON_SCHEDULE,
     async () => {
-      console.log("[cron] Bắt đầu kiểm tra cảnh báo bảo hành/bảo trì Asset...");
+      logger.info("[cron] Bắt đầu kiểm tra cảnh báo bảo hành/bảo trì Asset...");
       try {
         const result = await runAssetAlertsService();
-        console.log(
+        logger.info(
           `[cron] Hoàn tất — bảo hành: kiểm tra ${result.warranty.checked}, gửi ${result.warranty.notified}; ` +
             `bảo trì quá hạn: kiểm tra ${result.maintenance.checked}, gửi ${result.maintenance.notified}.`,
         );
       } catch (err) {
         // KHÔNG throw — 1 lần cron chạy lỗi không được làm crash cả server
         // (cron chạy nền, không có request/response nào để trả lỗi về).
-        console.error("[cron] Lỗi khi chạy cảnh báo Asset:", err);
+        logger.error("[cron] Lỗi khi chạy cảnh báo Asset:", err);
       }
     },
     {
@@ -52,7 +53,7 @@ export const registerAssetAlertsCron = () => {
     },
   );
 
-  console.log(
+  logger.info(
     `[cron] Đã đăng ký cron cảnh báo bảo hành/bảo trì Asset (lịch: "${ASSET_ALERTS_CRON_SCHEDULE}", timezone: Asia/Ho_Chi_Minh).`,
   );
 };

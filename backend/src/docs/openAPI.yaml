@@ -27,6 +27,8 @@ tags:
     description: Attribute-Based Access Control (ABAC) — điều kiện động ngoài Role/Permission tĩnh
   - name: Departments
     description: Quản lý khoa/phòng ban
+  - name: Signatures
+    description: Thư viện chữ ký khoa/phòng (cắt từ bản scan giấy đề xuất) và gán vào giấy đề xuất — quyền SIGNATURE_*
   - name: Documents
     description: Giấy đề xuất (PROPOSAL) và biên bản (REPORT)
   - name: Workflow
@@ -379,7 +381,9 @@ paths:
       summary: Gửi email hướng dẫn đặt lại mật khẩu
       description: >
         Luôn trả về message chung (không tiết lộ username có tồn tại hay
-        không — chống user enumeration).
+        không — chống user enumeration). [DEV-148] Mỗi user tối đa 3 yêu cầu /
+        15 phút (vượt = vẫn 200 nhưng không tạo token/không gửi email); email
+        gửi nền, không chờ SMTP; thêm giới hạn theo IP (`authRateLimiter`).
       security: []
       requestBody:
         required: true
@@ -460,7 +464,10 @@ paths:
           schema: { $ref: "#/components/schemas/ObjectIdRef" }
         - name: isActive
           in: query
-          schema: { type: string, enum: ["true", "false"] }
+          description: >
+            Không truyền = chỉ user đang hoạt động; `all` (DEV-148) = cả user đã
+            khoá (ô lọc "Tất cả").
+          schema: { type: string, enum: ["true", "false", "all"] }
         - $ref: "#/components/parameters/KeywordParam"
         - name: sortBy
           in: query
@@ -656,6 +663,11 @@ paths:
     put:
       tags: [Users]
       summary: Cập nhật user (permission USER_UPDATE)
+      description: >
+        [DEV-148] Tài khoản ADMIN chỉ chính nó sửa được (người khác → 400).
+        Có `role` khác role hiện tại thì cần thêm USER_ASSIGN_ROLE (thiếu →
+        403), không tự đổi role mình, không đổi role của ADMIN, không gán
+        ADMIN (→ 400). Gửi lại đúng role hiện tại = không đổi.
       parameters: [{ $ref: "#/components/parameters/IdParam" }]
       requestBody:
         required: true
@@ -1334,6 +1346,191 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
 
   # ================= DEPARTMENTS =================
+  # ================= SIGNATURES (DEV-145) =================
+  /api/signatures:
+    post:
+      tags: [Signatures]
+      summary: Nhập một chữ ký khoa/phòng từ ảnh đã cắt (permission SIGNATURE_MANAGE)
+      description: >
+        [DEV-145] multipart/form-data: file PNG `image` (đã cắt từ bản scan ở trình duyệt, ≤ 400 KB, mỗi chiều 20–1600 px,
+        kiểm magic bytes thật chứ không tin mimetype) + các trường chữ. Trùng ảnh y hệt trong cùng khoa → 409.
+        Ghi nhật ký `SIGNATURE_UPLOAD`. Ảnh KHÔNG có trong response và không có URL tĩnh.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image, department, role, signerName]
+              properties:
+                image: { type: string, format: binary }
+                department: { type: string, description: "ObjectId khoa/phòng." }
+                role: { type: string, enum: [KHTH, HEAD, PREPARER] }
+                roleLabel: { type: string, maxLength: 80, description: "Chức danh in trên giấy gốc." }
+                signerName: { type: string, minLength: 2, maxLength: 120 }
+                sourceFile: { type: string }
+                sourcePage: { type: integer, minimum: 1 }
+      responses:
+        "201":
+          description: Đã nhập
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/SignatureItem" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    get:
+      tags: [Signatures]
+      summary: Danh sách chữ ký trong thư viện, không kèm ảnh (permission SIGNATURE_VIEW)
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: department
+          in: query
+          schema: { type: string }
+        - name: role
+          in: query
+          schema: { type: string, enum: [KHTH, HEAD, PREPARER] }
+        - name: keyword
+          in: query
+          description: Tìm theo tên người ký.
+          schema: { type: string }
+        - name: isActive
+          in: query
+          description: Mặc định `true` (chỉ chữ ký đang hiện); `false` để xem chữ ký đã ẩn.
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: Danh sách chữ ký
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/SignatureItem" }
+                  pagination: { $ref: "#/components/schemas/PaginationMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/signatures/selectable:
+    get:
+      tags: [Signatures]
+      summary: Chữ ký người gọi được phép chọn cho một ô ký của giấy (permission DOCUMENT_VIEW)
+      description: >
+        [DEV-145] Quy tắc gán (user chốt 2026-12-11): chỉ chữ ký của khoa/phòng mình; ô `head` cần `SIGNATURE_ATTACH_HEAD`;
+        chữ ký khoa khác cần `SIGNATURE_ATTACH_ANY_DEPARTMENT`; ô `khth` chỉ người của Phòng KHTH-VTTBYT (hoặc có quyền
+        khoa khác). ADMIN không bị giới hạn. Không được phép → `data: []` (không phải lỗi), nên ô chọn tự ẩn. Kèm ảnh data URI
+        để xem trước; chỉ trả chữ ký còn hiện.
+      parameters:
+        - name: department
+          in: query
+          required: true
+          description: Khoa/phòng của GIẤY đang lập.
+          schema: { type: string }
+        - name: slot
+          in: query
+          required: true
+          schema: { type: string, enum: [khth, head, preparer] }
+      responses:
+        "200":
+          description: Danh sách chữ ký chọn được
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/SelectableSignature" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/signatures/{id}/image:
+    get:
+      tags: [Signatures]
+      summary: Tải ảnh PNG của một chữ ký (permission SIGNATURE_VIEW)
+      description: "`Cache-Control: private, no-store` — dữ liệu cá nhân, không cho cache dùng chung."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Ảnh PNG
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/signatures/{id}:
+    patch:
+      tags: [Signatures]
+      summary: Sửa tên/chức danh/vai trò/khoa hoặc ẩn-hiện chữ ký (permission SIGNATURE_MANAGE)
+      description: "Ẩn chữ ký (`isActive=false`) không ảnh hưởng giấy đã gắn: giấy cũ vẫn in đúng. Ghi nhật ký `SIGNATURE_UPDATE`. [DEV-150, 2026-12-13] Chữ ký đang được dùng ở giấy nào thì KHÔNG đổi được `role` hoặc `department` (409, hãy ẩn chữ ký và nhập chữ ký mới); vẫn đổi được tên, chức danh hiển thị và ẩn/hiện. Gửi lại đúng giá trị hiện có của `role`/`department` không bị tính là đổi."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                signerName: { type: string }
+                roleLabel: { type: string, nullable: true }
+                role: { type: string, enum: [KHTH, HEAD, PREPARER] }
+                department: { type: string }
+                isActive: { type: boolean }
+      responses:
+        "200":
+          description: Đã cập nhật
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/SignatureItem" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Signatures]
+      summary: Xoá hẳn một chữ ký chưa dùng (permission SIGNATURE_MANAGE)
+      description: "Chữ ký đang gắn ở giấy nào → 409 (hãy ẩn thay vì xoá). Ghi nhật ký `SIGNATURE_DELETE`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Đã xoá }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /api/departments:
     post:
       tags: [Departments]
@@ -1364,7 +1561,7 @@ paths:
         - $ref: "#/components/parameters/PageParam"
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, default: 10 }
+          schema: { type: integer, minimum: 1, maximum: 500, default: 10 }
         - $ref: "#/components/parameters/KeywordParam"
         - name: isActive
           in: query
@@ -1372,7 +1569,8 @@ paths:
             [DEV-086] Mặc định `true` nếu không truyền — cùng pattern
             `isActive` của `GET /assets/asset-categories`. Truyền `false` để
             xem khoa/phòng đã xoá mềm (phục vụ khôi phục qua PATCH .../restore).
-          schema: { type: boolean }
+            [DEV-148] `all` = cả khoa đang hoạt động lẫn đã ẩn (ô lọc "Tất cả").
+          schema: { type: string, enum: ["true", "false", "all"] }
       responses:
         "200":
           description: Danh sách khoa
@@ -1538,7 +1736,13 @@ paths:
         `DOCUMENT_CREATE_ALL_DEPARTMENTS`). Giấy đề xuất đã bị xoá (`isActive=false`)
         → 400. Mỗi giấy đề xuất chỉ có **1 biên bản đang hoạt động cùng loại**:
         lập thêm → **409** (kiểm tra trong transaction). Biên bản tạo ra ở dạng
-        bản nháp (chưa gửi workflow).
+        bản nháp (chưa gửi workflow) — trừ trường hợp DEV-142 bên dưới.
+
+        [DEV-142, 2026-12-10] Biên bản vừa lưu (không `markCompleted`) bởi người
+        có permission `WORKFLOW_SUBMIT`, khi giấy đề xuất đã/đang có workflow
+        (`pending`/`approved`/`completed`) → tự gửi duyệt theo cùng mẫu workflow.
+        Thiếu `WORKFLOW_SUBMIT` thì biên bản chỉ lưu, không tự gửi. Lỗi tự gửi
+        không làm hỏng việc tạo (201 vẫn trả về, chỉ log). Response không đổi.
 
         [DEV-139, 2026-12-07] Tạo bằng bản giấy: `createdAt` (ngày giấy
         `YYYY-MM-DD`, giờ VN) cho nhập bù giấy cũ — quá khứ được, không giới hạn
@@ -1837,6 +2041,13 @@ paths:
         Bị khoá nếu Document đã workflowStatus=approved (trừ ADMIN), hoặc khác
         department của người gọi (trừ ADMIN hoặc người có permission
         `DOCUMENT_UPDATE_ALL_DEPARTMENTS` — DEV-126; quyền này KHÔNG bỏ khoá "đã duyệt").
+        [SỬA 2026-12-10, DEV-144 B1] Người gọi KHÔNG thuộc khoa nào (và không phải
+        ADMIN / không có `DOCUMENT_UPDATE_ALL_DEPARTMENTS`) bị 403 — trước đây
+        thiếu khoa thì được cho qua và sửa được tài liệu của mọi khoa.
+        [MỚI 2026-12-13, DEV-149 L2-02] Cũng bị khoá (400) khi tài liệu đang có quy trình duyệt
+        `pending` (đang chờ duyệt) — trừ ADMIN. Muốn sửa: huỷ quy trình (người tạo, khi chưa có bước nào
+        duyệt) hoặc chờ bị từ chối rồi gửi lại. Ngoại lệ: biên bản đã tự gửi duyệt nhưng giấy đề xuất của nó
+        chưa duyệt xong (chưa ai duyệt được bước nào) vẫn sửa được.
         Cập nhật thay CẢ `meta`: client gửi lại mọi khoá muốn giữ.
       parameters: [{ $ref: "#/components/parameters/IdParam" }]
       requestBody:
@@ -1952,6 +2163,17 @@ paths:
         duyệt lấy từ WorkflowInstance, và khối "xác thực nội bộ hệ thống").
         Dùng ĐÚNG guard của `GET /documents/{id}` — PDF chỉ là bản render
         khác của cùng dữ liệu chi tiết.
+
+
+        [DEV-143, 2026-12-10] Với giấy đề xuất (`PROPOSAL`) đã có biên bản
+        đang hoạt động (CHECK_DAMAGE/CONFIRM_STATUS, cùng khoa, tham chiếu
+        giấy đề xuất), PDF in kèm mỗi biên bản thành một tờ riêng ngay sau tờ
+        giấy, trước trang phụ lục (nên giấy + 1 biên bản = 3 trang). Không có
+        biên bản thì PDF như trước.
+
+        [DEV-150, 2026-12-13] Chỉ in biên bản ĐÃ DUYỆT (`workflowStatus` là
+        `approved` hoặc `completed`); biên bản nháp, đang chờ duyệt, bị từ
+        chối hoặc đã huỷ không in kèm (cũng không vào payload ký).
 
 
         ⚠️ Khối "xác thực" ở cuối PDF là ký NỘI BỘ (RSA, khoá riêng của hệ
@@ -2077,6 +2299,10 @@ paths:
     patch:
       tags: [Documents]
       summary: Khôi phục Document đã xoá mềm (permission DOCUMENT_UPDATE)
+      description: >
+        [MỚI 2026-12-13, DEV-149 L2-04] Khôi phục BIÊN BẢN (`category=REPORT`) giữ đúng luật lúc tạo:
+        giấy đề xuất mà biên bản tham chiếu phải còn hoạt động (không thì 400 — khôi phục giấy đề xuất
+        trước); giấy đề xuất không được có biên bản cùng loại đang hoạt động khác (409).
       parameters: [{ $ref: "#/components/parameters/IdParam" }]
       responses:
         "200":
@@ -2089,9 +2315,11 @@ paths:
                   success: { type: boolean }
                   message: { type: string }
                   data: { $ref: "#/components/schemas/Document" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /api/documents/{proposalId}/reports:
     get:
@@ -2136,6 +2364,30 @@ paths:
 
   # ================= WORKFLOW =================
   /api/workflows/templates:
+    get:
+      tags: [Workflow]
+      summary: Danh sách workflow template còn hoạt động (permission WORKFLOW_VIEW)
+      description: >
+        [MỚI 2026-12-14, DEV-155 L8-02] Bổ sung vào tài liệu — route có từ FE-04
+        (`workflow.routes.ts`, `getTemplates`) và frontend đang gọi để đổ dropdown
+        "Gửi duyệt", nhưng trước đây openAPI chỉ mô tả `post`. Chỉ trả template
+        `isActive:true`, sắp theo `name` tăng dần, các trường `name steps isActive
+        createdAt`. Không phân trang.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/WorkflowTemplate" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
     post:
       tags: [Workflow]
       summary: Tạo workflow template (permission WORKFLOW_TEMPLATE_CREATE)
@@ -2175,7 +2427,23 @@ paths:
         (3) tài liệu chưa có workflow nào, hoặc workflow gần nhất là
         `rejected`/`cancelled` (gửi duyệt lại). Nếu workflow gần nhất đang
         `pending`/`approved`/`completed` thì trả 400.
+        [MỚI 2026-12-13, DEV-149 L2-05] (4) tài liệu có `workflowStatus` `approved`/`completed` thì trả 400
+        — kể cả giấy "Hoàn tất" KHÔNG có workflow nào (giấy sinh từ bảng kê / nhập bù đã ký), vì gửi lại sẽ
+        đưa trạng thái về `pending` và mở khoá sửa.
         Không giới hạn loại tài liệu.
+
+        [MỚI 2026-12-10, DEV-142] Gửi duyệt một GIẤY ĐỀ XUẤT (`category=PROPOSAL`)
+        cũng TỰ gửi duyệt mọi biên bản đang hoạt động của nó (`referenceTo`
+        trỏ tới giấy đó, chưa có quy trình đang chạy, chưa hoàn tất) với CÙNG
+        `templateId`, dưới quyền của chính người vừa gửi. Mỗi biên bản có
+        workflow RIÊNG. Lỗi ở một biên bản không làm hỏng việc gửi giấy đề
+        xuất (chỉ log). Biên bản tự gửi chưa duyệt được tới khi giấy đề xuất
+        duyệt xong — xem `POST /api/workflows/{id}/approve`.
+
+        [MỚI 2026-12-10, DEV-144 B3] Mẫu quy trình đã tắt (`isActive=false`) bị
+        từ chối với 400 (trước đây vẫn gửi được khi gọi API trực tiếp). Đường
+        TỰ gửi biên bản theo giấy đề xuất (DEV-142) dùng lại đúng quy trình
+        đang chạy của giấy đề xuất nên không bị ràng buộc này.
       requestBody:
         required: true
         content:
@@ -2209,11 +2477,15 @@ paths:
     get:
       tags: [Workflow]
       summary: Danh sách workflow đang chờ duyệt cho role của user hiện tại (permission WORKFLOW_VIEW)
+      description: >
+        [MỚI 2026-12-13, DEV-149 L2-01] Việc ở bước đặt `sameDepartment` (VD "Trưởng khoa duyệt") chỉ
+        hiện cho người CÙNG khoa/phòng với tài liệu; người chưa gán khoa không thấy việc loại này. Bước
+        liên khoa (Vật tư-TTB, Ban giám đốc...) hiện như cũ.
       parameters:
         - $ref: "#/components/parameters/PageParam"
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, default: 10 }
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
       responses:
         "200":
           description: OK
@@ -2275,7 +2547,15 @@ paths:
   /api/workflows/document/{documentId}:
     get:
       tags: [Workflow]
-      summary: Lấy workflow instance theo Document (permission WORKFLOW_VIEW)
+      summary: Lấy workflow instance theo Document (permission WORKFLOW_VIEW + được xem tài liệu)
+      description: >
+        [MỚI 2026-12-13, DEV-149 L2-03] Người gọi phải được xem tài liệu: ADMIN, có
+        `DOCUMENT_VIEW_ALL_DEPARTMENTS`, cùng khoa với tài liệu, hoặc role có mặt ở một bước LIÊN KHOA của
+        quy trình. Bước `sameDepartment` không mở đường xem cho khoa khác. Ngược lại 403 (trước đây chỉ cần
+        WORKFLOW_VIEW nên đọc được ghi chú duyệt/từ chối của giấy khoa khác).
+
+        [ĐỔI HỢP ĐỒNG 2026-12-14, DEV-154 L7-06] Giấy CHƯA có quy trình nào: trả **200 với `data: null`** (trước đây 404
+        "Document này chưa được submit workflow nào"). Quyền xem tài liệu vẫn được kiểm trước nên giấy khoa khác vẫn 403.
       parameters:
         - name: documentId
           in: path
@@ -2283,7 +2563,7 @@ paths:
           schema: { type: string, pattern: "^[0-9a-fA-F]{24}$" }
       responses:
         "200":
-          description: OK
+          description: OK (data = null khi giấy chưa có quy trình)
           content:
             application/json:
               schema:
@@ -2291,14 +2571,20 @@ paths:
                 properties:
                   success: { type: boolean }
                   message: { type: string }
-                  data: { $ref: "#/components/schemas/WorkflowInstance" }
+                  data:
+                    nullable: true
+                    allOf:
+                      - $ref: "#/components/schemas/WorkflowInstance"
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { $ref: "#/components/responses/NotFound" }
+        "403": { $ref: "#/components/responses/Forbidden" }
 
   /api/workflows/{id}:
     get:
       tags: [Workflow]
-      summary: Chi tiết workflow instance (permission WORKFLOW_VIEW)
+      summary: Chi tiết workflow instance (permission WORKFLOW_VIEW + được xem tài liệu)
+      description: >
+        [MỚI 2026-12-13, DEV-149 L2-03] Cùng quy tắc với `GET /api/workflows/document/{documentId}`: 403 nếu
+        người gọi không được xem tài liệu của quy trình.
       parameters: [{ $ref: "#/components/parameters/IdParam" }]
       responses:
         "200":
@@ -2312,6 +2598,7 @@ paths:
                   message: { type: string }
                   data: { $ref: "#/components/schemas/WorkflowInstance" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /api/workflows/{id}/approve:
@@ -2326,6 +2613,26 @@ paths:
         vẫn lưu ĐÚNG user ADMIN thực hiện; `step.comment` tự động gắn tiền
         tố `[ADMIN duyệt thay role "X"]` để audit trail minh bạch, phân
         biệt rõ với duyệt thường.
+
+        [MỚI 2026-12-10, DEV-142] BIÊN BẢN (`category=REPORT`) chỉ được duyệt
+        sau khi giấy đề xuất mà nó tham chiếu đã duyệt xong
+        (`workflowStatus` `approved`/`completed`); nếu chưa thì trả 400, kể
+        cả khi ADMIN duyệt thay. Lý do: duyệt biên bản CHECK_DAMAGE đóng
+        luồng sửa chữa của tài sản, chỉ chạy được khi tài sản đang bảo trì
+        (do giấy đề xuất duyệt xong đặt). Từ chối (`/reject`) biên bản
+        không bị chặn. Giấy đề xuất bị từ chối/huỷ thì quy trình của các
+        biên bản chưa có bước nào được duyệt tự chuyển `cancelled`; giấy đề
+        xuất gửi lại thì biên bản tự gửi lại. Hộp thư `/api/workflows/pending`
+        không liệt kê biên bản chưa duyệt được.
+
+        [MỚI 2026-12-13, DEV-149 L2-01] Bước đặt `sameDepartment` (VD "Trưởng khoa duyệt"): ngoài role, người
+        duyệt/từ chối phải CÙNG khoa/phòng với tài liệu, nếu không 403 (người chưa gán khoa cũng 403). ADMIN vẫn
+        duyệt/từ chối thay. Mẫu cũ không có cờ giữ hành vi cũ.
+
+        [MỚI 2026-12-10, DEV-144 B2] Hai người cùng role bấm Duyệt/Từ chối
+        ĐỒNG THỜI trên một quy trình: chỉ một người thành công, người còn lại
+        nhận 409 ("Quy trình vừa được người khác xử lý") — trước đây cả hai
+        đều thành công và bước cuối đồng bộ tài sản + gửi thông báo 2 lần.
       parameters: [{ $ref: "#/components/parameters/IdParam" }]
       requestBody:
         content:
@@ -2437,7 +2744,7 @@ paths:
         - $ref: "#/components/parameters/PageParam"
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, default: 10 }
+          schema: { type: integer, minimum: 1, maximum: 200, default: 10 }
         - $ref: "#/components/parameters/KeywordParam"
         - name: department
           in: query
@@ -2451,7 +2758,7 @@ paths:
           schema: { $ref: "#/components/schemas/AssetStatus" }
         - name: sortBy
           in: query
-          schema: { type: string, default: createdAt }
+          schema: { type: string, enum: [createdAt, updatedAt, name, assetCode, status, purchaseDate, purchasePrice, warrantyExpiredAt], default: createdAt }
         - $ref: "#/components/parameters/OrderParam"
       responses:
         "200":
@@ -2882,7 +3189,7 @@ paths:
         - $ref: "#/components/parameters/PageParam"
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, default: 20 }
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
       responses:
         "200":
           description: OK
@@ -3196,6 +3503,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Kế hoạch vừa được người khác hoàn tất hoặc huỷ (DEV-152) — tải lại
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   /api/it-assets/maintenance-plans/{id}/cancel:
     patch:
@@ -3227,6 +3539,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Kế hoạch vừa được người khác hoàn tất hoặc huỷ (DEV-152) — tải lại
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   # ================= INVENTORY (Roadmap B3, 2026-09-15) =================
 
@@ -3260,7 +3577,7 @@ paths:
         - $ref: "#/components/parameters/PageParam"
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, default: 10 }
+          schema: { type: integer, minimum: 1, maximum: 500, default: 10 }
         - $ref: "#/components/parameters/KeywordParam"
         - name: isActive
           in: query
@@ -3844,7 +4161,7 @@ paths:
         - $ref: "#/components/parameters/PageParam"
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, default: 10 }
+          schema: { type: integer, minimum: 1, maximum: 200, default: 10 }
         - $ref: "#/components/parameters/KeywordParam"
         - name: department
           in: query
@@ -3858,7 +4175,7 @@ paths:
           schema: { $ref: "#/components/schemas/AssetStatus" }
         - name: sortBy
           in: query
-          schema: { type: string, default: createdAt }
+          schema: { type: string, enum: [createdAt, updatedAt, name, assetCode, status, purchaseDate, purchasePrice, warrantyExpiredAt], default: createdAt }
         - $ref: "#/components/parameters/OrderParam"
       responses:
         "200":
@@ -4289,7 +4606,7 @@ paths:
         - $ref: "#/components/parameters/PageParam"
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, default: 20 }
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
       responses:
         "200":
           description: OK
@@ -5208,6 +5525,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Kế hoạch vừa được người khác hoàn tất hoặc huỷ (DEV-152) — tải lại
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   /api/medical-assets/maintenance-plans/{id}/cancel:
     patch:
@@ -5239,6 +5561,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Kế hoạch vừa được người khác hoàn tất hoặc huỷ (DEV-152) — tải lại
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   # ================= INVENTORY (Roadmap B3, 2026-09-15) =================
 
@@ -5591,8 +5918,8 @@ paths:
                 unit: { type: string, minLength: 1, description: "Đơn vị tính: cái, hộp, gói..." }
                 category: { type: string, pattern: "^[0-9a-fA-F]{24}$", description: "ID nhóm vật tư (ConsumableCategory) — tuỳ chọn." }
                 department: { type: string, pattern: "^[0-9a-fA-F]{24}$" }
-                minStockThreshold: { type: number, minimum: 0, default: 0 }
-                initialQuantity: { type: number, minimum: 0, default: 0 }
+                minStockThreshold: { type: integer, minimum: 0, default: 0, description: "Số nguyên. Chỉ khi > 0 thì cron mới gửi cảnh báo tồn kho thấp (DEV-153)." }
+                initialQuantity: { type: integer, minimum: 0, default: 0, description: "Số nguyên (DEV-153) — số lẻ bị từ chối 400." }
       responses:
         "201":
           description: Tạo thành công
@@ -5739,9 +6066,9 @@ paths:
               properties:
                 name: { type: string, minLength: 1 }
                 unit: { type: string, minLength: 1 }
-                category: { type: string, pattern: "^[0-9a-fA-F]{24}$", description: "ID nhóm vật tư (ConsumableCategory)." }
-                minStockThreshold: { type: number, minimum: 0 }
-                isActive: { type: boolean }
+                category: { type: string, nullable: true, description: "ID nhóm vật tư (ConsumableCategory). `null` hoặc `\"\"` = bỏ nhóm của vật tư (DEV-153)." }
+                minStockThreshold: { type: integer, minimum: 0 }
+                isActive: { type: boolean, description: "Khôi phục (false → true) bị 400 nếu nhóm của vật tư đã bị xoá — khôi phục nhóm hoặc đổi nhóm trước (DEV-153)." }
       responses:
         "200":
           description: Cập nhật thành công
@@ -5779,7 +6106,7 @@ paths:
               required: [type, quantity]
               properties:
                 type: { type: string, enum: [IN, OUT] }
-                quantity: { type: number, exclusiveMinimum: 0 }
+                quantity: { type: integer, minimum: 1, description: "Số nguyên (DEV-153) — 0,5 / 1,5 bị từ chối 400." }
                 reason: { type: string }
       responses:
         "201":
@@ -6177,7 +6504,7 @@ paths:
         Đọc 2 sheet, đối chiếu tổng với "Tổng cộng ghi trên PDF", gán khoa theo tên gọi khác (Department.aliases),
         chia đều tiền dòng nhiều phòng, phân nhóm, trả lỗi (chặn lưu) và cảnh báo từng dòng. Có `vendorId` thì
         thêm cảnh báo đơn giá lệch lần trước và báo `existing` (bảng kê cùng tháng đang có: DRAFT sẽ bị ghi đè,
-        CONFIRMED sẽ bị chặn).
+        CONFIRMED sẽ bị chặn; [DEV-151] kèm `linkCount` — DRAFT đã có liên kết đối chiếu cũng bị chặn).
       requestBody:
         required: true
         content:
@@ -6210,7 +6537,9 @@ paths:
       description: >
         Máy chủ đọc lại file (không nhận dòng dữ liệu từ trình duyệt). Còn lỗi → 400 kèm `details` (tối đa 20 lỗi).
         Chưa có tháng này → 201 tạo mới; đang là nháp → 200 ghi đè (thay toàn bộ dòng; từ DEV-133 KHÔNG còn lưu bản cũ
-        vào lịch sử phiên bản); đã xác nhận → 409. File gốc lưu thành bản ghi Upload, trỏ từ `SupplierStatement.sourceFile`.
+        vào lịch sử phiên bản); đã xác nhận → 409. [DEV-151, 2026-12-13] Bản nháp đang có liên kết đối chiếu (SupplierStatementMatch)
+        cũng → 409 (nhập đè xoá hết liên kết + chỉnh sửa tay; muốn làm lại phải xoá nháp rồi nhập lại). Ghi nhật ký
+        `STATEMENT_IMPORT`. File gốc lưu thành bản ghi Upload, trỏ từ `SupplierStatement.sourceFile`.
         Bảng kê thuộc Phòng KHTH-VTTBYT, mã tiền tố BK.
       requestBody:
         required: true
@@ -6416,6 +6745,7 @@ paths:
       tags: [Supplier Statements]
       summary: Kết quả đối chiếu tháng — tổng theo khoa + nhóm phần dòng ↔ giấy (permission SUPPLIER_STATEMENT_RECONCILE)
       description: >
+        [DEV-151] Chỉ giấy ĐÃ DUYỆT / HOÀN TẤT (`approved`/`completed`) được tính; giấy chờ duyệt, bị từ chối, đã huỷ bị bỏ qua.
         Phần = dòng × khoa. Loại giấy cần: sạc mực ↔ PROPOSE_INK, linh kiện máy in ↔ CONFIRM_STATUS, "Sửa…" ↔
         PROPOSE_REPAIR, linh kiện máy tính/ngoại vi ↔ CHECK_DAMAGE, còn lại ↔ PROPOSE_PROCUREMENT. Liên kết đã lưu
         (GENERATED / MANUAL / AUTO) giữ nguyên; khi chưa chốt, phần còn lại được máy gợi ý (origin SUGGESTED, không ghi
@@ -6467,9 +6797,9 @@ paths:
       summary: Sửa tay cặp ghép (permission SUPPLIER_STATEMENT_RECONCILE)
       description: >
         Mỗi phần tử: `documents: [id…]` = ghép tay (origin MANUAL); `[]` = xác nhận phần dòng không có giấy (không
-        gợi ý nữa); `null` = bỏ liên kết đã lưu để máy gợi ý lại. Giấy phải còn hoạt động, là giấy đề xuất / biên bản
-        thuộc đối chiếu, CÙNG KHOA với phần dòng (400), chưa ghép ở bảng kê khác còn hoạt động (409). Bảng kê chưa xác
-        nhận hoặc đối chiếu đã chốt → 409. Trả kết quả đối chiếu mới.
+        gợi ý nữa); `null` = bỏ liên kết đã lưu để máy gợi ý lại. Giấy phải còn hoạt động, ĐÃ DUYỆT hoặc HOÀN TẤT
+        (`approved`/`completed`; chờ duyệt / bị từ chối / đã huỷ → 400), là giấy đề xuất / biên bản thuộc đối chiếu, CÙNG KHOA với phần dòng (400), chưa ghép ở bảng kê khác còn hoạt động (409). Bảng kê chưa xác
+        nhận hoặc đối chiếu đã chốt → 409. Ghi nhật ký `STATEMENT_RECONCILE_UPDATE`. Trả kết quả đối chiếu mới.
       parameters:
         - $ref: "#/components/parameters/IdParam"
       requestBody:
@@ -6506,7 +6836,7 @@ paths:
     post:
       tags: [Supplier Statements]
       summary: Chốt đối chiếu tháng — lưu gợi ý đang hiện thành AUTO + khoá sửa (permission SUPPLIER_STATEMENT_RECONCILE)
-      description: Bảng kê chưa xác nhận / đã chốt → 409. Đã chốt thì không huỷ xác nhận bảng kê được (409).
+      description: Bảng kê chưa xác nhận / đã chốt → 409. Đã chốt thì không huỷ xác nhận bảng kê được (409). Ghi nhật ký `STATEMENT_RECONCILE_LOCK`.
       parameters:
         - $ref: "#/components/parameters/IdParam"
       requestBody:
@@ -6571,6 +6901,11 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: Trùng tên (không phân biệt hoa/thường) hoặc trùng mã số thuế với nhà cung cấp khác — kể cả nhà cung cấp đã ngừng hợp tác (DEV-153)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
     get:
       tags: [Vendors]
       summary: Danh sách nhà cung cấp, phân trang (permission VENDOR_VIEW)
@@ -6668,7 +7003,10 @@ paths:
     put:
       tags: [Vendors]
       summary: Sửa thông tin nhà cung cấp (permission VENDOR_UPDATE)
-      description: Bao gồm bật/tắt `isActive` (ngừng hợp tác) — không tách permission riêng.
+      description: >
+        Bao gồm bật/tắt `isActive` (ngừng hợp tác) — không tách permission riêng.
+        Ngừng hợp tác khi nhà cung cấp còn hợp đồng ĐANG HIỆU LỰC (status active, chưa quá ngày kết thúc) → 409: phải huỷ các hợp đồng đó trước
+        (DEV-153). Sửa tên/mã số thuế trùng nhà cung cấp khác → 409. Gửi `""` ở các trường chữ để xoá giá trị.
       parameters: [{ $ref: "#/components/parameters/IdParam" }]
       requestBody:
         content:
@@ -6698,6 +7036,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Trùng tên/mã số thuế với nhà cung cấp khác, hoặc ngừng hợp tác khi còn hợp đồng đang hiệu lực
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   # ================= CONTRACTS (Roadmap B4, 2026-09-16) =================
   /api/contracts:
@@ -6919,6 +7262,8 @@ paths:
         Không cho sửa hợp đồng đã "cancelled" — giữ nguyên làm lịch sử. Không
         có field `vendor`/`status` trong request — đổi NCC là ký hợp đồng
         mới, đổi trạng thái chỉ qua `/cancel`.
+        DEV-153: chỉ kiểm tài sản MỚI thêm vào `assets` (tài sản đã nằm trong hợp đồng rồi bị xoá mềm không chặn việc sửa), danh sách tài sản được
+        khử trùng, ngày kết thúc phải sau ngày bắt đầu (so cả với giá trị đã lưu). Sửa/huỷ/khôi phục đồng thời → bên đến sau nhận 409.
       parameters: [{ $ref: "#/components/parameters/IdParam" }]
       requestBody:
         content:
@@ -6946,13 +7291,18 @@ paths:
                   message: { type: string }
                   data: { $ref: "#/components/schemas/Contract" }
         "400":
-          description: ID không hợp lệ, hợp đồng đã cancelled, hoặc có asset không hợp lệ trong danh sách mới
+          description: ID không hợp lệ, hợp đồng đã cancelled, có asset mới thêm không hợp lệ (nêu rõ mã - tên), hoặc ngày kết thúc không sau ngày bắt đầu
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Hợp đồng vừa được người khác cập nhật (sửa/huỷ đồng thời) — tải lại rồi thử lại
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   /api/contracts/{id}/cancel:
     patch:
@@ -7035,6 +7385,10 @@ paths:
     get:
       tags: [Dashboard]
       summary: Thống kê theo 1 khoa/phòng ban (permission DASHBOARD_READ)
+      description: >
+        [ĐỔI 2026-12-14, DEV-154 L7-01] Khoa KHÁC khoa của người gọi chỉ dành cho ADMIN và người có
+        `DASHBOARD_VIEW_ALL_DEPARTMENTS` (BAN_GIAM_DOC, PHONG_VAT_TU_TTB); người còn lại gọi khoa khác → 403
+        (trước đây 200 kèm toàn bộ nội dung giấy tờ khoa đó).
       parameters:
         - name: departmentId
           in: path
@@ -7464,6 +7818,10 @@ paths:
         Tính TOÀN BỘ bước đang "pending" và đã vượt `slaDays` (KHÁC cron
         alert — không lọc theo đã nhắc/escalate hay chưa, luôn phản ánh
         trạng thái THỰC TẾ hiện tại). Sắp xếp quá hạn NHIỀU NHẤT lên đầu.
+
+        [ĐỔI 2026-12-14, DEV-154] (L7-01) ADMIN và người có `DASHBOARD_VIEW_ALL_DEPARTMENTS` (BAN_GIAM_DOC,
+        PHONG_VAT_TU_TTB) thấy mọi khoa; người còn lại chỉ thấy tài liệu thuộc khoa của mình (không có khoa → rỗng).
+        (L7-05) Biên bản còn bị giấy đề xuất chặn chưa tới lượt duyệt nên không được tính là trễ hạn.
       parameters:
         - $ref: "#/components/parameters/PageParam"
         - $ref: "#/components/parameters/LimitParam"
@@ -7788,6 +8146,29 @@ paths:
         route CÓ `authorizePermission("DOCUMENT_EXCEL_IMPORT")`
         (`excel.route.ts`), xác nhận trực tiếp. Dùng `?dryRun=true` để xem
         trước, không ghi DB.
+
+        [SỬA 2026-12-10, DEV-144 B7] Dòng trùng giấy đã có (cùng loại + khoa +
+        tiêu đề + ngày + tên thiết bị) CHỈ cập nhật khi giấy đó còn là BẢN
+        NHÁP. Giấy đã ẩn/xoá, đã duyệt/hoàn tất, hoặc đang trong quy trình
+        duyệt thì dòng bị BỎ QUA: không ghi đè, không tạo bản trùng, và được
+        báo trong `errors` với nội dung "Bỏ qua dòng: …" (không vào
+        `preview`). Giấy nhiều thiết bị chỉ thay đúng dòng trùng tên thiết
+        bị rồi tính lại tổng. Trước đây nhánh "cập nhật" báo thành công
+        nhưng KHÔNG lưu gì (`meta` là kiểu Mixed, thiếu `markModified`).
+        Biên bản đã xoá mềm không còn chặn việc tạo biên bản mới.
+
+        [SỬA 2026-12-13, DEV-150 — đợt 3 rà soát] (1) Ngày đề xuất là NGÀY LỊCH:
+        ô kiểu ngày, số serial Excel hay chuỗi `dd/mm/yyyy` (có hoặc không có
+        số 0 đứng đầu) đều ra cùng một thời điểm là 07:00 giờ VN của ngày đó
+        (trước đây số serial bị lệch về 23:53 ngày hôm trước). Ngày không có
+        thật (31/02) bị báo lỗi dòng. (2) Dò giấy trùng theo NGÀY giờ VN (không
+        theo đúng thời điểm) nên dòng Excel cập nhật được giấy lập trên web
+        cùng ngày. (3) Người nhập không phải ADMIN và không có
+        `DOCUMENT_CREATE_ALL_DEPARTMENTS` chỉ nhập được cho khoa của mình;
+        dòng khoa khác bị báo trong `errors` ("Bạn không có quyền nhập giấy
+        cho khoa: …"), không ghi. (4) Nhánh cập nhật lưu bản cũ vào lịch sử
+        phiên bản và ghi `updatedBy`. Role được cấp quyền nhập/xuất Excel
+        giấy tờ: ADMIN và IT (seed `scripts/seed-it-excel-permissions.ts`).
       parameters:
         - name: dryRun
           in: query
@@ -8065,6 +8446,9 @@ paths:
         DEV-007/IMP-010: chỉ chủ sở hữu (`uploadedBy`) hoặc ADMIN mới xoá
         được (đóng IDOR trước đây — mọi user có permission đều xoá được
         file người khác).
+
+        [ĐỔI 2026-12-14, DEV-154 L7-04] File đang được dùng (`isUsed`: file gốc bảng kê, giấy chứng nhận hiệu chuẩn,
+        bản quyền phần mềm) → **409**, không xoá được. File đã xoá → **404** (trước đây xoá lần 2 vẫn 200).
       parameters: [{ $ref: "#/components/parameters/IdParam" }]
       responses:
         "200":
@@ -8081,7 +8465,12 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
         "404":
-          description: Không tìm thấy file
+          description: Không tìm thấy file (hoặc file đã xoá)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "409":
+          description: File đang được dùng ở module khác (`isUsed`) nên không xoá được
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -9159,6 +9548,37 @@ components:
                   id: { type: string }
                   message: { type: string }
 
+    SignatureItem:
+      type: object
+      description: "[DEV-145] Một chữ ký trong thư viện (không kèm ảnh)."
+      properties:
+        _id: { type: string }
+        department: { description: "Khoa/phòng (populate {_id,name,code,shortName} ở danh sách)." }
+        role: { type: string, enum: [KHTH, HEAD, PREPARER] }
+        roleLabel: { type: string, nullable: true }
+        signerName: { type: string }
+        width: { type: integer }
+        height: { type: integer }
+        imageBytes: { type: integer }
+        sourceFile: { type: string, nullable: true }
+        sourcePage: { type: integer, nullable: true }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    SelectableSignature:
+      type: object
+      description: "[DEV-145] Chữ ký chọn được cho một ô ký, kèm ảnh data URI để xem trước."
+      properties:
+        _id: { type: string }
+        slot: { type: string, enum: [khth, head, preparer] }
+        role: { type: string, enum: [KHTH, HEAD, PREPARER] }
+        signerName: { type: string }
+        roleLabel: { type: string, nullable: true }
+        width: { type: integer }
+        height: { type: integer }
+        imageDataUri: { type: string }
+
     PaperModel:
       type: object
       description: "[DEV-126] Mô hình bản giấy theo mẫu giấy của bệnh viện (dùng chung cho PDF và trang web)."
@@ -9200,6 +9620,22 @@ components:
                     description: "Chuỗi đang in (\"\" khi còn dòng chấm); với participant là {salutation, fullName, position}."
         signers: { type: array, items: { type: string }, description: "Nhãn khối ký; chuỗi rỗng = ô trống." }
         signersBold: { type: boolean }
+        signerSlots:
+          type: array
+          description: "[DEV-145/146] Giấy đề xuất (khth | head | preparer) và biên bản (preparer = Người sử dụng, khth = Người kiểm tra). Song song với `signers`: ô ký chọn được chữ ký trong thư viện; null = ô không chọn được."
+          items: { type: string, enum: [khth, head, preparer], nullable: true }
+        signatures:
+          type: array
+          description: "[DEV-145] Song song với `signers`: ảnh chữ ký đã gắn ở ô đó (`null` = chưa gắn). PDF nhúng đúng ảnh này."
+          items:
+            nullable: true
+            type: object
+            properties:
+              signatureId: { type: string }
+              signerName: { type: string }
+              width: { type: integer }
+              height: { type: integer }
+              dataUri: { type: string }
 
     DocumentPaperResponse:
       type: object
@@ -9440,6 +9876,7 @@ components:
             id: { type: string }
             documentCode: { type: string }
             status: { type: string, enum: [DRAFT, CONFIRMED] }
+            linkCount: { type: integer, description: "[DEV-151] Số liên kết đối chiếu của bản cũ; > 0 thì nhập đè bị chặn (409)" }
     Document:
       type: object
       properties:
@@ -9691,6 +10128,11 @@ components:
         stepOrder: { type: integer }
         name: { type: string }
         role: { type: string, description: "Tên Role phải khớp step" }
+        sameDepartment:
+          type: boolean
+          description: >-
+            (DEV-149) true = chỉ người CÙNG khoa/phòng với tài liệu mới duyệt/từ chối bước này (ADMIN vẫn duyệt
+            thay). Dùng cho "Trưởng khoa duyệt". Mặc định false (role liên khoa).
         slaDays:
           type: integer
           nullable: true
@@ -9727,6 +10169,7 @@ components:
               name: { type: string, minLength: 1 }
               role: { type: string, minLength: 1 }
               slaDays: { type: integer, minimum: 1, nullable: true }
+              sameDepartment: { type: boolean, description: "(DEV-149) chỉ người cùng khoa với tài liệu duyệt được; ADMIN duyệt thay." }
         isActive: { type: boolean }
 
     WorkflowInstanceStep:
@@ -9735,6 +10178,7 @@ components:
         stepOrder: { type: integer }
         name: { type: string }
         role: { type: string }
+        sameDepartment: { type: boolean, description: "(DEV-149) copy từ mẫu lúc gửi duyệt." }
         approvedBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
         status: { type: string, enum: [pending, approved, rejected, cancelled] }
         comment: { type: string, nullable: true }
@@ -9884,23 +10328,26 @@ components:
     UpdateAssetRequest:
       type: object
       description: >
-        CHỦ Ý không cho sửa status/assignedTo/department qua route này —
-        phải qua endpoint assign/transfer/return riêng.
+        CHỦ Ý không cho sửa status/assignedTo/department/isActive qua route này —
+        phải qua endpoint assign/transfer/return/xoá/khôi phục riêng.
+        [DEV-152] Các trường mô tả (serialNumber, model, manufacturer, location,
+        purchaseDate, purchasePrice, warrantyExpiredAt, supplier) nhận `null`
+        hoặc chuỗi rỗng = XOÁ giá trị đã lưu. 400 nếu hạn bảo hành trước ngày
+        mua, ngày mua ở tương lai (chừa 1 ngày), hoặc giá mua > 1.000 tỷ.
       properties:
         category: { $ref: "#/components/schemas/ObjectIdRef" }
         name: { type: string, minLength: 1 }
-        serialNumber: { type: string }
-        model: { type: string }
-        manufacturer: { type: string }
-        location: { type: string }
-        purchaseDate: { type: string, format: date }
-        purchasePrice: { type: number, minimum: 0 }
-        warrantyExpiredAt: { type: string, format: date }
-        supplier: { type: string }
+        serialNumber: { type: string, nullable: true }
+        model: { type: string, nullable: true }
+        manufacturer: { type: string, nullable: true }
+        location: { type: string, nullable: true }
+        purchaseDate: { type: string, format: date, nullable: true }
+        purchasePrice: { type: number, minimum: 0, maximum: 1000000000000, nullable: true }
+        warrantyExpiredAt: { type: string, format: date, nullable: true }
+        supplier: { type: string, nullable: true }
         specs:
           type: object
           additionalProperties: true
-        isActive: { type: boolean }
 
     AssetCategory:
       type: object
@@ -9969,7 +10416,6 @@ components:
             chỉ được khi nhánh (gồm con cháu, kể cả đã xoá mềm) không còn tài sản
             nào (kể cả đã xoá mềm) — còn → 400.
         defaultWarrantyMonths: { type: integer, minimum: 0 }
-        isActive: { type: boolean }
         assetType:
           type: string
           enum: [IT, MEDICAL]
@@ -10206,8 +10652,8 @@ components:
         `licenseExpiredAt` đổi (xem mô tả `MedicalDeviceProfile`).
       properties:
         deviceClass: { $ref: "#/components/schemas/MedicalDeviceClass" }
-        registrationNumber: { type: string }
-        licenseExpiredAt: { type: string, format: date }
+        registrationNumber: { type: string, nullable: true, description: "[DEV-152] null hoặc chuỗi rỗng = xoá giá trị đã lưu." }
+        licenseExpiredAt: { type: string, format: date, nullable: true, description: "[DEV-152] null hoặc chuỗi rỗng = xoá giá trị đã lưu." }
         requiresCalibration: { type: boolean }
         calibrationIntervalMonths: { type: integer, minimum: 1 }
         operatorCertificateRequired: { type: boolean }
@@ -10494,7 +10940,10 @@ components:
       type: object
       properties:
         name: { type: string, minLength: 1 }
-        parentCategory: { $ref: "#/components/schemas/ObjectIdRef" }
+        parentCategory:
+          type: string
+          nullable: true
+          description: "ID nhóm cha. `null` hoặc `\"\"` = đưa về nhóm gốc. 400 nếu chọn chính nó hoặc nhóm con/cháu của nó (chặn vòng cha–con, DEV-153)."
 
     ConsumableRequestItem:
       type: object
@@ -10509,8 +10958,8 @@ components:
                 _id: { $ref: "#/components/schemas/ObjectIdRef" }
                 name: { type: string }
                 unit: { type: string }
-        quantity: { type: number, minimum: 0.01 }
-        unitPrice: { type: number, minimum: 0 }
+        quantity: { type: integer, minimum: 1, description: "Số nguyên (DEV-153). Một vật tư chỉ được xuất hiện ở MỘT dòng trong đề xuất (trùng → 400)." }
+        unitPrice: { type: number, minimum: 0, description: "Tiền thành tiền được làm tròn 2 chữ số thập phân." }
         totalPrice: { type: number, minimum: 0, description: "TÍNH SẴN ở backend = quantity * unitPrice." }
 
     ConsumableRequest:
@@ -10727,6 +11176,8 @@ components:
         ngắn hạn kiểm định kế tiếp) và phải SAU `calibratedAt`.
         `calibratedAt` cũng phải mới hơn lần kiểm định gần nhất đã ghi nhận
         cho thiết bị này (409 nếu không thoả).
+        [DEV-152] `calibratedAt` không được ở tương lai (chừa 1 ngày bù múi giờ) — 400.
+        Hiện chưa có route sửa/xoá bản ghi kiểm định.
       properties:
         calibratedAt: { type: string, format: date-time }
         calibratedBy:
@@ -10915,7 +11366,7 @@ components:
       type: object
       properties:
         # [SỬA — FE-15] thiếu 2 field `dryRun`/`totalRows` dù response thật
-        # (`importDocumentsExcel`, excel.service.ts) LUÔN trả đủ, cùng shape
+        # (`importDocumentsExcel`, excelImport.service.ts) LUÔN trả đủ, cùng shape
         # với `ImportAssetsResult` ở trên (2 domain dùng chung 1 cấu trúc).
         dryRun: { type: boolean }
         created: { type: integer }
@@ -10976,6 +11427,23 @@ components:
             - DELETE
             - REGISTER
             - ASSIGN_ROLE
+            - ENABLE_2FA
+            - DISABLE_2FA
+            - RESET_2FA
+            - REVOKE_SESSION
+            - SIGNATURE_UPLOAD
+            - SIGNATURE_UPDATE
+            - SIGNATURE_DELETE
+            - SIGNATURE_ATTACH
+            # [DEV-151] Bảng kê công nợ + đối chiếu
+            - STATEMENT_IMPORT
+            - STATEMENT_CONFIRM
+            - STATEMENT_UNCONFIRM
+            - STATEMENT_DELETE
+            - STATEMENT_LINE_UPDATE
+            - STATEMENT_RECONCILE_UPDATE
+            - STATEMENT_RECONCILE_LOCK
+            - STATEMENT_RECONCILE_UNLOCK
         performedBy:
           oneOf:
             - $ref: "#/components/schemas/ObjectIdRef"

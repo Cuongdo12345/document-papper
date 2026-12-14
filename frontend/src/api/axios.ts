@@ -2,6 +2,7 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { env } from "@/config/env";
 import { getAccessToken, useAuthStore } from "@/stores/authStore";
 import { tokenStorage } from "@/utils/tokenStorage";
+import { isRefreshRejected } from "@/utils/isRefreshRejected";
 import type { RefreshTokenResponseData } from "@/types/auth.types";
 
 /**
@@ -61,9 +62,11 @@ export async function refreshAccessToken(): Promise<string> {
   }
   // Dùng axios gốc (KHÔNG dùng axiosInstance) để tránh đệ quy qua interceptor
   // này lần nữa khi tự gọi /refresh-token.
+  // DEV-148 (L1-10): có timeout — trước đây request refresh treo thì mọi request đang chờ 401 treo theo.
   const response = await axios.post<RefreshTokenResponseData>(
     `${env.apiBaseUrl}/auths/refresh-token`,
     { refreshToken },
+    { timeout: 15_000 },
   );
   const { accessToken } = response.data;
   useAuthStore.getState().setAccessToken(accessToken);
@@ -76,12 +79,6 @@ axiosInstance.interceptors.response.use(
     const originalRequest = error.config as RetryableRequestConfig | undefined;
 
     if (error.response?.status !== 401 || !originalRequest || originalRequest._retry) {
-      return Promise.reject(error);
-    }
-
-    // Chính request /refresh-token thất bại (401) -> logout ngay, không thử refresh lại.
-    if (originalRequest.url?.includes("/auths/refresh-token")) {
-      performLogout();
       return Promise.reject(error);
     }
 
@@ -107,7 +104,9 @@ axiosInstance.interceptors.response.use(
       originalRequest.headers.set("Authorization", `Bearer ${newAccessToken}`);
       return axiosInstance(originalRequest);
     } catch (refreshError) {
-      performLogout();
+      // DEV-148 (L1-10): chỉ đăng xuất khi server TỪ CHỐI refresh token (có response 4xx) hoặc
+      // không còn refresh token. Lỗi mạng/timeout/5xx là lỗi tạm — giữ phiên, báo lỗi cho request.
+      if (isRefreshRejected(refreshError)) performLogout();
       return Promise.reject(refreshError);
     }
   },

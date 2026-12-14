@@ -127,8 +127,10 @@ const DocumentSchema = new Schema<IDocument>(
       },
     ],
 
-    createdAt: { type: Date, default: Date.now() },
-    updatedAt: { type: Date, default: Date.now() },
+    // DEV-149 (L2-06): truyền HÀM `Date.now` (không gọi `Date.now()`) — gọi sẵn thì giá trị mặc định chỉ tính MỘT lần lúc nạp model,
+    // nên mọi giấy tạo không kèm `createdAt` đều nhận giờ khởi động server (lệch phút → giờ so với giờ tạo thật).
+    createdAt: { type: Date, default: Date.now },
+    updatedAt: { type: Date, default: Date.now },
   },
   { timestamps: true },
 );

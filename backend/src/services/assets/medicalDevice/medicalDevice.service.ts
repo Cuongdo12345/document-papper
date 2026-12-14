@@ -169,6 +169,14 @@ export const updateMedicalDeviceProfileService = async (
     );
   }
 
+  // DEV-152 (L5-10): `null` (client gửi "" hoặc null) = xoá giá trị đã nhập -> bỏ trường khỏi hồ sơ.
+  for (const key of ["registrationNumber", "licenseExpiredAt"] as const) {
+    if (safePayload[key] === null) {
+      profile.set(key, undefined);
+      delete safePayload[key];
+    }
+  }
+
   Object.assign(profile, safePayload);
   profile.updatedBy = userId;
   await profile.save();

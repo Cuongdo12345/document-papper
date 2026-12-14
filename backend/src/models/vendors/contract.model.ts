@@ -33,7 +33,8 @@ const ContractSchema = new Schema<IContract>(
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
     updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
-  { timestamps: true },
+  // DEV-153 (L6-04): huỷ/khôi phục/sửa cùng lúc — bên đến sau nhận VersionError (409) thay vì đè lý do/người huỷ của bên trước.
+  { timestamps: true, optimisticConcurrency: true },
 );
 
 // Danh sách theo vendor (trang chi tiết NCC), mới nhất trước.

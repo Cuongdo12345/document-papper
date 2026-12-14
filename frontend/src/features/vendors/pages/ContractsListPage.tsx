@@ -93,7 +93,7 @@ export function ContractsListPage() {
       header: "Tên hợp đồng",
       wrap: true,
       render: (row) => (
-        <Link to={`/app/contracts/${row._id}`} className="font-medium text-primary hover:underline">
+        <Link to={`/app/contracts/${row._id}`} className="font-medium text-primary link-hover">
           {row.title}
         </Link>
       ),

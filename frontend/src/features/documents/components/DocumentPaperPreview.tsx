@@ -88,13 +88,27 @@ export function DocumentPaperPreview({ paper, children }: { paper: PaperModel; c
       </div>
 
       <div className="mt-10 flex">
-        {paper.signers.map((s, i) => (
-          <p key={i} className={`flex-1 text-center ${paper.signersBold ? "font-bold" : ""}`}>
-            {s}
-          </p>
-        ))}
+        {paper.signers.map((s, i) => {
+          const signature = paper.signatures?.[i];
+          return (
+            <div key={i} className="flex-1 text-center">
+              <p className={paper.signersBold ? "font-bold" : ""}>{s}</p>
+              {signature && (
+                // Chữ ký đã chọn từ thư viện (DEV-145/FE-72): ảnh PNG nền trong suốt, in ngay dưới nhãn như trên PDF.
+                <img
+                  src={signature.dataUri}
+                  alt={`Chữ ký: ${signature.signerName}`}
+                  data-testid={`paper-signature-${paper.signerSlots?.[i] ?? i}`}
+                  className="mx-auto mt-1 max-h-[90px] max-w-[150px] object-contain"
+                />
+              )}
+            </div>
+          );
+        })}
       </div>
-      <p className="mt-16 text-center text-xs italic text-neutral-500">(Khoảng trống để ký tên và đóng dấu khi in)</p>
+      {!paper.signatures?.some(Boolean) && (
+        <p className="mt-16 text-center text-xs italic text-neutral-500">(Khoảng trống để ký tên và đóng dấu khi in)</p>
+      )}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { PERMISSIONS } from "@/constants/permissions";
 import { parseApiError } from "@/utils/parseApiError";
 
 /** FE-09 — `GET /dashboard/admin-summary`, CHỈ render cho ADMIN (caller tự gate `enabled`/hiển thị). */
-export function AdminSummarySection({ enabled }: { enabled: boolean }) {
+export function AdminSummarySection({ enabled, onSelectDepartment }: { enabled: boolean; onSelectDepartment?: (departmentId: string) => void }) {
   const query = useAdminDashboardSummary(enabled);
   const { hasPermission } = usePermission();
 
@@ -40,8 +40,8 @@ export function AdminSummarySection({ enabled }: { enabled: boolean }) {
       // `group` đổi giá trị tự chèn divider đúng ranh giới này.
       kpiCards={[
         { label: "Tổng tài liệu", value: d.totalDocuments, icon: FileText, tone: "primary", to: docLink(), trendOf: "total" },
-        { label: "Đề xuất", value: d.totalProposals, icon: ClipboardList, tone: "info", group: "documents", to: docLink("PROPOSAL"), trendOf: "proposals" },
-        { label: "Báo cáo", value: d.totalReports, icon: FileBarChart, tone: "success", group: "documents", to: docLink("REPORT"), trendOf: "reports" },
+        { label: "Đề xuất", value: d.totalProposals, icon: ClipboardList, tone: "primary", group: "documents", to: docLink("PROPOSAL"), trendOf: "proposals" },
+        { label: "Báo cáo", value: d.totalReports, icon: FileBarChart, tone: "chart", group: "documents", to: docLink("REPORT"), trendOf: "reports" },
         {
           label: "Khoa/Phòng",
           value: d.totalDepartments,
@@ -71,6 +71,7 @@ export function AdminSummarySection({ enabled }: { enabled: boolean }) {
             <div className="max-h-[26rem] overflow-y-auto pr-1">
               <RankedBarList
                 label="Số tài liệu theo khoa/phòng"
+                onSelect={onSelectDepartment}
                 items={departments.map((item) => ({
                   id: item.departmentId,
                   label: item.departmentName,

@@ -217,6 +217,48 @@ const num = (v: unknown, fallback: number): number => {
 };
 const price = (v: number | undefined): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
+const isMoney = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * [DEV-150/FE-76, F3-01] Tiền đã lưu là số chuẩn (DEV-138): sửa giấy mà không đổi tên/số lượng/đơn giá của một hạng mục thì giữ
+ * nguyên `totalPrice` đã lưu, KHÔNG tính lại `SL × đơn giá` (giấy lập từ bảng kê có thể lưu thành tiền khác tích số, vd
+ * 3 × 66.667 = 200.000). Hạng mục mới hoặc có đổi số lượng/đơn giá thì tính lại như cũ.
+ */
+function keepStoredTotals(
+  previousMeta: DocumentMeta | undefined,
+  nameKey: "deviceName" | "description",
+  rows: { name: string; quantity: number; unitPrice: number }[],
+): { totals: number[]; allKept: boolean } {
+  const previous = Array.isArray((previousMeta as { items?: unknown } | undefined)?.items)
+    ? ((previousMeta as { items: Record<string, unknown>[] }).items ?? [])
+    : [];
+  const used = new Set<number>();
+  let allKept = true;
+  const totals = rows.map((row) => {
+    const at = previous.findIndex(
+      (p, i) =>
+        !used.has(i) &&
+        p?.[nameKey] === row.name &&
+        Number(p?.quantity) === row.quantity &&
+        price(p?.unitPrice as number | undefined) === row.unitPrice &&
+        isMoney(p?.totalPrice),
+    );
+    if (at < 0) {
+      allKept = false;
+      return row.quantity * row.unitPrice;
+    }
+    used.add(at);
+    return previous[at].totalPrice as number;
+  });
+  return { totals, allKept: allKept && rows.length === previous.length };
+}
+
+/** Tổng tiền giấy: giữ `totalAmount` đã lưu khi mọi hạng mục giữ nguyên, ngược lại cộng các dòng. */
+function resolveTotalAmount(previousMeta: DocumentMeta | undefined, totals: number[], allKept: boolean): number {
+  const stored = (previousMeta as { totalAmount?: unknown } | undefined)?.totalAmount;
+  return allKept && isMoney(stored) ? stored : totals.reduce((sum, t) => sum + t, 0);
+}
+
 /** Một dòng bảng thiết bị của giấy đề xuất, đọc từ mọi dạng `meta` đã có. */
 export interface ProposalRowView {
   name: string;
@@ -330,14 +372,15 @@ export function formValuesToMeta(
   const shape = getMetaShape(subType);
 
   if (shape === "proposal") {
-    const items = (values.items ?? []).map((it) => {
-      const unitPrice = price(it.unitPrice);
+    const rows = (values.items ?? []).map((it) => ({ name: it.name.trim(), quantity: it.quantity, unitPrice: price(it.unitPrice) }));
+    const kept = keepStoredTotals(previousMeta, "deviceName", rows);
+    const items = (values.items ?? []).map((it, i) => {
       const note = it.note?.trim();
       return {
-        deviceName: it.name.trim(),
+        deviceName: rows[i].name,
         quantity: it.quantity,
-        unitPrice,
-        totalPrice: it.quantity * unitPrice,
+        unitPrice: rows[i].unitPrice,
+        totalPrice: kept.totals[i],
         ...(note ? { note } : {}),
       };
     });
@@ -345,15 +388,14 @@ export function formValuesToMeta(
       ...withoutKeys(previousMeta, MANAGED_KEYS.proposal),
       ...compact({ reportingUnit: values.reportingUnit?.trim() }),
       items,
-      totalAmount: items.reduce((sum, it) => sum + it.totalPrice, 0),
+      totalAmount: resolveTotalAmount(previousMeta, kept.totals, kept.allKept),
     };
   }
 
   if (shape === "report") {
-    const items = (values.items ?? []).map((it) => {
-      const unitPrice = price(it.unitPrice);
-      return { description: it.name.trim(), quantity: it.quantity, unitPrice, totalPrice: it.quantity * unitPrice };
-    });
+    const rows = (values.items ?? []).map((it) => ({ name: it.name.trim(), quantity: it.quantity, unitPrice: price(it.unitPrice) }));
+    const kept = keepStoredTotals(previousMeta, "description", rows);
+    const items = rows.map((r, i) => ({ description: r.name, quantity: r.quantity, unitPrice: r.unitPrice, totalPrice: kept.totals[i] }));
     const participants = (values.participants ?? [])
       .map((p) => compact({ salutation: p.salutation?.trim(), fullName: p.fullName?.trim(), position: p.position?.trim() }))
       .filter((p) => p.fullName);
@@ -369,7 +411,7 @@ export function formValuesToMeta(
       }),
       inspectionResult: values.inspectionResult?.trim() ?? "",
       items,
-      totalAmount: items.reduce((sum, it) => sum + it.totalPrice, 0),
+      totalAmount: resolveTotalAmount(previousMeta, kept.totals, kept.allKept),
     };
   }
 

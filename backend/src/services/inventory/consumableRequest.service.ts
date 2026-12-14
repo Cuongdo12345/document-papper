@@ -28,8 +28,15 @@ const REQUEST_POPULATE = [
  * cùng nguyên tắc "tồn kho theo TỪNG khoa/phòng" đã xác lập ở B3). Trả về
  * items đã gắn `totalPrice` + tổng `totalAmount` toàn bộ request.
  */
+/** DEV-153 (L6-10): làm tròn 2 chữ số để tiền không lưu dạng 0.9000000000000001 (số thực nhị phân). */
+const roundMoney = (n: number) => Math.round(n * 100) / 100;
+
 async function buildItemsWithTotals(items: any[], departmentId: any) {
-  const itemIds = items.map((i) => i.consumableItem);
+  const itemIds = items.map((i) => String(i.consumableItem));
+  // DEV-153 (L6-10): 2 dòng cùng 1 vật tư làm tổng tiền/số lượng khó đối chiếu — buộc gộp thành 1 dòng.
+  if (new Set(itemIds).size !== itemIds.length) {
+    throw ApiError.badRequest("Đề xuất có vật tư xuất hiện nhiều hơn một dòng — gộp số lượng vào một dòng");
+  }
   const found = await ConsumableItem.find({ _id: { $in: itemIds } });
   const foundById = new Map(found.map((i) => [i._id.toString(), i]));
 
@@ -46,8 +53,8 @@ async function buildItemsWithTotals(items: any[], departmentId: any) {
       throw ApiError.badRequest(`Vật tư "${item.name}" không thuộc khoa/phòng đang đề xuất`);
     }
 
-    const totalPrice = i.quantity * i.unitPrice;
-    totalAmount += totalPrice;
+    const totalPrice = roundMoney(i.quantity * i.unitPrice);
+    totalAmount = roundMoney(totalAmount + totalPrice);
     return {
       consumableItem: i.consumableItem,
       quantity: i.quantity,

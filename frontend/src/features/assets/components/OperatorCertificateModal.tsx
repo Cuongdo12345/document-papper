@@ -1,4 +1,5 @@
 import { useForm } from "react-hook-form";
+import { FormDateInput } from "@/components/shared/FormDateInput";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AppModal } from "@/components/shared/AppModal";
@@ -53,7 +54,7 @@ export function OperatorCertificateModal({ open, onClose, deviceCategoryId, devi
     resolver: zodResolver(operatorCertificateSchema),
     defaultValues: { user: "", certificateNumber: "", issuedAt: todayISODate(), expiresAt: "" },
   });
-  const { register, handleSubmit, formState } = form;
+  const { register, handleSubmit, formState, control } = form;
 
   const apiError = createMutation.error ? parseApiError(createMutation.error) : null;
 
@@ -115,26 +116,14 @@ export function OperatorCertificateModal({ open, onClose, deviceCategoryId, devi
             <label htmlFor="cert-issued" className="text-sm font-medium text-foreground">
               Ngày cấp
             </label>
-            <input
-              id="cert-issued"
-              type="date"
-              aria-invalid={!!formState.errors.issuedAt}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("issuedAt")}
-            />
+            <FormDateInput id="cert-issued" control={control} name="issuedAt" invalid={!!formState.errors.issuedAt} />
             {formState.errors.issuedAt && <p className="text-xs text-destructive">{formState.errors.issuedAt.message}</p>}
           </div>
           <div className="space-y-1.5">
             <label htmlFor="cert-expires" className="text-sm font-medium text-foreground">
               Hạn chứng chỉ
             </label>
-            <input
-              id="cert-expires"
-              type="date"
-              aria-invalid={!!formState.errors.expiresAt}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("expiresAt")}
-            />
+            <FormDateInput id="cert-expires" control={control} name="expiresAt" invalid={!!formState.errors.expiresAt} />
             {formState.errors.expiresAt && <p className="text-xs text-destructive">{formState.errors.expiresAt.message}</p>}
           </div>
         </div>

@@ -13,6 +13,8 @@ import { DashboardPage } from "@/pages/DashboardPage";
 import { UsersListPage } from "@/features/users/pages/UsersListPage";
 import { SessionsMonitorPage } from "@/features/users/pages/SessionsMonitorPage";
 import { DepartmentsListPage } from "@/features/departments/pages/DepartmentsListPage";
+import { SignaturesPage } from "@/features/signatures/pages/SignaturesPage";
+import { ImportSignaturesPage } from "@/features/signatures/pages/ImportSignaturesPage";
 import { RolesListPage } from "@/features/rbac/pages/RolesListPage";
 import { RoleDetailPage } from "@/features/rbac/pages/RoleDetailPage";
 import { PermissionsListPage } from "@/features/rbac/pages/PermissionsListPage";
@@ -304,6 +306,17 @@ export const router = createBrowserRouter([
               {
                 path: "departments",
                 element: <DepartmentsListPage />,
+              },
+            ],
+          },
+          {
+            // [DEV-145/FE-72] Thư viện chữ ký khoa/phòng. Xem: SIGNATURE_VIEW; nhập từ bản scan: SIGNATURE_MANAGE (backend chặn lại ở mỗi API).
+            element: <ProtectedRoute permission={PERMISSIONS.SIGNATURE_VIEW} />,
+            children: [
+              { path: "signatures", element: <SignaturesPage /> },
+              {
+                element: <ProtectedRoute permission={PERMISSIONS.SIGNATURE_MANAGE} />,
+                children: [{ path: "signatures/import", element: <ImportSignaturesPage /> }],
               },
             ],
           },

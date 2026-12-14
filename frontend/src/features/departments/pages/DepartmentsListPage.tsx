@@ -77,7 +77,7 @@ export function DepartmentsListPage() {
     keyword: debouncedKeyword || undefined,
     sortBy,
     order,
-    isActive: isActive === "" ? undefined : isActive === "true",
+    isActive: isActive === "" ? "all" : isActive === "true",
   });
   const deleteMutation = useDeleteDepartment();
   const restoreMutation = useRestoreDepartment();

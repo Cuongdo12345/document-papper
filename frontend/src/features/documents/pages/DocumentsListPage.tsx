@@ -9,6 +9,7 @@ import { BatchActionBar } from "@/components/shared/BatchActionBar";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { TableCard } from "@/components/shared/TableCard";
+import { DateInput } from "@/components/shared/DateInput";
 import { TwoLineCell } from "@/components/shared/TwoLineCell";
 import { AppDrawer } from "@/components/shared/AppDrawer";
 import { WorkflowStatusBadge } from "@/features/documents/components/WorkflowStatusBadge";
@@ -181,7 +182,7 @@ export function DocumentsListPage() {
       render: (row) => (
         <TwoLineCell
           title={
-            <Link to={`/app/documents/${row._id}`} className="hover:text-primary hover:underline" title={row.title}>
+            <Link to={`/app/documents/${row._id}`} className="hover:text-primary link-hover" title={row.title}>
               {row.title}
             </Link>
           }
@@ -465,28 +466,26 @@ export function DocumentsListPage() {
               </div>
             )}
 
-            <div className="min-w-32 space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Từ ngày</label>
-              <input
-                type="date"
+            <div className="min-w-40 space-y-1.5">
+              <label htmlFor="doc-from-date" className="text-xs font-medium text-muted-foreground">Từ ngày</label>
+              <DateInput
+                id="doc-from-date"
                 value={fromDate}
-                onChange={(e) => {
-                  setFromDate(e.target.value);
+                onChange={(iso) => {
+                  setFromDate(iso);
                   setPage(1);
                 }}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
-            <div className="min-w-32 space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Đến ngày</label>
-              <input
-                type="date"
+            <div className="min-w-40 space-y-1.5">
+              <label htmlFor="doc-to-date" className="text-xs font-medium text-muted-foreground">Đến ngày</label>
+              <DateInput
+                id="doc-to-date"
                 value={toDate}
-                onChange={(e) => {
-                  setToDate(e.target.value);
+                onChange={(iso) => {
+                  setToDate(iso);
                   setPage(1);
                 }}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
           </div>

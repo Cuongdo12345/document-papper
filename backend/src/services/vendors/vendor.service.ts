@@ -6,12 +6,37 @@
 
 import mongoose from "mongoose";
 import { Vendor } from "../../models/vendors/vendor.model";
+import { Contract } from "../../models/vendors/contract.model";
+import { ContractStatus } from "../../interfaces/vendors/contract.interface";
+import { startOfVnToday } from "../../shared/utils/paperDate.util";
 import ApiError from "../../shared/errors/ApiError";
 import { escapeRegex } from "../../shared/utils/regex.util";
 import { runBulkDelete } from "../../shared/utils/bulkDelete.util";
 
+/**
+ * DEV-153 (L6-13): chặn trùng nhà cung cấp — cùng tên (không phân biệt hoa/thường) hoặc cùng mã số thuế (khi có nhập). Tính cả nhà cung
+ * cấp đã ngừng hợp tác (muốn dùng lại thì khôi phục, không tạo bản thứ hai). `excludeId` khi sửa để không tự trùng với chính mình.
+ */
+const assertVendorNotDuplicated = async (name: string | undefined, taxCode: string | undefined, excludeId?: any) => {
+  const tax = taxCode?.trim();
+  const or: Record<string, unknown>[] = [];
+  if (name) or.push({ name: { $regex: "^" + escapeRegex(name.trim()) + "$", $options: "i" } });
+  if (tax) or.push({ taxCode: tax });
+  if (or.length === 0) return;
+
+  const filter: Record<string, unknown> = { $or: or };
+  if (excludeId) filter._id = { $ne: excludeId };
+  const duplicated = await Vendor.findOne(filter).select("name taxCode isActive");
+  if (duplicated) {
+    const reason = tax && duplicated.taxCode === tax ? "mã số thuế " + tax : "tên này";
+    const hint = duplicated.isActive ? "" : " (đang ngừng hợp tác — khôi phục thay vì tạo mới)";
+    throw ApiError.conflict(`Đã có nhà cung cấp trùng ${reason}: "${duplicated.name}"${hint}.`);
+  }
+};
+
 /** 📌 CREATE — tạo nhà cung cấp mới. */
 export const createVendorService = async (payload: any, userId?: any) => {
+  await assertVendorNotDuplicated(payload.name, payload.taxCode);
   const vendor = await Vendor.create({
     name: payload.name,
     contactPerson: payload.contactPerson,
@@ -78,6 +103,27 @@ export const getVendorByIdService = async (vendorId: any) => {
 /** 📌 UPDATE — sửa thông tin nhà cung cấp, bao gồm bật/tắt `isActive`. */
 export const updateVendorService = async (vendorId: any, payload: any, userId?: any) => {
   const vendor = await findVendorOrFail(vendorId);
+
+  const nameChanged = payload.name !== undefined && payload.name !== vendor.name;
+  const taxChanged = payload.taxCode !== undefined && (payload.taxCode || "") !== (vendor.taxCode || "");
+  if (nameChanged || taxChanged) {
+    await assertVendorNotDuplicated(nameChanged ? payload.name : undefined, taxChanged ? payload.taxCode : undefined, vendor._id);
+  }
+
+  // DEV-153 (L6-03): không ngừng hợp tác nhà cung cấp còn hợp đồng ĐANG HIỆU LỰC — hợp đồng đó vẫn "active", vẫn bị cron nhắc hết hạn
+  // nhưng không còn đối tác. Phải huỷ hợp đồng trước (hợp đồng đã hết hạn nhưng chưa huỷ không tính). Cùng đường với "xoá hàng loạt".
+  if (payload.isActive === false && vendor.isActive) {
+    const effective = await Contract.countDocuments({
+      vendor: vendor._id,
+      status: ContractStatus.ACTIVE,
+      endDate: { $gte: startOfVnToday() },
+    });
+    if (effective > 0) {
+      throw ApiError.conflict(
+        `Nhà cung cấp còn ${effective} hợp đồng đang hiệu lực — huỷ các hợp đồng đó trước khi ngừng hợp tác.`,
+      );
+    }
+  }
 
   if (payload.name !== undefined) vendor.name = payload.name;
   if (payload.contactPerson !== undefined) vendor.contactPerson = payload.contactPerson;

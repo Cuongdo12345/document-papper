@@ -5,7 +5,7 @@ description: Quy tắc làm việc với dự án Document Papper sau khi đã h
 
 # SKILL V3 — PROJECT KNOWLEDGE & DEVELOPMENT
 
-> **Rulebook đã rà soát khớp thực tế project đến: `DEV-120` / `FE-45` (2026-10-10; lần trước: `DEV-099` / `FE-40`, 2026-09-30; trước nữa: `DEV-056` / `FE-16`, 2026-09-16).** Nếu task mới nhất chênh lệch lớn so với 2 mốc này, đối chiếu lại §8, `docs/rules/KNOWLEDGE_BASE_MAP.md` (trước đây §3) và `CLAUDE.md` §30 (trước đây §20) trước khi tin tuyệt đối.
+> **Rulebook đã rà soát khớp thực tế project đến: `DEV-146` / `FE-73` (2026-12-13; lần trước: `DEV-141` / `FE-59`, 2026-12-09; trước nữa: `DEV-120` / `FE-45`, 2026-10-10; trước nữa: `DEV-099` / `FE-40`, 2026-09-30; `DEV-056` / `FE-16`, 2026-09-16).** Nếu task mới nhất chênh lệch lớn so với 2 mốc này, đối chiếu lại §8, `docs/rules/KNOWLEDGE_BASE_MAP.md` (trước đây §3) và `CLAUDE.md` §30 (trước đây §20) trước khi tin tuyệt đối.
 
 ## 1. MỤC ĐÍCH
 

@@ -23,7 +23,7 @@ const columns: DataTableColumn<MedicalDeviceByClassItem>[] = [
     key: "name",
     header: "Tên thiết bị",
     render: (row) => (
-      <AssetNameLink assetType="MEDICAL" id={row.asset._id} className="font-medium text-primary hover:underline">
+      <AssetNameLink assetType="MEDICAL" id={row.asset._id} className="font-medium text-primary link-hover">
         {row.asset.name}
       </AssetNameLink>
     ),

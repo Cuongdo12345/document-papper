@@ -150,18 +150,14 @@ describe("E2E — Document (PROPOSE_REPAIR/CHECK_DAMAGE) → Workflow → Asset 
     expect(createReportRes.status).toBe(201);
     const reportId = createReportRes.body.data._id;
 
-    const template2 = await WorkflowTemplate.create({
-      name: "Duyệt biên bản kiểm tra hư hỏng (E2E, 1 bước)",
-      steps: [{ stepOrder: 1, name: "IT xác nhận", role: "IT" }],
-      isActive: true,
-    });
-
-    const submitRes = await request(app)
-      .post("/api/workflows/submit")
-      .set("Authorization", `Bearer ${creatorToken}`)
-      .send({ documentId: reportId, templateId: template2._id.toString() });
-    expect(submitRes.status).toBe(200);
-    const workflowId = submitRes.body.data._id;
+    // DEV-142 (2026-12-10): giấy đề xuất đã duyệt xong → biên bản vừa lưu TỰ gửi duyệt theo cùng quy trình (người tạo có
+    // WORKFLOW_SUBMIT), nên không submit tay nữa (submit tay lúc này trả 400 vì đã có workflow đang chạy). Lấy workflow tự gửi rồi duyệt.
+    const wfRes = await request(app)
+      .get(`/api/workflows/document/${reportId}`)
+      .set("Authorization", `Bearer ${creatorToken}`);
+    expect(wfRes.status).toBe(200);
+    expect(wfRes.body.data.status).toBe("pending");
+    const workflowId = wfRes.body.data._id;
 
     const approveRes = await request(app)
       .post(`/api/workflows/${workflowId}/approve`)

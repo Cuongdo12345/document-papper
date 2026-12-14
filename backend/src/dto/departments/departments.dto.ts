@@ -53,14 +53,16 @@ export const UpdateDepartmentDTO = z
   });
 
 export const QueryDepartmentDTO = z.object({
-  page: z.coerce.number().default(1),
-  limit: z.coerce.number().default(10),
+  page: z.coerce.number().int().min(1).default(1),
+  // DEV-144 (A2): trước đây không có .int()/.min()/.max(); giao diện xin tối đa 100 (ô chọn khoa tải hết).
+  limit: z.coerce.number().int().min(1).max(500).default(10),
   keyword: z.string().optional(),
   // [DEV-086] Cùng pattern CHÍNH XÁC với `QueryAssetCategoryDTO.isActive` —
   // không truyền → mặc định chỉ khoa/phòng đang hoạt động (`getAllDepartmentsService`
   // tự map `undefined` -> `true`); `false` để xem danh sách đã xoá mềm (phục vụ khôi phục).
+  // DEV-148 (L1-08): thêm "all" cho ô lọc "Tất cả" (giữ nguyên "all", không đổi boolean).
   isActive: z
-    .enum(["true", "false"])
+    .enum(["true", "false", "all"])
     .optional()
-    .transform((v) => (v === undefined ? undefined : v === "true")),
+    .transform((v) => (v === undefined || v === "all" ? v : v === "true")),
 });

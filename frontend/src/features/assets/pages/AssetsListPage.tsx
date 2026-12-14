@@ -134,7 +134,7 @@ export function AssetsListPage() {
       wrap: true,
       render: (row) => (
         <>
-          <Link to={`${assetModule.routeBase}/${row._id}`} className="font-medium text-primary hover:underline">
+          <Link to={`${assetModule.routeBase}/${row._id}`} className="font-medium text-primary link-hover">
             {row.name}
           </Link>
           {row.isActive === false && <StatusBadge variant="default" className="ml-2 align-middle">Đã ẩn</StatusBadge>}

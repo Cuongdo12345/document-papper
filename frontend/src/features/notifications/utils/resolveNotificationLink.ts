@@ -6,13 +6,12 @@ import type { NotificationItem } from "@/types/notification.types";
  *   - `Document` → `/app/documents/:id` (có).
  *   - `Asset` → `/app/assets/:id` (đường dẫn cũ, tự chuyển tới `/app/it-assets/:id` hoặc `/app/medical-assets/:id`).
  *   - `SoftwareLicense` → `/app/software-licenses/:id` (FE-43).
+ *   - `ConsumableItem` → `/app/inventory/:id`, `Contract` → `/app/contracts/:id` (DEV-154/FE-80).
  *   - `WorkflowInstance` → resourceId là ID của WorkflowInstance (xem
  *     `workflow.service.ts`), KHÔNG PHẢI Document — FE chưa có route
- *     `/app/workflows/:id` (chỉ có `/app/workflows/pending`, 1 danh sách).
- *   - `ImportHistory` → chưa có trang nào (Upload/Excel UI chưa làm).
- * 2 loại sau trả `null` — UI hiện thông báo KHÔNG bấm được thay vì dẫn tới
- * route 404 (evidence-based, CLAUDE.md Mục 19 — không tự bịa link khi chưa
- * chắc có trang đích thật).
+ *     `/app/workflows/:id` nên trỏ về danh sách `/app/workflows/pending` (DEV-154/FE-80).
+ *   - `ImportHistory` → chưa có trang nào (Upload/Excel UI chưa làm) → `null`: UI hiện thông báo KHÔNG
+ *     bấm được thay vì dẫn tới route 404 (không tự bịa link khi chưa chắc có trang đích thật).
  */
 export function resolveNotificationLink(n: Pick<NotificationItem, "resourceType" | "resourceId">): string | null {
   if (!n.resourceType || !n.resourceId) return null;
@@ -26,6 +25,14 @@ export function resolveNotificationLink(n: Pick<NotificationItem, "resourceType"
       return `/app/assets/${n.resourceId}`;
     case "SoftwareLicense":
       return `/app/software-licenses/${n.resourceId}`;
+    // DEV-154/FE-80 (F7-01): 85/175 thông báo ở DB dev trước đây không bấm được vì 3 loại sau chưa có link.
+    case "ConsumableItem":
+      return `/app/inventory/${n.resourceId}`;
+    case "Contract":
+      return `/app/contracts/${n.resourceId}`;
+    case "WorkflowInstance":
+      // Chưa có trang chi tiết theo id quy trình → về hộp thư chờ duyệt (nơi xử lý việc được giao/nhắc).
+      return "/app/workflows/pending";
     default:
       return null;
   }

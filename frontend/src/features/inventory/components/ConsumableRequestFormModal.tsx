@@ -20,16 +20,29 @@ import type { ConsumableRequest } from "@/types/consumable.types";
 // (input=`unknown`) làm `zodResolver` không tương thích generic của RHF.
 const itemRowSchema = z.object({
   consumableItem: z.string().min(1, "Chọn vật tư"),
-  quantity: z.number().positive("SL phải > 0"),
+  // DEV-153/FE-79 (L6-08): vật tư đếm theo số nguyên (backend từ chối số lẻ).
+  quantity: z.number().int("SL phải là số nguyên").positive("SL phải > 0"),
   unitPrice: z.number().min(0, "Đơn giá không âm"),
 });
 
-const schema = z.object({
-  department: z.string().min(1, "Vui lòng chọn khoa/phòng"),
-  requestMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Vui lòng chọn tháng dự trù"),
-  items: z.array(itemRowSchema).min(1, "Cần ít nhất 1 vật tư"),
-  note: z.string().trim().optional(),
-});
+const schema = z
+  .object({
+    department: z.string().min(1, "Vui lòng chọn khoa/phòng"),
+    requestMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Vui lòng chọn tháng dự trù"),
+    items: z.array(itemRowSchema).min(1, "Cần ít nhất 1 vật tư"),
+    note: z.string().trim().optional(),
+  })
+  // DEV-153/FE-79 (L6-10): backend từ chối đề xuất có 2 dòng cùng 1 vật tư — báo ngay tại dòng trùng.
+  .superRefine((data, ctx) => {
+    const seen = new Set<string>();
+    data.items.forEach((row, index) => {
+      if (!row.consumableItem) return;
+      if (seen.has(row.consumableItem)) {
+        ctx.addIssue({ code: "custom", message: "Vật tư này đã có ở dòng khác — gộp số lượng vào một dòng", path: ["items", index, "consumableItem"] });
+      }
+      seen.add(row.consumableItem);
+    });
+  });
 type FormValues = z.infer<typeof schema>;
 
 function departmentIdOf(request: ConsumableRequest): string {
@@ -116,7 +129,8 @@ export function ConsumableRequestFormModal({ open, onClose, request }: Consumabl
 
     if (isEdit && request) {
       updateMutation.mutate(
-        { id: request._id, body: { items, note: values.note || undefined } },
+        // F6-01: ghi chú để trống = xoá ghi chú đã lưu (gửi "", không phải undefined).
+        { id: request._id, body: { items, note: values.note ?? "" } },
         { onSuccess: () => onClose() },
       );
     } else {
@@ -190,6 +204,10 @@ export function ConsumableRequestFormModal({ open, onClose, request }: Consumabl
           </div>
 
           {!selectedDepartment && <p className="text-xs text-muted-foreground">Chọn khoa/phòng trước để chọn vật tư.</p>}
+          {/* F6-05: danh sách vật tư chỉ nạp 100 mục đầu (trần của API) — báo rõ khi khoa có nhiều hơn. */}
+          {(itemsQuery.data?.pagination?.total ?? 0) > 100 && (
+            <p className="text-xs text-warning">Khoa/phòng này có {itemsQuery.data?.pagination?.total} vật tư — danh sách chỉ hiện 100 vật tư đầu tiên.</p>
+          )}
 
           {fields.map((field, index) => (
             <div key={field.id} className="grid grid-cols-12 gap-2 rounded-md border border-border p-2">
@@ -206,16 +224,22 @@ export function ConsumableRequestFormModal({ open, onClose, request }: Consumabl
                     </option>
                   ))}
                 </select>
+                {formState.errors.items?.[index]?.consumableItem?.message && (
+                  <p className="mt-1 text-xs text-destructive">{formState.errors.items[index]?.consumableItem?.message}</p>
+                )}
               </div>
               <div className="col-span-3 sm:col-span-2">
                 <input
                   type="number"
-                  min={0.01}
-                  step="any"
+                  min={1}
+                  step={1}
                   placeholder="SL"
                   className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   {...register(`items.${index}.quantity`, { valueAsNumber: true })}
                 />
+                {formState.errors.items?.[index]?.quantity?.message && (
+                  <p className="mt-1 text-xs text-destructive">{formState.errors.items[index]?.quantity?.message}</p>
+                )}
               </div>
               <div className="col-span-4 sm:col-span-3">
                 <input

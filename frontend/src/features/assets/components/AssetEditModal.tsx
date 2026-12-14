@@ -1,4 +1,5 @@
 import { useForm, useWatch } from "react-hook-form";
+import { FormDateInput } from "@/components/shared/FormDateInput";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AppModal } from "@/components/shared/AppModal";
@@ -57,7 +58,7 @@ export function AssetEditModal({ open, onClose, asset }: AssetEditModalProps) {
   const form = useForm<EditAssetFormValues>({
     resolver: zodResolver(editAssetSchema),
     defaultValues: {
-      category: asset.category._id,
+      category: asset.category?._id ?? "",
       name: asset.name,
       serialNumber: asset.serialNumber ?? "",
       model: asset.model ?? "",
@@ -83,14 +84,15 @@ export function AssetEditModal({ open, onClose, asset }: AssetEditModalProps) {
         body: {
           category: values.category,
           name: values.name,
-          serialNumber: values.serialNumber || undefined,
-          model: values.model || undefined,
-          manufacturer: values.manufacturer || undefined,
-          location: values.location || undefined,
-          purchaseDate: values.purchaseDate || undefined,
-          purchasePrice: values.purchasePrice === "" ? undefined : Number(values.purchasePrice),
-          warrantyExpiredAt: values.warrantyExpiredAt || undefined,
-          supplier: values.supplier || undefined,
+          // DEV-152 (L5-10/F5-01): ô để trống gửi `null` = XOÁ giá trị đã lưu (trước đây gửi `undefined` nên backend giữ giá trị cũ mà vẫn báo "Đã cập nhật").
+          serialNumber: values.serialNumber || null,
+          model: values.model || null,
+          manufacturer: values.manufacturer || null,
+          location: values.location || null,
+          purchaseDate: values.purchaseDate || null,
+          purchasePrice: values.purchasePrice === "" ? null : Number(values.purchasePrice),
+          warrantyExpiredAt: values.warrantyExpiredAt || null,
+          supplier: values.supplier || null,
         },
       },
       {
@@ -143,7 +145,7 @@ export function AssetEditModal({ open, onClose, asset }: AssetEditModalProps) {
               <>
                 <input type="hidden" {...register("category")} />
                 <div className="w-full rounded-md border border-input bg-muted px-3 py-2 text-sm text-muted-foreground">
-                  {asset.category.name}
+                  {asset.category?.name ?? "—"}
                   {canBrowseCategories && categoriesQuery.isLoading && " — đang tải danh sách danh mục…"}
                 </div>
               </>
@@ -204,12 +206,7 @@ export function AssetEditModal({ open, onClose, asset }: AssetEditModalProps) {
             <label htmlFor="asset-purchaseDate" className="text-sm font-medium text-foreground">
               Ngày mua
             </label>
-            <input
-              id="asset-purchaseDate"
-              type="date"
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("purchaseDate")}
-            />
+            <FormDateInput id="asset-purchaseDate" control={control} name="purchaseDate" />
           </div>
 
           <div className="space-y-1.5">
@@ -229,12 +226,7 @@ export function AssetEditModal({ open, onClose, asset }: AssetEditModalProps) {
             <label htmlFor="asset-warranty" className="text-sm font-medium text-foreground">
               Hết bảo hành
             </label>
-            <input
-              id="asset-warranty"
-              type="date"
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("warrantyExpiredAt")}
-            />
+            <FormDateInput id="asset-warranty" control={control} name="warrantyExpiredAt" />
           </div>
 
           <div className="space-y-1.5">

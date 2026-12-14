@@ -4,6 +4,7 @@
  * nháp chỉ xem, không sửa/chốt; ghép tự động theo quy tắc 4.2bis (biên bản kéo theo giấy, giấy sửa chữa giá 0,
  * nhiều khoa, giấy đã xoá bị bỏ qua); cửa sổ ngày; ghép tay (+ chặn khác khoa / dòng không có / giấy của bảng kê khác);
  * xuất Excel; chốt (lưu gợi ý AUTO, khoá sửa, chặn huỷ xác nhận bảng kê); chỉ ADMIN huỷ chốt.
+ * DEV-151: chỉ giấy đã duyệt/hoàn tất được tính; nhập đè nháp bị chặn khi đã có liên kết; nhật ký thao tác (UserAudit).
  */
 import request from "supertest";
 import ExcelJS from "exceljs";
@@ -20,6 +21,8 @@ import { SupplierStatementLine } from "../../models/supplierStatements/supplierS
 import { SupplierStatementMatch } from "../../models/supplierStatements/supplierStatementMatch.model";
 import { Vendor } from "../../models/vendors/vendor.model";
 import { Upload } from "../../models/uploadFiles/upload.model";
+import { User } from "../../models/users/user.model";
+import UserAudit from "../../models/users/userAudit.model";
 import { resolveUploadedFilePath } from "../../shared/utils/uploadStorage.util";
 import { LINH_KIEN, VPP, buildStatementWorkbook, d } from "../../services/documents/__tests__/supplierStatementTestFile";
 
@@ -397,12 +400,92 @@ describe("E2E — Đối chiếu bảng kê ↔ giấy tờ (DEV-133 đợt 6)",
     const left = await SupplierStatementMatch.find({ statement: statementId, line: line._id }).lean();
     expect(left.map((m) => String(m.department))).toEqual([kdId]);
 
-    const reimport = await request(app)
-      .post("/api/supplier-statements/import")
+    // DEV-151 (L4-04): đang có liên kết đối chiếu → nhập đè bị CHẶN (409), liên kết + chỉnh sửa tay còn nguyên; xem trước báo số liên kết.
+    const linksBefore = await SupplierStatementMatch.countDocuments({ statement: statementId });
+    expect(linksBefore).toBeGreaterThan(0);
+    const importAgain = async () =>
+      request(app)
+        .post("/api/supplier-statements/import")
+        .set(as("vttb"))
+        .attach("file", await statementFile(), "Bang ke cong no Thang 05-2026.xlsx")
+        .field("vendorId", vendorId);
+    const blocked = await importAgain();
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.message).toMatch(/liên kết đối chiếu/);
+    expect(blocked.body.message).toMatch(/xoá bản nháp/);
+    expect(await SupplierStatementMatch.countDocuments({ statement: statementId })).toBe(linksBefore);
+    expect(await SupplierStatementLine.findOne({ statement: statementId, section: "VPP", rowNumber: 12 }).lean()).toBeTruthy();
+
+    const preview = await request(app)
+      .post("/api/supplier-statements/import/preview")
       .set(as("vttb"))
       .attach("file", await statementFile(), "Bang ke cong no Thang 05-2026.xlsx")
       .field("vendorId", vendorId);
+    expect(preview.status).toBe(200);
+    expect(preview.body.data.existing).toMatchObject({ id: statementId, status: "DRAFT", linkCount: linksBefore });
+
+    // Hết liên kết (ở đây xoá thẳng DB để mô phỏng) → nhập đè được như cũ.
+    await SupplierStatementMatch.deleteMany({ statement: statementId });
+    const reimport = await importAgain();
     expect(reimport.status).toBe(200);
+    expect(reimport.body.data.replaced).toBe(true);
     expect(await SupplierStatementMatch.countDocuments({ statement: statementId })).toBe(0);
+  });
+
+  /* ---------- chỉ giấy đã duyệt / hoàn tất được tính (DEV-151, L4-01) ---------- */
+  it("giấy chờ duyệt / bị từ chối / đã huỷ không được tính; ghép tay các giấy đó → 400; duyệt xong thì được tính", async () => {
+    expect((await request(app).post(`/api/supplier-statements/${statementId}/confirm`).set(as("vttb"))).status).toBe(200);
+    const before = await getView();
+
+    await makeDoc("PENDING", { subType: DocumentSubType.PROPOSE_INK, department: kdId, day: 10, amount: 777_000, items: [{ deviceName: "Máy in", quantity: 1, totalPrice: 777_000 }] });
+    await makeDoc("REJECTED", { subType: DocumentSubType.PROPOSE_INK, department: kdId, day: 11, amount: 888_000, items: [{ deviceName: "Máy in", quantity: 1, totalPrice: 888_000 }] });
+    await makeDoc("CANCELLED", { subType: DocumentSubType.PROPOSE_INK, department: kdId, day: 12, amount: 999_000, items: [{ deviceName: "Máy in", quantity: 1, totalPrice: 999_000 }] });
+    const setStatus = (key: string, workflowStatus: string) => Document.updateOne({ _id: docs[key] }, { $set: { workflowStatus } });
+    await setStatus("PENDING", "pending");
+    await setStatus("REJECTED", "rejected");
+    await setStatus("CANCELLED", "cancelled");
+
+    const after = await getView();
+    expect(after.summary.documentAmount).toBe(before.summary.documentAmount);
+    expect(after.summary.unmatchedDocumentCount).toBe(before.summary.unmatchedDocumentCount);
+    for (const key of ["PENDING", "REJECTED", "CANCELLED"]) expect(after.documents[docs[key]]).toBeUndefined();
+
+    const put = await request(app).put(`${base()}/matches`).set(as("vttb")).send({ matches: [{ rowKey: "VPP-13", department: kdId, documents: [docs.PENDING] }] });
+    expect(put.status).toBe(400);
+    expect(put.body.message).toMatch(/chưa được duyệt/);
+
+    // Được duyệt → xuất hiện (giấy không có dòng nào ứng với → nhóm "Giấy không có dòng").
+    await setStatus("PENDING", "approved");
+    const approved = await getView();
+    expect(approved.documents[docs.PENDING]).toMatchObject({ amount: 777_000 });
+    expect(approved.summary.documentAmount).toBe(before.summary.documentAmount + 777_000);
+  });
+
+  /* ---------- nhật ký thao tác (DEV-151, L4-03) ---------- */
+  it("ghi nhật ký nhập / xác nhận / huỷ xác nhận / sửa dòng / ghép tay / chốt / huỷ chốt / xoá nháp (kèm người làm cũ)", async () => {
+    const acts = async (action: `STATEMENT_${string}`) => UserAudit.find({ action: action as any }).lean();
+    // Các ca trước đã làm: nhập (lần đầu + nhập đè), xác nhận, huỷ xác nhận, sửa dòng, ghép tay, chốt, huỷ chốt.
+    expect((await acts("STATEMENT_IMPORT")).length).toBe(2);
+    expect((await acts("STATEMENT_CONFIRM")).length).toBeGreaterThanOrEqual(2);
+    expect((await acts("STATEMENT_LINE_UPDATE")).length).toBe(1);
+    expect((await acts("STATEMENT_RECONCILE_UPDATE")).length).toBeGreaterThanOrEqual(3);
+    expect((await acts("STATEMENT_RECONCILE_LOCK")).length).toBe(1);
+
+    const unlock = await acts("STATEMENT_RECONCILE_UNLOCK");
+    expect(unlock).toHaveLength(1);
+    expect(unlock[0].note).toMatch(/đã chốt bởi vttb_reconcile \(lúc \d{2}:\d{2} \d{2}\/\d{2}\/\d{4}\)/);
+    expect(String(unlock[0].performedBy)).toBe(String((await User.findOne({ username: "admin_reconcile" }).lean())!._id));
+
+    const unconfirm = await acts("STATEMENT_UNCONFIRM");
+    expect(unconfirm).toHaveLength(1);
+    expect(unconfirm[0].note).toMatch(/đã xác nhận bởi vttb_reconcile/);
+
+    // Bản bị chặn (409) không để lại nhật ký: 2 lần nhập = lần đầu + lần nhập đè thành công.
+    // Xoá nháp: statement đang CONFIRMED (ca trước) → huỷ xác nhận rồi xoá.
+    expect((await request(app).post(`/api/supplier-statements/${statementId}/unconfirm`).set(as("admin"))).status).toBe(200);
+    expect((await request(app).delete(`/api/supplier-statements/${statementId}`).set(as("vttb"))).status).toBe(200);
+    const del = await acts("STATEMENT_DELETE");
+    expect(del).toHaveLength(1);
+    expect(del[0].note).toMatch(/Xoá bản nháp bảng kê BK-/);
   });
 });

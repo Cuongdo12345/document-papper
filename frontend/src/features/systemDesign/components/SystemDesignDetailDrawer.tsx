@@ -114,7 +114,7 @@ export function SystemDesignDetailDrawer({ state, onClose }: SystemDesignDetailD
                       href={doc.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-sm text-primary underline-offset-2 hover:underline"
+                      className="text-sm text-primary underline-offset-2 link-hover"
                     >
                       {doc.path}
                     </a>

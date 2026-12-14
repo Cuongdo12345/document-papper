@@ -27,12 +27,12 @@ const columns: DataTableColumn<Asset>[] = [
     header: "Tài sản",
     className: "max-w-56 truncate",
     render: (row) => (
-      <AssetNameLink assetType={row.assetType} id={row._id} className="font-medium text-foreground hover:underline" title={row.name}>
+      <AssetNameLink assetType={row.assetType} id={row._id} className="font-medium text-foreground link-hover" title={row.name}>
         {row.name}
       </AssetNameLink>
     ),
   },
-  { key: "category", header: "Danh mục", className: "max-w-36 truncate", render: (row) => row.category.name },
+  { key: "category", header: "Danh mục", className: "max-w-36 truncate", render: (row) => row.category?.name ?? "—" },
   { key: "department", header: "Khoa/Phòng", className: "max-w-44 truncate", render: (row) => row.department.name },
   {
     key: "warrantyExpiredAt",

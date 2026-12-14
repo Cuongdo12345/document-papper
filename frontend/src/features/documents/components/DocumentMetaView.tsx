@@ -53,19 +53,24 @@ export function DocumentMetaView({ subType, meta }: DocumentMetaViewProps) {
                 </tr>
               )}
               {rows.map((r, i) => (
-                <tr key={i}>
+                <tr key={i} className="transition-colors hover:bg-accent/40">
                   <td className="px-3 py-2">{i + 1}</td>
                   <td className="px-3 py-2">{r.name || "—"}</td>
                   <td className="px-3 py-2">{r.quantity}</td>
                   <td className="px-3 py-2">{r.note || "—"}</td>
-                  {hasPrice && <td className="px-3 py-2">{formatCurrency(r.unitPrice)}</td>}
-                  {hasPrice && <td className="px-3 py-2">{formatCurrency(r.totalPrice)}</td>}
+                  {hasPrice && <td className="px-3 py-2 tabular-nums">{formatCurrency(r.unitPrice)}</td>}
+                  {hasPrice && <td className="px-3 py-2 font-medium tabular-nums">{formatCurrency(r.totalPrice)}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        {hasPrice && <p className="text-right text-sm font-medium text-foreground">Tổng chi phí dự kiến: {formatCurrency(total)}</p>}
+        {hasPrice && (
+          <p className="flex flex-wrap items-center justify-end gap-2 text-sm text-muted-foreground">
+            Tổng chi phí dự kiến
+            <span className="rounded-md bg-primary/10 px-3 py-1 text-base font-semibold tabular-nums text-primary">{formatCurrency(total)}</span>
+          </p>
+        )}
       </div>
     );
   }

@@ -15,6 +15,9 @@ export function useSubmitWorkflow() {
       queryClient.invalidateQueries({ queryKey: ["documents", "detail", variables.documentId] });
       queryClient.invalidateQueries({ queryKey: ["workflows", "byDocument", variables.documentId] });
       queryClient.invalidateQueries({ queryKey: ["documents", "list"] });
+      // [DEV-142/FE-65] Gửi duyệt giấy đề xuất cũng tự gửi các biên bản của nó → làm mới nhãn trạng thái ở tab "Biên bản" và quy trình của biên bản.
+      queryClient.invalidateQueries({ queryKey: ["documents", "reports"] });
+      queryClient.invalidateQueries({ queryKey: ["workflows", "byDocument"] });
     },
     onError: (error) => {
       toast.error(parseApiError(error).message);

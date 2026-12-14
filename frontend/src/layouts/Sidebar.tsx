@@ -122,7 +122,7 @@ export function Sidebar({ variant = "desktop", onNavigate }: SidebarProps) {
         onClick={onNavigate}
         className={({ isActive }) =>
           cn(
-            "relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+            "group/nav relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
             isActive
               ? "bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:-left-2 before:bottom-2 before:top-2 before:w-[3px] before:rounded-r before:bg-primary"
               : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
@@ -136,8 +136,9 @@ export function Sidebar({ variant = "desktop", onNavigate }: SidebarProps) {
             định theo module (`iconColorClass`, token `--module-*`) thay vì kế
             thừa `currentColor` — vẫn giữ `transition-colors` cho hiệu ứng khi
             active/hover chạm border/bg xung quanh. */}
-        <Icon className={cn("size-4 shrink-0 transition-colors", iconColorClass)} aria-hidden="true" />
-        {!isCollapsed && <span className="truncate">{item.label}</span>}
+        {/* [FE-59] Rê chuột: icon phóng nhẹ, nhãn trượt sang phải 1px (chỉ khi cho phép chuyển động). */}
+        <Icon className={cn("size-4 shrink-0 transition-[color,scale] motion-safe:group-hover/nav:scale-110", iconColorClass)} aria-hidden="true" />
+        {!isCollapsed && <span className="truncate transition-[translate] motion-safe:group-hover/nav:translate-x-px">{item.label}</span>}
         {badgeCount > 0 &&
           (isCollapsed ? (
             <span className="absolute right-2 top-1.5 size-2 rounded-full bg-primary">
@@ -258,10 +259,14 @@ export function Sidebar({ variant = "desktop", onNavigate }: SidebarProps) {
         <button
           type="button"
           onClick={toggleSidebar}
-          className="flex items-center gap-2 border-t border-sidebar-border px-4 py-3 text-xs text-sidebar-foreground/70 hover:bg-sidebar-accent/40"
+          className="group/collapse flex items-center gap-2 border-t border-sidebar-border px-4 py-3 text-xs text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent/40 hover:text-sidebar-accent-foreground"
           aria-label={isCollapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}
         >
-          {isCollapsed ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
+          {isCollapsed ? (
+            <ChevronsRight className="size-4 transition-[translate] motion-safe:group-hover/collapse:translate-x-px" />
+          ) : (
+            <ChevronsLeft className="size-4 transition-[translate] motion-safe:group-hover/collapse:-translate-x-px" />
+          )}
           {!isCollapsed && <span>Thu gọn</span>}
         </button>
       )}

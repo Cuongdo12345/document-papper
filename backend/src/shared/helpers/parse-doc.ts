@@ -2,6 +2,7 @@
 // file này trong repo (chưa xác nhận được path chính xác trong phạm vi các
 // file đã đọc — `buildMapReports.ts` import file này qua "../helpers/parse-doc").
 import ApiError from "../../shared/errors/ApiError";
+import { logger } from "../logger/logger";
 
 /**
  * Format chuỗi import excel chỗ Kiểm tra:
@@ -133,7 +134,7 @@ export const buildInspectionText = (items: any[]) => {
       const unitPrice = item.unitPrice || 0;
 
       if (!item.quantity || !item.unitPrice) {
-        console.warn(
+        logger.warn(
           `[buildInspectionText] item #${index + 1} thiếu quantity/unitPrice hợp lệ, dùng fallback 0: ${JSON.stringify(item)}`
         );
       }

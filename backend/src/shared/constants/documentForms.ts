@@ -12,6 +12,7 @@
 // `frontend/src/features/documents/utils/documentMeta.ts` (`PROPOSAL_FOURTH_COLUMN_LABEL`):
 // đổi tên cột ở đây thì đổi cả bên đó.
 import { DocumentSubType } from "../../models/documents/document.model";
+import type { SignatureSlot } from "./signatureSlots";
 
 /** Tên bệnh viện in góc trên trái (user chốt cố định "BỆNH VIỆN YHCT&PHCNKH"). */
 export const ORG_FORM_NAME = process.env.ORG_DISPLAY_NAME || "BỆNH VIỆN YHCT&PHCNKH";
@@ -118,6 +119,46 @@ export const REPORT_FORMS: Record<ReportFormSubType, ReportFormSpec> = {
     signers: ["", "NGƯỜI KIỂM TRA"],
   },
 };
+
+/**
+ * [DEV-146] Ô ký của biên bản dùng chữ ký trong thư viện (user chốt 2026-12-11): "NGƯỜI SỬ DỤNG" = chữ ký người lập của chính
+ * khoa/phòng (vai trò PREPARER, ô `preparer`), "NGƯỜI KIỂM TRA" = chữ ký Phòng KHTH-VTTBYT (vai trò KHTH, ô `khth`).
+ * Biên bản không có ô trưởng khoa. Nhãn trống (ô để căn lề) không có chữ ký.
+ */
+const REPORT_SIGNER_SLOT: Record<string, SignatureSlot> = {
+  "NGƯỜI SỬ DỤNG": "preparer",
+  "NGƯỜI KIỂM TRA": "khth",
+};
+
+/** Song song với `signers` của biên bản: ô ký nào chọn được chữ ký (`null` = ô trống/không có). */
+export function reportSignerSlots(signers: string[]): (SignatureSlot | null)[] {
+  return signers.map((s) => REPORT_SIGNER_SLOT[s] ?? null);
+}
+
+/**
+ * Các ô lưu được trong `meta.signatures` của từng loại giấy: giấy đề xuất đủ 3 ô, biên bản chỉ `khth` + `preparer`,
+ * loại khác (MANUAL…) không có ô nào.
+ */
+export function allowedSignatureSlots(subType: string): SignatureSlot[] {
+  if (isProposalFormSubType(subType)) return ["khth", "head", "preparer"];
+  if (isReportFormSubType(subType)) return ["khth", "preparer"];
+  return [];
+}
+
+/**
+ * Các ô ký THỰC SỰ in trên giấy (theo mẫu giấy của khoa đó): dùng cho gán hàng loạt giấy cũ.
+ * - Giấy đề xuất: khoa in kiểu KHTH (CNTT…) có 2 ô khth + preparer, khoa khác thêm ô head.
+ * - Biên bản: khoa/phòng luôn "Người sử dụng" + "Người kiểm tra"; biên bản KHTH loại "xác nhận tình trạng" chỉ còn "Người kiểm tra".
+ */
+export function printedSignatureSlots(subType: string, departmentCode?: string | null): SignatureSlot[] {
+  const asKhth = isPrintedAsKhth(departmentCode);
+  if (isProposalFormSubType(subType)) return asKhth ? ["khth", "preparer"] : ["khth", "head", "preparer"];
+  if (isReportFormSubType(subType)) {
+    const signers = asKhth ? REPORT_FORMS[subType].signers : DEPARTMENT_REPORT_SIGNERS;
+    return reportSignerSlots(signers).filter((s): s is SignatureSlot => s !== null);
+  }
+  return [];
+}
 
 export const REPORT_COPIES_NOTE =
   "Biên bản này được lập thành 2 bản và lưu 1 bản ở phòng Kế hoạch tổng hợp - Vật tư thiết bị y tế.";

@@ -10,6 +10,7 @@ import { Asset } from "../../models/assets/asset.model";
 import { ContractStatus } from "../../interfaces/vendors/contract.interface";
 import ApiError from "../../shared/errors/ApiError";
 import { runBulkDelete } from "../../shared/utils/bulkDelete.util";
+import { startOfVnToday } from "../../shared/utils/paperDate.util";
 
 const CONTRACT_POPULATE = [
   { path: "vendor", select: "name contactPerson phone email" },
@@ -18,12 +19,16 @@ const CONTRACT_POPULATE = [
   { path: "cancelledBy", select: "username fullName" },
 ];
 
-/** `isExpired` — TÍNH THÊM (không lưu DB), cùng pattern `isOverdue`/`isLowStock` ở B2/B3. */
+/**
+ * `isExpired` — TÍNH THÊM (không lưu DB), cùng pattern `isOverdue`/`isLowStock` ở B2/B3.
+ * DEV-153 (L6-09): ngày kết thúc lưu 00:00Z (= 07:00 VN) nên hợp đồng "hết hạn ngày X" phải còn hiệu lực HẾT ngày X (giờ VN) — so với
+ * 00:00 VN của hôm nay chứ không so với `now` (trước đây báo "đã hết hạn" từ 07:00 sáng ngày X, kèm cảnh báo/email hết hạn).
+ */
 const withIsExpired = (contract: any) => {
   const obj = contract.toObject ? contract.toObject() : contract;
   return {
     ...obj,
-    isExpired: obj.status === ContractStatus.ACTIVE && obj.endDate < new Date(),
+    isExpired: obj.status === ContractStatus.ACTIVE && obj.endDate < startOfVnToday(),
   };
 };
 
@@ -35,12 +40,34 @@ const validateVendorActive = async (vendorId: any) => {
   }
 };
 
-/** Kiểm tra TOÀN BỘ asset trong danh sách đều tồn tại + đang active — 1 query duy nhất, không N+1. */
+/** DEV-153 (L6-06): khử trùng danh sách tài sản (giữ thứ tự) — trước đây lưu nguyên `[a, a]` nên cột "Số tài sản" đếm 2. */
+const uniqueAssetIds = (assetIds: any[]): string[] => [...new Set(assetIds.map((id) => String(id)))];
+
+/**
+ * Kiểm tra TOÀN BỘ asset trong danh sách đều tồn tại + đang active — 1 query duy nhất, không N+1.
+ * DEV-153 (L6-02): báo rõ TÀI SẢN nào không còn hoạt động (trước đây chỉ nói chung chung).
+ */
 const validateAssetsActive = async (assetIds: string[]) => {
-  const uniqueIds = [...new Set(assetIds)];
-  const count = await Asset.countDocuments({ _id: { $in: uniqueIds }, isActive: true });
-  if (count !== uniqueIds.length) {
-    throw ApiError.badRequest("Có tài sản không tồn tại hoặc không còn hoạt động trong danh sách đã chọn");
+  const uniqueIds = uniqueAssetIds(assetIds);
+  const found = await Asset.find({ _id: { $in: uniqueIds }, isActive: true }).select("_id");
+  if (found.length !== uniqueIds.length) {
+    const okIds = new Set(found.map((a) => String(a._id)));
+    const bad = uniqueIds.filter((id) => !okIds.has(id));
+    const named = await Asset.find({ _id: { $in: bad } }).select("assetCode name");
+    const labels = bad.map((id) => {
+      const a = named.find((n) => String(n._id) === id);
+      return a ? `${a.assetCode} - ${a.name}` : id;
+    });
+    throw ApiError.badRequest(
+      `Có tài sản không tồn tại hoặc không còn hoạt động trong danh sách đã chọn: ${labels.join("; ")}`,
+    );
+  }
+};
+
+/** DEV-153 (L6-05): ngày kết thúc phải sau ngày bắt đầu — như DTO tạo, nhưng DTO sửa chỉ kiểm khi gửi CẢ hai ngày nên phải so lại với giá trị đã lưu. */
+const assertDateRange = (startDate: any, endDate: any) => {
+  if (new Date(endDate).getTime() <= new Date(startDate).getTime()) {
+    throw ApiError.badRequest("Ngày kết thúc phải sau ngày bắt đầu");
   }
 };
 
@@ -48,10 +75,11 @@ const validateAssetsActive = async (assetIds: string[]) => {
 export const createContractService = async (payload: any, userId?: any) => {
   await validateVendorActive(payload.vendor);
   await validateAssetsActive(payload.assets);
+  assertDateRange(payload.startDate, payload.endDate);
 
   const contract = await Contract.create({
     vendor: payload.vendor,
-    assets: payload.assets,
+    assets: uniqueAssetIds(payload.assets),
     contractNumber: payload.contractNumber,
     title: payload.title,
     description: payload.description,
@@ -85,12 +113,14 @@ export const getAllContractsService = async (query: any) => {
   // thành "còn hiệu lực thật sự" (loại trừ luôn phần đã hết hạn), khớp đúng
   // badge "Còn hiệu lực" hiển thị trên UI — KHÔNG còn trả về hợp đồng đã hết
   // hạn khi lọc "active" như trước (2026-09-16, user báo lọc bị lẫn dữ liệu).
+  // DEV-153 (L6-09): mốc "hết hạn" là 00:00 giờ VN của hôm nay (xem `withIsExpired`).
+  const startOfToday = startOfVnToday();
   if (status === "expired") {
     filter.status = ContractStatus.ACTIVE;
-    filter.endDate = { $lt: new Date() };
+    filter.endDate = { $lt: startOfToday };
   } else if (status === ContractStatus.ACTIVE) {
     filter.status = ContractStatus.ACTIVE;
-    filter.endDate = { $gte: new Date() };
+    filter.endDate = { $gte: startOfToday };
   } else if (status) {
     filter.status = status;
   }
@@ -166,8 +196,13 @@ export const updateContractService = async (contractId: any, payload: any, userI
   }
 
   if (payload.assets !== undefined) {
-    await validateAssetsActive(payload.assets);
-    contract.assets = payload.assets;
+    // DEV-153 (L6-02): chỉ kiểm tài sản MỚI thêm vào. Tài sản đã nằm trong hợp đồng mà sau đó bị xoá mềm không được chặn việc sửa
+    // các thông tin khác (trước đây form Sửa gửi cả danh sách nên mọi lần lưu đều 400). Muốn gỡ tài sản đó thì bỏ khỏi danh sách.
+    const nextIds = uniqueAssetIds(payload.assets);
+    const currentIds = new Set(contract.assets.map((a: any) => String(a)));
+    const added = nextIds.filter((id) => !currentIds.has(id));
+    if (added.length > 0) await validateAssetsActive(added);
+    contract.assets = nextIds as any;
   }
   if (payload.contractNumber !== undefined) contract.contractNumber = payload.contractNumber;
   if (payload.title !== undefined) contract.title = payload.title;
@@ -177,6 +212,9 @@ export const updateContractService = async (contractId: any, payload: any, userI
     contract.endDate = payload.endDate;
     // Đổi ngày hết hạn → reset cờ cảnh báo, cùng pattern `warrantyAlertSentAt`.
     contract.expiryAlertSentAt = null;
+  }
+  if (payload.startDate !== undefined || payload.endDate !== undefined) {
+    assertDateRange(contract.startDate, contract.endDate);
   }
   contract.updatedBy = userId;
 

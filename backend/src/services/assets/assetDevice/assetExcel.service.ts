@@ -33,6 +33,9 @@ import { resolveImportStatus } from "../../../shared/helpers/importStatus.helper
 import { getCategoryWithDescendantIds } from "./assetCategory.service";
 import { escapeRegex } from "../../../shared/utils/regex.util";
 import { deletedDepartmentMessage, isDepartmentDeleted } from "../../../shared/helpers/departmentLookup.helper";
+import { logger } from "../../../shared/logger/logger";
+import { parseExcelDateStrict } from "../../../shared/utils/formatDate";
+import { ASSET_MAX_PRICE, assertAssetDatesCoherent } from "../assetValidation.helper";
 
 export interface AssetImportOptions {
   dryRun?: boolean;
@@ -50,31 +53,24 @@ export interface AssetImportOptions {
  */
 const parseOptionalExcelDate = (value: any, fieldLabel: string): Date | undefined => {
   if (value === undefined || value === null || value === "") return undefined;
+  // DEV-152 (L5-06a): dùng chung bộ parse ngày của import (DEV-150/L3-02) — số serial / ô ngày / chuỗi d/m/yyyy đều ra 00:00Z của NGÀY đó
+  // (trước đây serial lệch 1 ngày vì `new Date(1899,11,30)` theo giờ địa phương, chuỗi "5/9/2026" ra 00:00 giờ VN). Chuỗi "d-m-yyyy" vẫn được nhận.
+  const normalized =
+    typeof value === "string" && /^\s*\d{1,2}-\d{1,2}-\d{4}\s*$/.test(value) ? value.trim().replace(/-/g, "/") : value;
+  return parseExcelDateStrict(normalized, fieldLabel);
+};
 
-  if (value instanceof Date) {
-    if (isNaN(value.getTime())) {
-      throw ApiError.badRequest(`${fieldLabel} không hợp lệ`);
-    }
-    return value;
+/** DEV-152 (L5-06c): giá mua phải là số >= 0 và không quá trần — báo lỗi tiếng Việt thay vì để Mongoose báo "Cast to Number failed". */
+const parseOptionalPrice = (value: any, fieldLabel: string): number | undefined => {
+  if (value === undefined || value === null || value === "") return undefined;
+  const n = typeof value === "number" ? value : Number(String(value).trim());
+  if (!Number.isFinite(n) || n < 0) {
+    throw ApiError.badRequest(`${fieldLabel} không hợp lệ — phải là số không âm (không dùng dấu chấm/phẩy ngăn cách)`);
   }
-
-  if (typeof value === "number") {
-    // Excel serial date
-    const excelEpoch = new Date(1899, 11, 30);
-    return new Date(excelEpoch.getTime() + value * 86400000);
+  if (n > ASSET_MAX_PRICE) {
+    throw ApiError.badRequest(`${fieldLabel} quá lớn`);
   }
-
-  const str = String(value).trim();
-  const match = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-  if (!match) {
-    throw ApiError.badRequest(`${fieldLabel} không hợp lệ — định dạng đúng: dd/mm/yyyy`);
-  }
-  const [, d, m, y] = match;
-  const parsed = new Date(Number(y), Number(m) - 1, Number(d));
-  if (isNaN(parsed.getTime())) {
-    throw ApiError.badRequest(`${fieldLabel} không hợp lệ`);
-  }
-  return parsed;
+  return n;
 };
 
 /* =========================================================================
@@ -193,7 +189,7 @@ export const exportAssetsExcelPRO = async (query: any, res: any, assetType?: Ass
     await workbook.commit();
     res.end();
   } catch (err) {
-    console.error("[exportAssetsExcelPRO] Lỗi khi xuất Excel:", err);
+    logger.error("[exportAssetsExcelPRO] Lỗi khi xuất Excel:", err);
 
     // Cùng cách xử lý đã sửa cho `getImportExcelTemplate` (Document) — nếu
     // header CHƯA gửi, ném lỗi cho error middleware trả JSON đúng chuẩn;
@@ -269,7 +265,7 @@ export const getImportAssetsExcelTemplate = async (res: any) => {
     await workbook.xlsx.write(res);
     res.end();
   } catch (err) {
-    console.error("[getImportAssetsExcelTemplate] Lỗi khi tạo file mẫu:", err);
+    logger.error("[getImportAssetsExcelTemplate] Lỗi khi tạo file mẫu:", err);
 
     if (!res.headersSent) {
       throw err;
@@ -348,6 +344,19 @@ export const importAssetsExcel = async (
     ).map(String),
   );
   const departmentMap = new Map(departments.map((d: any) => [d.code, d]));
+
+  // DEV-152 (L5-06b): số serial đã có (cùng loại tài sản, còn hoạt động) hoặc lặp trong file -> báo lỗi dòng, không tạo trùng khi nhập lại cùng một file.
+  const serialsInFile = new Set<string>();
+  for (let i = 2; i <= sheet.rowCount; i++) {
+    const s = sheet.getRow(i).getCell(5).value?.toString().trim();
+    if (s) serialsInFile.add(s);
+  }
+  const existingSerialRows = serialsInFile.size
+    ? await Asset.find({ isActive: true, serialNumber: { $in: [...serialsInFile] } }).select("serialNumber assetCode assetType").lean()
+    : [];
+  const existingSerials = new Map<string, { assetCode: string; assetType: string }>();
+  for (const a of existingSerialRows as any[]) existingSerials.set(`${a.assetType}|${a.serialNumber}`, { assetCode: a.assetCode, assetType: a.assetType });
+  const seenInFile = new Set<string>();
   // DEV-112: loại tài sản theo gốc danh mục — tính 1 lần cho mỗi danh mục trong file.
   const categoryTypeMap = new Map<string, AssetType | undefined>();
   for (const c of categories) {
@@ -374,12 +383,18 @@ export const importAssetsExcel = async (
       const manufacturer = row.getCell(7).value?.toString().trim() || undefined;
       const location = row.getCell(8).value?.toString().trim() || undefined;
       const purchaseDate = parseOptionalExcelDate(row.getCell(9).value, `Ngày mua (dòng ${i})`);
-      const purchasePrice = row.getCell(10).value ? Number(row.getCell(10).value) : undefined;
+      const purchasePrice = parseOptionalPrice(row.getCell(10).value, `Giá mua (dòng ${i})`);
       const warrantyExpiredAt = parseOptionalExcelDate(
         row.getCell(11).value,
         `Hạn bảo hành (dòng ${i})`,
       );
       const supplier = row.getCell(12).value?.toString().trim() || undefined;
+
+      const dateProblem = assertAssetDatesCoherent(purchaseDate, warrantyExpiredAt);
+      if (dateProblem) {
+        result.errors.push({ row: i, message: `${dateProblem} (dòng ${i})` });
+        continue;
+      }
 
       if (!categoryCode || !name || !departmentCode) {
         result.errors.push({
@@ -432,6 +447,20 @@ export const importAssetsExcel = async (
         continue;
       }
 
+      if (serialNumber) {
+        const key = `${assetType}|${serialNumber}`;
+        const existed = existingSerials.get(key);
+        if (existed) {
+          result.errors.push({ row: i, message: `Số serial "${serialNumber}" đã có ở tài sản ${existed.assetCode} — bỏ qua dòng này` });
+          continue;
+        }
+        if (seenInFile.has(key)) {
+          result.errors.push({ row: i, message: `Số serial "${serialNumber}" bị lặp trong file — bỏ qua dòng này` });
+          continue;
+        }
+        seenInFile.add(key);
+      }
+
       if (dryRun) {
         result.preview.push({
           row: i,
@@ -444,6 +473,7 @@ export const importAssetsExcel = async (
         continue;
       }
 
+      // DEV-152 (L5-06d): ngày/giá/serial/danh mục/khoa đã được kiểm ở trên TRƯỚC khi sinh mã, nên dòng lỗi không tốn số thứ tự.
       const assetCode = await generateAssetCode(
         department._id as Types.ObjectId,
         purchaseDate,
@@ -470,7 +500,12 @@ export const importAssetsExcel = async (
 
       result.created++;
     } catch (error: any) {
-      result.errors.push({ row: i, message: error.message || "Lỗi không xác định" });
+      // DEV-152 (L5-06c): lỗi Mongoose -> câu tiếng Việt ngắn, không lộ chuỗi thư viện.
+      const message =
+        error?.name === "ValidationError" || error?.name === "CastError"
+          ? `Dữ liệu dòng ${i} không hợp lệ (${Object.keys(error.errors ?? { [error.path]: 1 }).join(", ")})`
+          : error.message || "Lỗi không xác định";
+      result.errors.push({ row: i, message });
     }
   }
 
@@ -488,7 +523,7 @@ export const importAssetsExcel = async (
       errors: result.errors.slice(0, MAX_STORED_ERRORS),
     });
   } catch (auditErr) {
-    console.error("[importAssetsExcel] Ghi audit trail thất bại:", auditErr);
+    logger.error("[importAssetsExcel] Ghi audit trail thất bại:", auditErr);
   }
 
   return result;

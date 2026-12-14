@@ -44,7 +44,8 @@ const ConsumableRequestSchema = new Schema<IConsumableRequest>(
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
     updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
-  { timestamps: true },
+  // DEV-153 (L6-04): đánh dấu "đã mua" / huỷ / sửa cùng lúc — bên đến sau nhận VersionError (409) thay vì ghi đè trạng thái.
+  { timestamps: true, optimisticConcurrency: true },
 );
 
 // Danh sách theo khoa/phòng + tháng dự trù (màn hình chính, filter thường dùng nhất).

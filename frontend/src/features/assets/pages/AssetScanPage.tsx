@@ -122,7 +122,7 @@ export function AssetScanPage() {
           <dl className="grid grid-cols-2 gap-2 text-sm">
             <div>
               <dt className="text-xs text-muted-foreground">Danh mục</dt>
-              <dd className="text-foreground">{foundAsset.category.name}</dd>
+              <dd className="text-foreground">{foundAsset.category?.name ?? "—"}</dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Khoa/Phòng</dt>

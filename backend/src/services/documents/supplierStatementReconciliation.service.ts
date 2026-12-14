@@ -26,10 +26,19 @@ import { User } from "../../models/users/user.model";
 import type { StatementMatchOrigin } from "../../interfaces/supplierStatements/supplierStatement.interface";
 import ApiError from "../../shared/errors/ApiError";
 import { withTransaction } from "../../shared/utils/withTransaction";
-import { getStatementOrFail, lineRowKey, saveHeadIfUnchanged, type StatementHead } from "./supplierStatement.service";
+import {
+  auditStatement,
+  describeActor,
+  getStatementOrFail,
+  lineRowKey,
+  saveHeadIfUnchanged,
+  statementLabel,
+  type StatementHead,
+} from "./supplierStatement.service";
 import {
   KIND_EXPECTED_SUBTYPE,
   RECONCILE_SUBTYPES,
+  RECONCILE_WORKFLOW_STATUSES,
   documentDayNumber,
   lineDayNumber,
   lineKindOf,
@@ -145,6 +154,7 @@ const computeReconciliation = async (head: StatementHead, windowDays: number) =>
     isActive: true,
     category: { $in: [DocumentCategory.PROPOSAL, DocumentCategory.REPORT] },
     subType: { $in: RECONCILE_SUBTYPES },
+    workflowStatus: { $in: RECONCILE_WORKFLOW_STATUSES }, // DEV-151 (L4-01)
     $or: [
       { serviceDate: { $gte: from, $lt: to } },
       { createdAt: { $gte: from, $lt: to } },
@@ -385,12 +395,15 @@ export const updateReconciliationMatchesService = async (
       isActive: true,
       category: { $in: [DocumentCategory.PROPOSAL, DocumentCategory.REPORT] },
       subType: { $in: RECONCILE_SUBTYPES },
+      workflowStatus: { $in: RECONCILE_WORKFLOW_STATUSES }, // DEV-151 (L4-01)
     })
       .select("department documentCode")
       .lean();
     const byId = new Map(found.map((d) => [String(d._id), d]));
     const missing = docIds.filter((d) => !byId.has(d));
-    if (missing.length) throw ApiError.badRequest("Có giấy không tồn tại, đã xoá, hoặc không phải giấy đề xuất / biên bản thuộc đối chiếu");
+    if (missing.length) {
+      throw ApiError.badRequest("Có giấy không tồn tại, đã xoá, chưa được duyệt / đã bị từ chối hoặc huỷ, hoặc không phải giấy đề xuất / biên bản thuộc đối chiếu");
+    }
     for (const r of resolved) {
       for (const docId of r.documents ?? []) {
         if (String(byId.get(docId)!.department) !== String(r.department)) {
@@ -407,6 +420,15 @@ export const updateReconciliationMatchesService = async (
 
   await withTransaction(async (session) => {
     await saveHeadIfUnchanged(head, { updatedBy: userId }, session);
+    const unlinked = resolved.filter((r) => r.documents === null).length;
+    const noDocument = resolved.filter((r) => r.documents?.length === 0).length;
+    const linked = resolved.length - unlinked - noDocument;
+    await auditStatement(
+      "STATEMENT_RECONCILE_UPDATE",
+      userId,
+      `Sửa ghép đối chiếu ${statementLabel(head)}: ${linked} phần ghép tay, ${noDocument} phần xác nhận không có giấy, ${unlinked} phần bỏ liên kết`,
+      session,
+    );
     for (const r of resolved) {
       if (r.documents === null) {
         await SupplierStatementMatch.deleteOne({ statement: head._id, line: r.line, department: r.department }, { session });
@@ -441,6 +463,12 @@ export const lockReconciliationService = async (id: string, userId: Types.Object
       session,
     );
     if (toSave.length) await SupplierStatementMatch.insertMany(toSave, { session });
+    await auditStatement(
+      "STATEMENT_RECONCILE_LOCK",
+      userId,
+      `Chốt đối chiếu ${statementLabel(head)} (ngày lệch ±${windowDays}, lưu thêm ${toSave.length} liên kết máy gợi ý)`,
+      session,
+    );
   });
   return reconciliationView(await getStatementOrFail(id), windowDays);
 };
@@ -451,11 +479,15 @@ export const unlockReconciliationService = async (id: string, userId: Types.Obje
   if (!isAdmin) throw ApiError.forbidden("Chỉ quản trị viên được huỷ chốt đối chiếu");
   const head = await getStatementOrFail(id);
   if (statusOfReconciliation(head) !== "LOCKED") throw ApiError.conflict("Đối chiếu tháng này chưa chốt");
-  await saveHeadIfUnchanged(head, {
-    "reconciliation.status": "OPEN",
-    "reconciliation.lockedBy": null,
-    "reconciliation.lockedAt": null,
-    updatedBy: userId,
+  // Tên + giờ người chốt cũ sẽ bị xoá ở đầu bảng kê → giữ lại trong nhật ký.
+  const previous = await describeActor(head.reconciliation?.lockedBy, head.reconciliation?.lockedAt);
+  await withTransaction(async (session) => {
+    await saveHeadIfUnchanged(
+      head,
+      { "reconciliation.status": "OPEN", "reconciliation.lockedBy": null, "reconciliation.lockedAt": null, updatedBy: userId },
+      session,
+    );
+    await auditStatement("STATEMENT_RECONCILE_UNLOCK", userId, `Huỷ chốt đối chiếu ${statementLabel(head)} (đã chốt bởi ${previous})`, session);
   });
   return reconciliationView(await getStatementOrFail(id), DEFAULT_WINDOW_DAYS);
 };

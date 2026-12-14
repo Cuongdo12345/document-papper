@@ -8,6 +8,10 @@ jest.mock("../../../models/documents/workflowInstance.model", () => ({
 jest.mock("../../notifications/notification.service", () => ({
   notifyUsersByRoleName: jest.fn().mockResolvedValue(undefined),
 }));
+// DEV-154 (L7-05): danh sách trễ hạn loại biên bản bị giấy đề xuất chặn — mock bộ lọc (kiểm thật ở e2e dev154-dot7).
+jest.mock("../workflow.service", () => ({
+  findBlockedReportDocumentIds: jest.fn().mockResolvedValue([]),
+}));
 
 import WorkflowInstance from "../../../models/documents/workflowInstance.model";
 import { notifyUsersByRoleName } from "../../notifications/notification.service";
@@ -146,7 +150,7 @@ describe("checkWorkflowSlaService (Roadmap B1)", () => {
     expect(mockedNotify).toHaveBeenCalledWith("TRUONG_KHOA", expect.objectContaining({ type: "WORKFLOW_SLA_REMINDER" }));
     expect(instance.steps[0].slaReminderSentAt).toBeInstanceOf(Date);
     expect(instance.save).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ checked: 1, reminded: 1, escalated: 0 });
+    expect(result).toEqual({ checked: 1, reminded: 1, escalated: 0, failed: 0 });
   });
 
   it("ĐÃ nhắc rồi (slaReminderSentAt có giá trị) → KHÔNG nhắc lại lần 2", async () => {
@@ -159,7 +163,7 @@ describe("checkWorkflowSlaService (Roadmap B1)", () => {
     const result = await checkWorkflowSlaService();
 
     expect(mockedNotify).not.toHaveBeenCalled();
-    expect(result).toEqual({ checked: 1, reminded: 0, escalated: 0 });
+    expect(result).toEqual({ checked: 1, reminded: 0, escalated: 0, failed: 0 });
   });
 
   it("quá hạn ĐÚNG 2 lần SLA (daysPending >= 2*slaDays), CHƯA escalate → escalate ADMIN + vẫn nhắc (do chưa từng nhắc)", async () => {
@@ -172,7 +176,7 @@ describe("checkWorkflowSlaService (Roadmap B1)", () => {
     expect(mockedNotify).toHaveBeenCalledWith("TRUONG_KHOA", expect.objectContaining({ type: "WORKFLOW_SLA_REMINDER" }));
     expect(mockedNotify).toHaveBeenCalledWith("ADMIN", expect.objectContaining({ type: "WORKFLOW_SLA_ESCALATED" }));
     expect(instance.steps[0].slaEscalatedAt).toBeInstanceOf(Date);
-    expect(result).toEqual({ checked: 1, reminded: 1, escalated: 1 });
+    expect(result).toEqual({ checked: 1, reminded: 1, escalated: 1, failed: 0 });
   });
 
   it("ĐÃ nhắc VÀ đã escalate rồi → không gửi lại bất kỳ notification nào, KHÔNG save", async () => {
@@ -195,7 +199,7 @@ describe("checkWorkflowSlaService (Roadmap B1)", () => {
 
     expect(mockedNotify).not.toHaveBeenCalled();
     expect(instance.save).not.toHaveBeenCalled();
-    expect(result).toEqual({ checked: 1, reminded: 0, escalated: 0 });
+    expect(result).toEqual({ checked: 1, reminded: 0, escalated: 0, failed: 0 });
   });
 
   it("nhiều instance quá hạn cùng lúc → xử lý ĐỘC LẬP từng cái, tổng hợp đúng số liệu", async () => {
@@ -209,6 +213,17 @@ describe("checkWorkflowSlaService (Roadmap B1)", () => {
 
     const result = await checkWorkflowSlaService();
 
-    expect(result).toEqual({ checked: 2, reminded: 1, escalated: 0 });
+    expect(result).toEqual({ checked: 2, reminded: 1, escalated: 0, failed: 0 });
+  });
+
+  it("DEV-154 (L7-05): 1 quy trình lỗi khi lưu (VD VersionError) không làm dừng cả lượt — quy trình còn lại vẫn được xử lý", async () => {
+    const broken = makeInstance({ _id: "wf-1", createdAt: daysAgo(3), save: jest.fn().mockRejectedValue(new Error("VersionError")) });
+    const fine = makeInstance({ _id: "wf-2", createdAt: daysAgo(3) });
+    mockFindReturns([broken, fine]);
+
+    const result = await checkWorkflowSlaService();
+
+    expect(fine.save).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ checked: 2, reminded: 2, escalated: 0, failed: 1 }); // reminded đếm cả quy trình đã gửi nhắc nhưng lưu lỗi (sẽ thử lại lượt sau)
   });
 });

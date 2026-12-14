@@ -11,7 +11,7 @@ import {
   reportRepresentativeFromDepartment,
   unitDisplayName,
 } from "../documentForm.template";
-import { isPrintedAsKhth } from "../../../shared/constants/documentForms";
+import { allowedSignatureSlots, isPrintedAsKhth, printedSignatureSlots } from "../../../shared/constants/documentForms";
 
 /** Gom mọi chuỗi `text` trong cây nội dung pdfmake (theo thứ tự xuất hiện). */
 function collectText(node: any): string[] {
@@ -485,5 +485,64 @@ describe("biên bản của khoa/phòng và của Phòng KHTH-VTTBYT (DEV-135)",
       const fields = model.blocks.flatMap((b: any) => (b.type === "line" && b.edit ? [b.edit.field] : []));
       expect(fields).not.toContain("deviceUser");
     }
+  });
+});
+
+describe("ô chữ ký của biên bản (DEV-146)", () => {
+  const img = (name: string) => ({ signatureId: name, signerName: name, width: 90, height: 40, dataUri: `data:image/png;base64,${name}` });
+  const PHONG_DD = { name: "Phòng Điều Dưỡng", code: "PĐD", shortName: "Phòng Điều dưỡng" };
+
+  it("biên bản của khoa: [người sử dụng = người lập, người kiểm tra = KHTH], ảnh đặt đúng ô", () => {
+    const model = buildPaperModel({
+      subType: "CHECK_DAMAGE",
+      department: PHONG_DD,
+      meta: {},
+      signatureImages: { preparer: img("nguoi-lap-khoa"), khth: img("khth") },
+    })!;
+    expect(model.signers).toEqual(["NGƯỜI SỬ DỤNG", "NGƯỜI KIỂM TRA"]);
+    expect(model.signerSlots).toEqual(["preparer", "khth"]);
+    expect(model.signatures!.map((s) => s?.signerName)).toEqual(["nguoi-lap-khoa", "khth"]);
+  });
+
+  it("chưa gắn chữ ký: ô vẫn có (để chọn) nhưng ảnh là null; không bao giờ lấy ảnh ô trưởng khoa", () => {
+    const model = buildPaperModel({ subType: "CONFIRM_STATUS", department: PHONG_DD, meta: {}, signatureImages: { head: img("truong-khoa") } })!;
+    expect(model.signerSlots).toEqual(["preparer", "khth"]);
+    expect(model.signatures).toEqual([null, null]);
+  });
+
+  it("biên bản KHTH loại xác nhận tình trạng: ô đầu để trống (không có ô chọn), chỉ ô người kiểm tra", () => {
+    const model = buildPaperModel({ subType: "CONFIRM_STATUS", department: KHTH, meta: {}, signatureImages: { preparer: img("a"), khth: img("khth") } })!;
+    expect(model.signers).toEqual(["", "NGƯỜI KIỂM TRA"]);
+    expect(model.signerSlots).toEqual([null, "khth"]);
+    expect(model.signatures!.map((s) => s?.signerName ?? null)).toEqual([null, "khth"]);
+  });
+
+  it("biên bản KHTH loại kiểm tra hư hỏng: đủ 2 ô; ảnh chữ ký nằm trong khối ký của PDF", () => {
+    const input = { subType: "CHECK_DAMAGE", department: KHTH, meta: {}, signatureImages: { preparer: img("a"), khth: img("khth") } };
+    expect(buildPaperModel(input)!.signerSlots).toEqual(["preparer", "khth"]);
+    const content = buildFormContent(input)!;
+    const signRow = content[content.length - 1];
+    expect(signRow.columns.map((c: any) => !!c.stack?.some((n: any) => n.image))).toEqual([true, true]);
+  });
+});
+
+describe("printedSignatureSlots / allowedSignatureSlots (DEV-146)", () => {
+  it("giấy đề xuất: khoa thường 3 ô, khoa in kiểu KHTH (CNTT) 2 ô", () => {
+    expect(printedSignatureSlots("PROPOSE_INK", "PTCKT")).toEqual(["khth", "head", "preparer"]);
+    expect(printedSignatureSlots("PROPOSE_INK", "CNTT")).toEqual(["khth", "preparer"]);
+  });
+
+  it("biên bản: người sử dụng + người kiểm tra (không có trưởng khoa); KHTH loại xác nhận chỉ còn người kiểm tra", () => {
+    expect(printedSignatureSlots("CHECK_DAMAGE", "PTCKT")).toEqual(["preparer", "khth"]);
+    expect(printedSignatureSlots("CONFIRM_STATUS", "PTCKT")).toEqual(["preparer", "khth"]);
+    expect(printedSignatureSlots("CHECK_DAMAGE", "PKHTH - VTTBYT")).toEqual(["preparer", "khth"]);
+    expect(printedSignatureSlots("CONFIRM_STATUS", "PKHTH - VTTBYT")).toEqual(["khth"]);
+  });
+
+  it("loại không có mẫu giấy: không có ô nào", () => {
+    expect(printedSignatureSlots("MANUAL", "PTCKT")).toEqual([]);
+    expect(allowedSignatureSlots("MANUAL")).toEqual([]);
+    expect(allowedSignatureSlots("CHECK_DAMAGE")).toEqual(["khth", "preparer"]);
+    expect(allowedSignatureSlots("PROPOSE_REPAIR")).toEqual(["khth", "head", "preparer"]);
   });
 });

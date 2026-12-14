@@ -127,7 +127,7 @@ Xem đầy đủ business rule + workflow liên kết ở `DOCUMENT_DOMAIN_MAP.m
 
 | Method | Path | Permission |
 |---|---|---|
-| POST | `/api/documents/proposal` | `DOCUMENT_CREATE`. **[2026-09-29, DEV-092/BR-03]** `department` phải là khoa của người tạo, trừ ADMIN hoặc người có `DOCUMENT_CREATE_ALL_DEPARTMENTS` (403 nếu vi phạm). **[2026-12-03, DEV-127]** Nhận cả `category: REPORT` (biên bản): `CHECK_DAMAGE`←`PROPOSE_REPAIR`, `CONFIRM_STATUS`←`PROPOSE_INK`, `referenceTo` = id giấy đề xuất, `department` phải trùng khoa giấy đề xuất; giấy đề xuất đã xoá → 400; đã có biên bản đang hoạt động cùng loại → **409**. **[2026-12-07, DEV-139]** Body nhận thêm `createdAt` (`YYYY-MM-DD`, giờ VN: quá khứ được, tương lai → 400, mã giấy theo năm của ngày đó; không gửi = hôm nay), `markCompleted` (ghi nhận "đã ký, hoàn tất"; chỉ ADMIN hoặc có `DOCUMENT_EXCEL_IMPORT`, nếu không → 403, không báo "có tài liệu mới"); giấy sửa chữa **không còn bắt buộc** `relatedAsset` |
+| POST | `/api/documents/proposal` | `DOCUMENT_CREATE`. **[2026-09-29, DEV-092/BR-03]** `department` phải là khoa của người tạo, trừ ADMIN hoặc người có `DOCUMENT_CREATE_ALL_DEPARTMENTS` (403 nếu vi phạm). **[2026-12-03, DEV-127]** Nhận cả `category: REPORT` (biên bản): `CHECK_DAMAGE`←`PROPOSE_REPAIR`, `CONFIRM_STATUS`←`PROPOSE_INK`, `referenceTo` = id giấy đề xuất, `department` phải trùng khoa giấy đề xuất; giấy đề xuất đã xoá → 400; đã có biên bản đang hoạt động cùng loại → **409**. **[2026-12-07, DEV-139]** Body nhận thêm `createdAt` (`YYYY-MM-DD`, giờ VN: quá khứ được, tương lai → 400, mã giấy theo năm của ngày đó; không gửi = hôm nay), `markCompleted` (ghi nhận "đã ký, hoàn tất"; chỉ ADMIN hoặc có `DOCUMENT_EXCEL_IMPORT`, nếu không → 403, không báo "có tài liệu mới"); giấy sửa chữa **không còn bắt buộc** `relatedAsset`. **[2026-12-10, DEV-142]** Lưu biên bản (không `markCompleted`) bởi người có `WORKFLOW_SUBMIT`, khi giấy đề xuất đã/đang có workflow → biên bản **tự gửi duyệt** theo cùng mẫu (response vẫn là document vừa tạo; xem workflow bằng `GET /api/workflows/document/:id`) |
 | POST | `/api/documents/paper-draft` | `DOCUMENT_CREATE` + quyền theo khoa như tạo giấy (**mới, DEV-139**). Bản giấy của giấy CHƯA LƯU, không ghi DB. Body `{category, subType, department, createdAt?, referenceTo?, referenceMeta?, meta?}` (**DEV-140**: `referenceMeta` = `meta` của giấy đề xuất CHƯA LƯU, dùng dựng biên bản lập cùng lúc khi chưa có `referenceTo`; lưu thật biên bản vẫn bắt buộc `referenceTo`). Trả `{paper, hints[], duplicates[], sameDayInkProposals[], existingReport, department}` (`department` = `{name, code, shortName, representativeSalutation, representativeName}` để điền sẵn địa điểm/người đại diện — **DEV-140**): `paper` = `PaperModel` như `/:id/paper`; `hints` = nhắc chọn loại giấy (chỉ nhắc, `code`, `level`, `message`, `suggestedSubType?`, `suggestedReportSubType?`, `rows`); `duplicates` = giấy đã lưu cùng khoa + loại + ngày + trùng tên thiết bị; `sameDayInkProposals` = giấy thay mực cùng khoa + ngày (khi có linh kiện máy in); `existingReport` = biên bản đã có (khi lập biên bản). 403 khoa khác khoa mình; 400 ngày tương lai / MANUAL / `referenceTo` sai |
 | GET | `/api/documents` | `DOCUMENT_VIEW` |
 | GET | `/api/documents/:id` | `DOCUMENT_VIEW_DETAIL` |
@@ -328,6 +328,21 @@ Lỗi của nhóm Upload đi qua `error.middleware.ts` chuẩn `{success:false, 
 
 ### GET /api/performances/dashboard
 Permission: `PERFORMANCE_VIEW` (chỉ ADMIN theo thiết kế). Không có FE task riêng ở P0-P1 (có thể gộp Dashboard hoặc bỏ qua MVP).
+
+---
+
+## SIGNATURES 🔒 (DEV-145/FE-72)
+
+| Method | Path | Permission | Ghi chú |
+|---|---|---|---|
+| POST | `/api/signatures` | `SIGNATURE_MANAGE` | `multipart/form-data`: file `image` (PNG ≤ 400 KB) + `department, role (KHTH/HEAD/PREPARER), signerName, roleLabel?, sourceFile?, sourcePage?`. Trùng ảnh trong khoa → 409 |
+| GET | `/api/signatures` | `SIGNATURE_VIEW` | Lọc `department, role, keyword, isActive`; không kèm ảnh |
+| GET | `/api/signatures/selectable?department&slot` | `DOCUMENT_VIEW` | Chữ ký chọn được cho 1 ô ký (`khth/head/preparer`) của giấy thuộc `department`, kèm `imageDataUri`; không đủ quyền → `[]` |
+| GET | `/api/signatures/:id/image` | `SIGNATURE_VIEW` | PNG; `Cache-Control: private, no-store` |
+| PATCH | `/api/signatures/:id` | `SIGNATURE_MANAGE` | Sửa tên/vai trò/khoa/ẩn-hiện |
+| DELETE | `/api/signatures/:id` | `SIGNATURE_MANAGE` | Đang dùng → 409 (hãy ẩn) |
+
+Giấy đề xuất: `meta.signatures = { khth?, head?, preparer? }` gửi `{ slot: id | null }` ở `POST/PUT /documents/proposal` và `POST /documents/paper-draft`; `PaperModel` trả thêm `signerSlots` + `signatures`.
 
 ---
 

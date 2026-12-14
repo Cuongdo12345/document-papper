@@ -16,7 +16,7 @@ jest.mock("../../../models/inventory/consumableItem.model", () => ({
   },
 }));
 jest.mock("../../../models/inventory/consumableCategory.model", () => ({
-  ConsumableCategory: { findOne: jest.fn() },
+  ConsumableCategory: { findOne: jest.fn(), exists: jest.fn() },
 }));
 jest.mock("../../../models/inventory/consumableTransaction.model", () => ({
   ConsumableTransaction: {
@@ -100,6 +100,17 @@ describe("createConsumableItemService (Roadmap B3)", () => {
     await expect(
       createConsumableItemService({ department: DEPT_ID, name: "Khẩu trang y tế", unit: "hộp" }),
     ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("DEV-153 (L6-11): 2 yêu cầu tạo cùng tên đồng thời — bên thua (E11000) nhận đúng câu trùng tên, không lộ id khoa", async () => {
+    mockedDepartment.findById.mockResolvedValue({ _id: DEPT_ID, name: "Khoa Nội" });
+    mockedItem.findOne.mockResolvedValue(null);
+    mockedWithTransaction.mockRejectedValue(Object.assign(new Error("E11000 duplicate key"), { code: 11000, keyValue: { department: DEPT_ID, name: "A" } }));
+
+    await expect(createConsumableItemService({ department: DEPT_ID, name: "A", unit: "cái" })).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining('Phòng ban "Khoa Nội" đã có vật tư tên "A"'),
+    });
   });
 
   it("category không tồn tại/không active → 400, không tạo item", async () => {
@@ -238,6 +249,47 @@ describe("updateConsumableItemService (Roadmap B3)", () => {
     await expect(
       updateConsumableItemService(ITEM_ID, { category: CATEGORY_ID }),
     ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("DEV-153 (F6-01): category = null → bỏ nhóm của vật tư, không kiểm nhóm", async () => {
+    const itemDoc = makeItemDoc({ category: CATEGORY_ID });
+    mockedItem.findById.mockResolvedValue(itemDoc);
+
+    await updateConsumableItemService(ITEM_ID, { category: null }, "user-2");
+
+    expect(itemDoc.category).toBeUndefined();
+    expect(mockedCategory.findOne).not.toHaveBeenCalled();
+  });
+
+  it("DEV-153 (L6-07b): khôi phục vật tư vào nhóm đã bị xoá → 400, vật tư vẫn ẩn", async () => {
+    const itemDoc = makeItemDoc({ isActive: false, category: CATEGORY_ID });
+    mockedItem.findById.mockResolvedValue(itemDoc);
+    mockedDepartment.findById.mockResolvedValue({ _id: DEPT_ID, name: "Khoa Nội" });
+    mockedCategory.exists.mockResolvedValue(null);
+
+    await expect(updateConsumableItemService(ITEM_ID, { isActive: true })).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("Nhóm vật tư của vật tư này đã bị xoá"),
+    });
+    expect(itemDoc.isActive).toBe(false);
+    expect(itemDoc.save).not.toHaveBeenCalled();
+  });
+
+  it("DEV-153 (L6-07b): khôi phục vật tư vào nhóm còn hoạt động, hoặc vật tư không có nhóm → được", async () => {
+    mockedDepartment.findById.mockResolvedValue({ _id: DEPT_ID, name: "Khoa Nội" });
+
+    const withCategory = makeItemDoc({ isActive: false, category: CATEGORY_ID });
+    mockedItem.findById.mockResolvedValue(withCategory);
+    mockedCategory.exists.mockResolvedValue({ _id: CATEGORY_ID });
+    await updateConsumableItemService(ITEM_ID, { isActive: true });
+    expect(withCategory.isActive).toBe(true);
+
+    const noCategory = makeItemDoc({ isActive: false });
+    mockedItem.findById.mockResolvedValue(noCategory);
+    mockedCategory.exists.mockClear();
+    await updateConsumableItemService(ITEM_ID, { isActive: true });
+    expect(noCategory.isActive).toBe(true);
+    expect(mockedCategory.exists).not.toHaveBeenCalled();
   });
 
   it("KHÔNG đổi minStockThreshold → KHÔNG đụng lowStockAlertSentAt", async () => {

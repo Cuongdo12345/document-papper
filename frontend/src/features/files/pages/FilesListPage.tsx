@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Upload as UploadIcon, Download, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { FilterBar } from "@/components/shared/FilterBar";
+import { DateInput } from "@/components/shared/DateInput";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -9,6 +10,7 @@ import { AppModal } from "@/components/shared/AppModal";
 import { Button } from "@/components/ui/button";
 import { FileUpload } from "@/components/shared/FileUpload";
 import { TableCard } from "@/components/shared/TableCard";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { PermissionGuard } from "@/components/auth/PermissionGuard";
 import { PERMISSIONS } from "@/constants/permissions";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
@@ -139,7 +141,23 @@ export function FilesListPage() {
   }
 
   const columns: DataTableColumn<UploadedFile>[] = [
-    { key: "fileName", header: "Tên file", wrap: true, sortKey: "fileName" },
+    {
+      key: "fileName",
+      header: "Tên file",
+      wrap: true,
+      sortKey: "fileName",
+      // DEV-154/FE-80 (F7-03): file đang là đính kèm của module khác (bảng kê, giấy chứng nhận hiệu chuẩn, bản quyền…) — không xoá được.
+      render: (row) => (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {row.fileName}
+          {row.isUsed && (
+            <StatusBadge variant="info" title="File đang được dùng ở module khác (bảng kê, giấy chứng nhận, bản quyền…) nên không xoá được">
+              Đang dùng
+            </StatusBadge>
+          )}
+        </span>
+      ),
+    },
     { key: "mimeType", header: "Loại", render: (row) => row.mimeType },
     { key: "fileSize", header: "Kích thước", sortKey: "fileSize", render: (row) => formatBytes(row.fileSize) },
     {
@@ -234,15 +252,13 @@ export function FilesListPage() {
           <label htmlFor="file-fromDate" className="text-xs font-medium text-muted-foreground">
             Từ ngày
           </label>
-          <input
+          <DateInput
             id="file-fromDate"
-            type="date"
             value={fromDate}
-            onChange={(e) => {
-              setFromDate(e.target.value);
+            onChange={(iso) => {
+              setFromDate(iso);
               setPage(1);
             }}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
 
@@ -250,15 +266,13 @@ export function FilesListPage() {
           <label htmlFor="file-toDate" className="text-xs font-medium text-muted-foreground">
             Đến ngày
           </label>
-          <input
+          <DateInput
             id="file-toDate"
-            type="date"
             value={toDate}
-            onChange={(e) => {
-              setToDate(e.target.value);
+            onChange={(iso) => {
+              setToDate(iso);
               setPage(1);
             }}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
       </FilterBar>
@@ -290,7 +304,14 @@ export function FilesListPage() {
               </Button>
             </PermissionGuard>
             <PermissionGuard permission={PERMISSIONS.DELETE_FILE}>
-              <Button variant="ghost" size="sm" aria-label="Xoá" onClick={() => setDeleteTarget(row)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Xoá"
+                disabled={row.isUsed}
+                title={row.isUsed ? "File đang được dùng ở module khác nên không xoá được" : undefined}
+                onClick={() => setDeleteTarget(row)}
+              >
                 <Trash2 className="text-destructive" />
               </Button>
             </PermissionGuard>

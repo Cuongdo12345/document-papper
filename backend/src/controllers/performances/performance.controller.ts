@@ -96,7 +96,7 @@
 
 import { Request, Response } from "express";
 import { ApiPerformanceModel } from "../../models/apiPerformance/apiPerformance.model";
-import { parseDateRangeBound } from "../../shared/utils/Queryparsing.util";
+import { parseOptionalDate } from "../../shared/utils/Queryparsing.util";
 
 
 /**
@@ -135,8 +135,9 @@ export const getPerformanceDashboard = async (req: Request, res: Response) => {
   if (from || to) {
     match.createdAt = {};
     // BR-09 (DEV-097): `YYYY-MM-DD` hiểu theo ngày giờ VN, "to" bao trọn cả ngày.
-    if (from) match.createdAt.$gte = parseDateRangeBound(from, "start");
-    if (to) match.createdAt.$lte = parseDateRangeBound(to, "end");
+    // DEV-154 (L7-08): giá trị sai (`from=abc`, `from=a&from=b`) → 400 thay vì `Invalid Date` lọt vào `$match` rồi trả 200.
+    if (from) match.createdAt.$gte = parseOptionalDate(from, "from", "start");
+    if (to) match.createdAt.$lte = parseOptionalDate(to, "to", "end");
   }
 
   // 🔹 truy vấn thống kê từ MongoDB

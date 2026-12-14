@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ListChecks } from "lucide-react";
 import { LoadingState } from "@/components/shared/LoadingState";
+import { DateInput } from "@/components/shared/DateInput";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { KpiCard } from "@/features/dashboard/components/KpiCard";
@@ -31,24 +32,20 @@ export function AuditStatsTab() {
           <label htmlFor="audit-stats-from" className="text-xs font-medium text-muted-foreground">
             Từ ngày
           </label>
-          <input
+          <DateInput
             id="audit-stats-from"
-            type="date"
             value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onChange={setFromDate}
           />
         </div>
         <div className="min-w-40 space-y-1.5">
           <label htmlFor="audit-stats-to" className="text-xs font-medium text-muted-foreground">
             Đến ngày
           </label>
-          <input
+          <DateInput
             id="audit-stats-to"
-            type="date"
             value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onChange={setToDate}
           />
         </div>
         {(fromDate || toDate) && (

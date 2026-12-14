@@ -260,10 +260,21 @@ describe("E2E — API bảng kê công nợ (DEV-130 đợt 4)", () => {
     const preview = await upload("/import/preview", "vttb", await statementFile(), vendorId);
     expect(preview.body.data.existing).toMatchObject({ id: statementId, status: "DRAFT" });
 
+    // DEV-144 (B4): file gốc + bản ghi Upload của lần nhập trước bị thay thì phải được dọn, không để thừa.
+    const before: any = await SupplierStatement.findById(statementId).lean();
+    const oldUpload: any = await Upload.findById(before.sourceFile).lean();
+    const oldPath = resolveUploadedFilePath(oldUpload.fileUrl);
+    expect(fs.existsSync(oldPath)).toBe(true);
+
     const res = await upload("/import", "it", await statementFile(), vendorId);
     expect(res.status).toBe(200);
     expect(res.body.data.replaced).toBe(true);
     expect(res.body.data.id).toBe(statementId);
+    expect(await Upload.findById(oldUpload._id)).toBeNull();
+    expect(fs.existsSync(oldPath)).toBe(false);
+    const after: any = await SupplierStatement.findById(statementId).lean();
+    expect(String(after.sourceFile)).not.toBe(String(oldUpload._id));
+    expect(fs.existsSync(resolveUploadedFilePath((await Upload.findById(after.sourceFile).lean() as any).fileUrl))).toBe(true);
     // "Lạ" đã được nhớ cho KD nên lần nhập này mọi dòng có khoa.
     expect(res.body.data.unassignedCount).toBe(0);
     // DEV-133 đợt 3: dòng cũ bị thay hết (không nhân đôi), không ghi lịch sử phiên bản.
@@ -320,7 +331,7 @@ describe("E2E — API bảng kê công nợ (DEV-130 đợt 4)", () => {
     expect((await upload("/import", "vttb", await statementFile(), vendorId)).status).toBe(409);
     expect((await request(app).post(`/api/supplier-statements/${statementId}/confirm`).set(as("vttb"))).status).toBe(409);
     // Nhập đè bị chặn thì không để lại file/bản ghi Upload thừa.
-    expect(await Upload.countDocuments({})).toBe(2);
+    expect(await Upload.countDocuments({})).toBe(1); // chỉ còn file của lần nhập cuối (file lần trước đã dọn — DEV-144 B4)
   });
 
   it("huỷ xác nhận: IT / VTTB (có SUPPLIER_STATEMENT_UPDATE nhưng không phải ADMIN) → 403; ADMIN → 200 DRAFT", async () => {

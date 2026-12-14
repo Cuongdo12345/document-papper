@@ -44,6 +44,7 @@
 - SOURCE: `services/documents/document.service.ts`
 - FUNCTION: `updateDocumentService` (dòng 341–365)
 - Trạng thái: **CONFIRMED**. (Giải quyết UNKNOWN Phase 03/04: có check department-scoping ở Update, trước đây chưa xác nhận.)
+- > **[CẬP NHẬT 2026-12-13, DEV-149 L2-02]** Còn một khoá thứ ba (user chốt): khi tài liệu đang có quy trình duyệt `pending` thì cũng không sửa được (400), trừ ADMIN. Ngoại lệ: biên bản đã tự gửi duyệt nhưng giấy đề xuất của nó chưa duyệt xong (chưa ai duyệt được) vẫn sửa được. Muốn sửa: huỷ quy trình (người tạo, khi chưa ai duyệt) hoặc chờ bị từ chối rồi gửi lại.
 
 **RULE D2 — Update chỉ ghi nhận thay đổi thật, tránh audit "giả".**
 - EVIDENCE: so sánh `JSON.stringify` field cũ/mới trước khi ghi `UserAudit`; nếu không có thay đổi thật, trả về document nguyên trạng, không ghi audit, không `save()`.
@@ -99,6 +100,10 @@
 - SOURCE: `workflow.service.ts:approveStep` (dòng 225+), `rejectStep` (dòng 329+)
 - Trạng thái: **CONFIRMED**.
 - **Bối cảnh lịch sử (đọc kỹ lại comment khi review)**: đây từng là 1 lỗ hổng nghiêm trọng đã được vá — comment ngay trước `approveStep` ghi rõ: *"Sửa Missing Validation #9 (nghiêm trọng nhất module Workflow): trước đây `approveStep` nhận `userId` nhưng KHÔNG dùng để kiểm tra quyền — bất kỳ user đăng nhập nào cũng approve được bất kỳ step nào, không cần đúng vai trò `step.role`"*. Tương tự, comment trước `approveStep` (dòng 234-236) cũng ghi nhận 1 lỗi khác đã sửa: workflow đã `"rejected"` từng có thể bị gọi `approveStep` tiếp để "hồi sinh" thành `"approved"` — nay đã chặn bằng check `wf.status !== "pending"`. Đây là bằng chứng cho thấy code hiện tại đã trải qua ít nhất 2 vòng sửa lỗi bảo mật/logic quan trọng, không phải thiết kế ban đầu.
+
+> **[CẬP NHẬT 2026-12-13, DEV-149]** (1) Bước có `sameDepartment: true` (VD "Trưởng khoa duyệt" của mẫu 3 cấp) còn đòi người duyệt/từ chối CÙNG khoa với tài liệu (403 nếu khác hoặc chưa gán khoa; ADMIN duyệt thay); hộp thư `/workflows/pending`, thông báo bước và nhắc SLA cũng chỉ tính người cùng khoa; mẫu cũ không có cờ giữ hành vi cũ. (2) `submitWorkflow` từ chối (400) tài liệu có `workflowStatus` `approved`/`completed` — kể cả giấy "Hoàn tất" không có workflow. (3) Xem quy trình (`GET /workflows/:id`, `/workflows/document/:id`) cần được xem tài liệu (cùng khoa / xem mọi khoa / role ở bước liên khoa / ADMIN). (4) Huỷ/Hoàn tất đồng thời → 409. Chi tiết `development/tasks/DEV-149.md`.
+
+> **[CẬP NHẬT 2026-12-10, DEV-142]** Với biên bản (`REPORT`) có thêm điều kiện: giấy đề xuất mà nó tham chiếu phải đã `approved`/`completed` mới được `approveStep` (400 nếu chưa, kể cả ADMIN duyệt thay). Biên bản cũng tự gửi duyệt theo mẫu workflow của giấy đề xuất, và tự huỷ khi giấy đề xuất bị từ chối/huỷ — xem `DATA_FLOW_DIAGRAMS.md` và `development/tasks/DEV-142.md`.
 
 **RULE W3 — `rejectStep` có guard `step` tồn tại (bổ sung so với thiết kế gốc, tự ghi trong comment là sửa lỗi "Logic Bug #6").**
 - EVIDENCE: `if (!step) throw ApiError.badRequest("Invalid step")` — dòng 348.

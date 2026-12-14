@@ -94,7 +94,7 @@ export function SoftwareLicensesListPage() {
           subMono={false}
           title={
             <>
-              <Link to={`/app/software-licenses/${row._id}`} className="text-primary hover:underline">
+              <Link to={`/app/software-licenses/${row._id}`} className="text-primary link-hover">
                 {row.softwareName}
                 {(row.edition || row.version) && (
                   <span className="font-normal text-muted-foreground"> — {[row.edition, row.version].filter(Boolean).join(" ")}</span>

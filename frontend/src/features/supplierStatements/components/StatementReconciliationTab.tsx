@@ -181,7 +181,7 @@ export function StatementReconciliationTab({ statementId }: { statementId: strin
                 <td className="px-3 py-1.5">
                   <button
                     type="button"
-                    className="text-left text-primary hover:underline"
+                    className="text-left text-primary link-hover"
                     onClick={() => setDepartment((cur) => (cur === d.department ? "" : d.department))}
                   >
                     {deptName(d.department)}

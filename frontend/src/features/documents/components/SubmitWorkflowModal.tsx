@@ -9,10 +9,15 @@ interface SubmitWorkflowModalProps {
   open: boolean;
   onClose: () => void;
   documentId: string;
+  /** [FE-63] Biên bản: quy trình của giấy đề xuất mà nó tham chiếu — dùng luôn, không bắt chọn lại (vẫn cho chọn quy trình khác). */
+  inheritedTemplate?: { _id: string; name: string };
 }
 
-function SubmitWorkflowModalContent({ open, onClose, documentId }: SubmitWorkflowModalProps) {
-  const [templateId, setTemplateId] = useState("");
+function SubmitWorkflowModalContent({ open, onClose, documentId, inheritedTemplate }: SubmitWorkflowModalProps) {
+  const [pickedTemplateId, setPickedTemplateId] = useState("");
+  const [chooseOther, setChooseOther] = useState(false);
+  const inherited = chooseOther ? undefined : inheritedTemplate;
+  const templateId = inherited ? inherited._id : pickedTemplateId;
   const templatesQuery = useWorkflowTemplates();
   const submitMutation = useSubmitWorkflow();
 
@@ -39,7 +44,16 @@ function SubmitWorkflowModalContent({ open, onClose, documentId }: SubmitWorkflo
         </>
       }
     >
-      {templatesQuery.isLoading ? (
+      {inherited ? (
+        <div className="space-y-2">
+          <p className="text-sm text-foreground">
+            Biên bản đi theo quy trình duyệt của giấy đề xuất: <strong className="font-semibold">{inherited.name}</strong>.
+          </p>
+          <Button type="button" variant="ghost" size="sm" className="-ml-3" onClick={() => setChooseOther(true)}>
+            Chọn quy trình khác
+          </Button>
+        </div>
+      ) : templatesQuery.isLoading ? (
         <LoadingState label="Đang tải danh sách template..." />
       ) : (
         <div className="space-y-1.5">
@@ -48,8 +62,8 @@ function SubmitWorkflowModalContent({ open, onClose, documentId }: SubmitWorkflo
           </label>
           <select
             id="wf-template"
-            value={templateId}
-            onChange={(e) => setTemplateId(e.target.value)}
+            value={pickedTemplateId}
+            onChange={(e) => setPickedTemplateId(e.target.value)}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">-- Chọn quy trình --</option>

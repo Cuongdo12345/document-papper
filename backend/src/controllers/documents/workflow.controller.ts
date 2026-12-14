@@ -2,6 +2,8 @@ import * as service from "../../services/documents/workflow.service";
 import { checkWorkflowSlaService } from "../../services/documents/workflowSlaAlerts.service";
 import { Request, Response } from "express";
 import { catchAsync } from "../../shared/utils/catchAsync";
+import { getCachedPermissions } from "../../services/rbac/permission.cache";
+import { PERMISSIONS } from "../../shared/constants/permission.constant";
 
 /**
  * Sửa lỗi Critical (DOCUMENT_ERROR_ANALYSIS.md, mục 1.2 / 7-#1): trước đây
@@ -78,6 +80,7 @@ export const approve = catchAsync(async (req: Request, res: Response) => {
     req.user!.role.name,
     req.body.comment,
     isAdmin,
+    req.user!.department,
   );
 
   res.json({
@@ -100,6 +103,7 @@ export const reject = catchAsync(async (req: Request, res: Response) => {
     req.user!.role.name,
     req.body.comment,
     isAdmin,
+    req.user!.department,
   );
 
   res.json({
@@ -113,8 +117,19 @@ export const reject = catchAsync(async (req: Request, res: Response) => {
    BỔ SUNG THÊM (thuần additive) — xem giải thích đầy đủ ở workflow.service.ts
 ===================================================================== */
 // Lấy chi tiết workflow theo id
+// DEV-149 (L2-03): người xem phải được xem tài liệu của quy trình (cùng khoa / xem mọi khoa / role liên khoa / ADMIN).
+const buildWorkflowViewer = async (req: Request): Promise<service.WorkflowViewer> => {
+  const userPermissions = await getCachedPermissions(req.user!._id.toString());
+  return {
+    isAdmin: req.user!.role.isSystemRole === true,
+    canViewAllDepartments: userPermissions.includes(PERMISSIONS.DOCUMENT_VIEW_ALL_DEPARTMENTS),
+    callerDepartment: req.user!.department,
+    callerRole: req.user!.role.name,
+  };
+};
+
 export const getById = catchAsync(async (req: Request, res: Response) => {
-  const wf = await service.getWorkflowById(req.params.id);
+  const wf = await service.getWorkflowById(req.params.id, await buildWorkflowViewer(req));
 
   res.json({
     success: true,
@@ -125,11 +140,11 @@ export const getById = catchAsync(async (req: Request, res: Response) => {
 
 // 
 export const getByDocument = catchAsync(async (req: Request, res: Response) => {
-  const wf = await service.getWorkflowByDocument(req.params.documentId);
+  const wf = await service.getWorkflowByDocument(req.params.documentId, await buildWorkflowViewer(req));
 
   res.json({
     success: true,
-    message: "Lấy workflow theo document thành công",
+    message: wf ? "Lấy workflow theo document thành công" : "Document này chưa được submit workflow nào",
     data: wf,
   });
 });
@@ -139,6 +154,7 @@ export const getPendingApprovals = catchAsync(async (req: Request, res: Response
   const result = await service.getPendingApprovalsForRole(
     req.user!.role.name,
     req.query,
+    req.user!.department,
   );
 
   res.json({

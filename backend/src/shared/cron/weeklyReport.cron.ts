@@ -6,6 +6,7 @@
 
 import cron from "node-cron";
 import { sendWeeklyReportsService } from "../../services/dashboard/weeklyReport.service";
+import { logger } from "../logger/logger";
 
 /**
  * Giờ chạy: 08:30 sáng thứ Hai hàng tuần (giờ server) — SAU mọi cron hàng
@@ -19,16 +20,16 @@ export const registerWeeklyReportCron = () => {
   cron.schedule(
     WEEKLY_REPORT_CRON_SCHEDULE,
     async () => {
-      console.log("[cron] Bắt đầu gửi báo cáo tuần...");
+      logger.info("[cron] Bắt đầu gửi báo cáo tuần...");
       try {
         const result = await sendWeeklyReportsService();
-        console.log(
+        logger.info(
           `[cron] Hoàn tất báo cáo tuần — đã gửi ${result.sent}, lỗi ${result.failed}, bỏ qua ${result.skipped}.`,
         );
       } catch (err) {
         // KHÔNG throw — cùng lý do đã giải thích ở assetAlerts.cron.ts:
         // 1 lần cron lỗi không được làm crash cả server.
-        console.error("[cron] Lỗi khi gửi báo cáo tuần:", err);
+        logger.error("[cron] Lỗi khi gửi báo cáo tuần:", err);
       }
     },
     {
@@ -36,7 +37,7 @@ export const registerWeeklyReportCron = () => {
     },
   );
 
-  console.log(
+  logger.info(
     `[cron] Đã đăng ký cron báo cáo tuần (lịch: "${WEEKLY_REPORT_CRON_SCHEDULE}", timezone: Asia/Ho_Chi_Minh).`,
   );
 };

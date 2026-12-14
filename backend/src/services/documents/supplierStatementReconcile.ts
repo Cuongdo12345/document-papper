@@ -31,6 +31,12 @@ export const KIND_EXPECTED_SUBTYPE: Record<ReconcileKind, DocumentSubType> = {
 /** Các loại giấy tham gia đối chiếu. */
 export const RECONCILE_SUBTYPES: DocumentSubType[] = Object.values(KIND_EXPECTED_SUBTYPE);
 
+/**
+ * DEV-151 (L4-01, user chốt 2026-12-13): chỉ giấy ĐÃ DUYỆT hoặc HOÀN TẤT mới tính vào đối chiếu (giống bản PDF ở DEV-150).
+ * Giấy đang chờ duyệt / bị từ chối / đã huỷ không được gợi ý, không ghép tay được và không cộng vào "Giấy tờ".
+ */
+export const RECONCILE_WORKFLOW_STATUSES = ["approved", "completed"] as const;
+
 const REFILL = /\b(muc sac|sac muc|nap muc|do muc)\b/;
 
 /** Loại của 1 dòng — giống `kindOf` trong `scripts/generate-documents-from-statements.ts` (đợt 4). */

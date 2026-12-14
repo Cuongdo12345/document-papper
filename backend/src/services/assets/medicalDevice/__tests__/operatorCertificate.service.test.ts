@@ -14,7 +14,7 @@ jest.mock("../../../../models/medicalDevices/medicalDeviceProfile.model", () => 
   MedicalDeviceProfile: { findOne: jest.fn() },
 }));
 jest.mock("../../../../models/assets/assetCategory.model", () => ({
-  AssetCategory: { findOne: jest.fn(), findById: jest.fn() },
+  AssetCategory: { findOne: jest.fn(), findById: jest.fn(), exists: jest.fn().mockResolvedValue(null) },
 }));
 jest.mock("../../../../models/users/user.model", () => ({
   User: { findOne: jest.fn() },

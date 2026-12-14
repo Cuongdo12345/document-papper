@@ -2,6 +2,9 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SignaturePicker } from "@/features/signatures/components/SignaturePicker";
+import { useSignaturePicks } from "@/features/signatures/hooks/useSignaturePicks";
+import { paperSlotLabels } from "@/features/signatures/utils/slotLabels";
 import { PaperEditSurface } from "@/features/documents/components/PaperEditSurface";
 import { useCreateDocument } from "@/features/documents/hooks/useCreateDocument";
 import { usePaperDraft } from "@/features/documents/hooks/usePaperDraft";
@@ -10,6 +13,7 @@ import { initPaperEditState, paperEditToMeta, type PaperEditState } from "@/feat
 import { vnToday } from "@/features/documents/utils/paperCreate";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { usePermission } from "@/hooks/usePermission";
+import { DateInput } from "@/components/shared/DateInput";
 import { PERMISSIONS } from "@/constants/permissions";
 import { parseApiError } from "@/utils/parseApiError";
 import { toast } from "@/stores/toastStore";
@@ -42,12 +46,21 @@ export function CreateReportPaper({ proposal, reportSubType, onCreated, onCancel
     () => formValuesToMeta(reportSubType, reportDefaultsFromProposal(proposal.meta, proposal.department)),
     [proposal.meta, proposal.department, reportSubType],
   );
+  // [DEV-146/FE-73] Chữ ký chọn từ thư viện: người sử dụng = người lập của khoa, người kiểm tra = Phòng KHTH-VTTBYT.
+  const signatures = useSignaturePicks();
   const request = useMemo<PaperDraftRequest | null>(
     () =>
       dateValid && proposal.department
-        ? { category: "REPORT", subType: reportSubType, department: proposal.department._id, referenceTo: proposal._id, createdAt: date, meta: defaultsMeta }
+        ? {
+            category: "REPORT",
+            subType: reportSubType,
+            department: proposal.department._id,
+            referenceTo: proposal._id,
+            createdAt: date,
+            meta: { ...defaultsMeta, ...signatures.meta },
+          }
         : null,
-    [dateValid, date, proposal._id, proposal.department, reportSubType, defaultsMeta],
+    [dateValid, date, proposal._id, proposal.department, reportSubType, defaultsMeta, signatures.meta],
   );
   const draft = usePaperDraft(request);
   const paper = draft.data?.paper;
@@ -58,7 +71,7 @@ export function CreateReportPaper({ proposal, reportSubType, onCreated, onCancel
         <label htmlFor="report-paper-date" className="text-sm font-medium text-foreground">
           Ngày giấy
         </label>
-        <input id="report-paper-date" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={!dateValid} className={`${FIELD} max-w-48`} />
+        <DateInput id="report-paper-date" max={today} value={date} onChange={setDate} invalid={!dateValid} className="max-w-48" />
         <p className="text-xs text-muted-foreground">Ngày ghi trên biên bản. Chọn ngày cũ khi nhập bù biên bản đã lập.</p>
       </div>
 
@@ -85,6 +98,7 @@ export function CreateReportPaper({ proposal, reportSubType, onCreated, onCancel
           proposal={proposal}
           reportSubType={reportSubType}
           paper={paper}
+          signatures={signatures}
           defaultsMeta={defaultsMeta}
           date={date}
           dateValid={dateValid}
@@ -101,6 +115,7 @@ interface ReportPaperFormProps {
   proposal: Document;
   reportSubType: DocumentSubType;
   paper: PaperModel;
+  signatures: ReturnType<typeof useSignaturePicks>;
   defaultsMeta: Record<string, unknown>;
   date: string;
   dateValid: boolean;
@@ -109,7 +124,7 @@ interface ReportPaperFormProps {
   onCancel: () => void;
 }
 
-function ReportPaperForm({ proposal, reportSubType, paper, defaultsMeta, date, dateValid, dimmed, onCreated, onCancel }: ReportPaperFormProps) {
+function ReportPaperForm({ proposal, reportSubType, paper, signatures, defaultsMeta, date, dateValid, dimmed, onCreated, onCancel }: ReportPaperFormProps) {
   const createMutation = useCreateDocument();
   const { hasPermission } = usePermission();
   const isAdmin = useIsAdmin();
@@ -140,7 +155,7 @@ function ReportPaperForm({ proposal, reportSubType, paper, defaultsMeta, date, d
         department: proposal.department!._id,
         referenceTo: proposal._id,
         createdAt: date,
-        meta: result.meta,
+        meta: { ...result.meta, ...signatures.meta },
         markCompleted: markCompleted ? true : undefined,
       },
       {
@@ -154,6 +169,18 @@ function ReportPaperForm({ proposal, reportSubType, paper, defaultsMeta, date, d
 
   return (
     <div className="space-y-3">
+      {proposal.department && paper.signerSlots && (
+        <div className="hidden rounded-md border border-border bg-card p-3 has-[fieldset]:block" data-testid="report-signature-pickers">
+          <SignaturePicker
+            department={proposal.department._id}
+            slots={paper.signerSlots}
+            value={signatures.picks}
+            onPick={signatures.pick}
+            labels={paperSlotLabels(paper)}
+            autoSelect
+          />
+        </div>
+      )}
       <div className={dimmed ? "opacity-70 transition-opacity" : "transition-opacity"}>
         <PaperEditSurface paper={paper} state={state} onPatch={(partial) => setState((s) => ({ ...s, ...partial }))} />
       </div>

@@ -23,10 +23,10 @@ export function getWorkflowTemplates(): Promise<AxiosResponse<{ success: true; m
   return axiosInstance.get("/workflows/templates");
 }
 
-/** 404 nếu document CHƯA từng được submit vào workflow nào (`getWorkflowByDocument` throw `notFound`, không trả `null`). */
+/** DEV-154/FE-80 (L7-06): document CHƯA từng được submit vào workflow nào → 200 với `data: null` (trước đây 404). */
 export function getWorkflowByDocument(
   documentId: string,
-): Promise<AxiosResponse<{ success: true; message: string; data: WorkflowInstance }>> {
+): Promise<AxiosResponse<{ success: true; message: string; data: WorkflowInstance | null }>> {
   return axiosInstance.get(`/workflows/document/${documentId}`);
 }
 

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { Sparkline } from "@/features/dashboard/components/Sparkline";
 import type { MonthlyTrend } from "@/features/dashboard/utils/monthlyTrend";
 
-type KpiTone = "primary" | "success" | "warning" | "destructive" | "info" | "default";
+type KpiTone = "primary" | "chart" | "success" | "warning" | "destructive" | "info" | "default";
 
 interface KpiCardProps {
   label: string;
@@ -34,14 +34,17 @@ interface KpiCardProps {
    * Không truyền = thẻ như cũ. Màu mũi tên TRUNG TÍNH (không xanh/đỏ): tài liệu nhiều hơn không tự nó tốt hay xấu.
    */
   trend?: MonthlyTrend | null;
+  /** [FE-60] Thứ tự xuất hiện (so le 70ms/thẻ). Bỏ trống = hiện cùng lúc. */
+  revealIndex?: number;
 }
 
 const TONE_ICON_CLASS: Record<KpiTone, string> = {
-  primary: "bg-primary/10 text-primary",
-  success: "bg-success/10 text-success",
-  warning: "bg-warning/10 text-warning",
-  destructive: "bg-destructive/10 text-destructive",
-  info: "bg-info/10 text-info",
+  primary: "bg-primary/15 text-primary",
+  chart: "bg-chart-2/15 text-chart-2",
+  success: "bg-success/15 text-success",
+  warning: "bg-warning/15 text-warning",
+  destructive: "bg-destructive/15 text-destructive",
+  info: "bg-info/15 text-info",
   default: "bg-muted text-muted-foreground",
 };
 
@@ -61,17 +64,14 @@ const VALUE_SIZE_CLASS: Record<NonNullable<KpiCardProps["size"]>, string> = {
  *
  * [FE-58] `size="display"` (KPI chính) = thẻ nền màu chính (teal) chữ sáng, có vòng tròn mờ trang trí; các thẻ khác là thẻ trắng bo lớn.
  */
-export function KpiCard({ label, value, icon: Icon, tone = "default", className, size = "default", to, countUp, trend }: KpiCardProps) {
+export function KpiCard({ label, value, icon: Icon, tone = "default", className, size = "default", to, countUp, trend, revealIndex }: KpiCardProps) {
   const hero = size === "display";
   const content = (
     <>
       {hero && <span aria-hidden="true" className="pointer-events-none absolute -top-8 -right-8 size-32 rounded-full bg-primary-foreground/10" />}
       <div className="relative flex items-start gap-3">
-        {Icon && (
-          <span
-            className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", hero ? "bg-primary-foreground/15 text-primary-foreground" : TONE_ICON_CLASS[tone])}
-            aria-hidden="true"
-          >
+        {Icon && hero && (
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-foreground/15 text-primary-foreground" aria-hidden="true">
             <Icon className="size-5" />
           </span>
         )}
@@ -81,23 +81,32 @@ export function KpiCard({ label, value, icon: Icon, tone = "default", className,
             {typeof value !== "number" ? value : countUp && Number.isInteger(value) ? <AnimatedNumber value={value} /> : value.toLocaleString("vi-VN")}
           </p>
         </div>
+        {/* [FE-66, học từ Vex] thẻ thường: ô icon tròn nền nhạt đặt bên PHẢI; thẻ chính (nền teal) giữ ô vuông bên trái. */}
+        {Icon && !hero && (
+          <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-full", TONE_ICON_CLASS[tone])} aria-hidden="true">
+            <Icon className="size-5" />
+          </span>
+        )}
       </div>
       {trend && <KpiTrendRow trend={trend} hero={hero} />}
     </>
   );
   const baseClass = cn(
-    "relative flex flex-col gap-3 overflow-hidden rounded-xl border p-4 shadow-xs transition-all",
+    "relative flex flex-col gap-3 overflow-hidden rounded-xl border p-4 shadow-xs transition-all motion-safe:animate-reveal-up",
     hero ? "border-transparent bg-primary text-primary-foreground" : "border-border bg-card",
   );
+
+  const revealStyle = revealIndex === undefined ? undefined : { animationDelay: `${revealIndex * 70}ms` };
 
   if (to) {
     return (
       <Link
         to={to}
         title={`Xem danh sách ${label.toLowerCase()}`}
+        style={revealStyle}
         className={cn(
           baseClass,
-          "hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          "hover-lift focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
           !hero && "hover:border-primary/40",
           className,
         )}
@@ -107,7 +116,11 @@ export function KpiCard({ label, value, icon: Icon, tone = "default", className,
     );
   }
 
-  return <div className={cn(baseClass, className)}>{content}</div>;
+  return (
+    <div className={cn(baseClass, className)} style={revealStyle}>
+      {content}
+    </div>
+  );
 }
 
 /**
@@ -120,9 +133,14 @@ function KpiTrendRow({ trend, hero }: { trend: MonthlyTrend; hero: boolean }) {
   const DiffIcon = diff === null || diff === 0 ? Minus : diff > 0 ? ArrowUp : ArrowDown;
   const muted = hero ? "text-primary-foreground" : "text-muted-foreground";
   return (
-    <div className="relative space-y-1.5">
-      <div className="flex items-end justify-between gap-2">
-        <Sparkline points={points} className={hero ? "text-primary-foreground" : "text-primary"} />
+    <>
+      <div className="relative flex items-center justify-between gap-2">
+        <p className={cn("text-xs", muted)}>
+          <span className="whitespace-nowrap">
+            Tháng này <span className={cn("font-semibold tabular-nums", hero ? "text-primary-foreground" : "text-foreground")}>{thisMonth.toLocaleString("vi-VN")}</span>
+          </span>
+          {lastMonth !== null && <span className="whitespace-nowrap tabular-nums"> · tháng trước {lastMonth.toLocaleString("vi-VN")}</span>}
+        </p>
         {diff !== null && (
           <span
             className={cn(
@@ -137,13 +155,9 @@ function KpiTrendRow({ trend, hero }: { trend: MonthlyTrend; hero: boolean }) {
           </span>
         )}
       </div>
-      <p className={cn("text-xs", muted)}>
-        <span className="whitespace-nowrap">
-          Tháng này <span className={cn("font-semibold tabular-nums", hero ? "text-primary-foreground" : "text-foreground")}>{thisMonth.toLocaleString("vi-VN")}</span>
-        </span>
-        {lastMonth !== null && <span className="whitespace-nowrap tabular-nums"> · tháng trước {lastMonth.toLocaleString("vi-VN")}</span>}
-      </p>
-    </div>
+      {/* Đường xu hướng tràn mép dưới thẻ (bù padding p-4 của thẻ; thẻ có overflow-hidden + bo góc nên tự cắt đúng góc). */}
+      <Sparkline fluid points={points} className={cn("mt-auto -mx-4 -mb-4 w-[calc(100%+2rem)]", hero ? "text-primary-foreground" : "text-primary")} />
+    </>
   );
 }
 

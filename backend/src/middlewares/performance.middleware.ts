@@ -109,6 +109,25 @@ declare global {
 const SLOW_THRESHOLD_MS = 800;
 const SAMPLE_RATE = Number(process.env.PERF_SAMPLE_RATE ?? 0.1);
 
+/**
+ * DEV-154 (L7-06): khi lỗi đi qua `next(err)`, Express đã khôi phục `req.baseUrl` về rỗng trước lúc `finish` → mọi request LỖI mất
+ * tiền tố `/api/...` (RV11-02 mới sửa một nửa; DB dev có 743 bản ghi lỗi như vậy). Khi `baseUrl` rỗng, suy lại tiền tố từ
+ * `originalUrl`: bỏ đúng số đoạn của `route.path` ở cuối đường dẫn, phần còn lại là tiền tố của router con.
+ */
+export const resolveEndpoint = (req: Pick<Request, "baseUrl" | "originalUrl"> & { route?: { path?: unknown } }): string => {
+  const routePath = req.route?.path;
+  if (typeof routePath !== "string") return req.originalUrl;
+
+  let base = req.baseUrl;
+  if (!base) {
+    const urlSegments = req.originalUrl.split("?")[0].split("/").filter(Boolean);
+    const routeSegments = routePath.split("/").filter(Boolean).length;
+    base = urlSegments.length >= routeSegments ? "/" + urlSegments.slice(0, urlSegments.length - routeSegments).join("/") : "";
+    if (base === "/") base = "";
+  }
+  return `${base}${routePath}`;
+};
+
 export const performanceMiddleware = (
   req: Request,
   res: Response,
@@ -139,9 +158,7 @@ export const performanceMiddleware = (
       // domain có 1 khoá thống kê riêng biệt; khi route không khớp
       // (`req.route` undefined, VD 404) vẫn fallback về `req.originalUrl`
       // như cũ.
-      endpoint: req.route?.path
-        ? `${req.baseUrl}${req.route.path}`
-        : req.originalUrl,
+      endpoint: resolveEndpoint(req),
       status: res.statusCode,
       totalTime,
       user: req.user?._id,

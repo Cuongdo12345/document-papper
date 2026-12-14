@@ -34,7 +34,7 @@ export function PageHeader({ title, description, breadcrumb, actions, className 
             <span key={i} className="flex items-center gap-1">
               {i > 0 && <ChevronRight className="size-3" aria-hidden="true" />}
               {item.to ? (
-                <Link to={item.to} className="hover:text-foreground hover:underline">
+                <Link to={item.to} className="hover:text-foreground link-hover">
                   {item.label}
                 </Link>
               ) : (

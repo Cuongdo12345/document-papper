@@ -51,6 +51,8 @@ export const startAssetMaintenanceService = async (
     );
   }
 
+  // DEV-152 (L5-02): nhớ chỗ cũ để sửa xong trả về đúng (kho hoặc đang dùng).
+  asset.statusBeforeMaintenance = asset.status;
   asset.status = AssetStatus.UNDER_MAINTENANCE;
   asset.maintenanceStartedAt = new Date(); // 🔗 Giai đoạn 4 — mốc tính "bảo trì bao lâu rồi"
   asset.updatedBy = actorUserId;
@@ -64,7 +66,7 @@ export const startAssetMaintenanceService = async (
  * xác nhận tình trạng sau sửa chữa, tham chiếu ngược về `PROPOSE_REPAIR`
  * gốc qua `referenceTo`) duyệt xong TOÀN BỘ workflow.
  *
- * - `outcome === "REPAIRED"`     → asset quay lại `IN_USE` (sửa xong, dùng tiếp).
+ * - `outcome === "REPAIRED"`     → asset quay lại trạng thái trước bảo trì (`IN_USE`, hoặc `IN_STOCK` nếu vào bảo trì từ kho — DEV-152/L5-02; dữ liệu cũ chưa có trường nhớ thì `IN_USE`).
  * - `outcome === "UNREPAIRABLE"` → asset chuyển sang `DISPOSED` (không sửa được, thanh lý).
  *
  * Chỉ xử lý được nếu asset đang ở đúng trạng thái `UNDER_MAINTENANCE` —
@@ -97,7 +99,12 @@ export const resolveAssetMaintenanceService = async (
   }
 
   asset.status =
-    outcome === "REPAIRED" ? AssetStatus.IN_USE : AssetStatus.DISPOSED;
+    outcome === "REPAIRED"
+      ? asset.statusBeforeMaintenance === AssetStatus.IN_STOCK
+        ? AssetStatus.IN_STOCK
+        : AssetStatus.IN_USE
+      : AssetStatus.DISPOSED;
+  asset.statusBeforeMaintenance = undefined;
   asset.maintenanceStartedAt = undefined; // 🔗 Giai đoạn 4 — hết bảo trì, xoá mốc
   asset.updatedBy = actorUserId;
   await asset.save();

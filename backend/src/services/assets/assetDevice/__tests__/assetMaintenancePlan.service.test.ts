@@ -2,6 +2,7 @@
 // `assetMaintenancePlan.service.ts`. Mock Model — không dùng DB thật, cùng
 // pattern `calibrationRecord.service.test.ts`.
 jest.mock("../../../../models/assets/asset.model", () => ({
+  ...jest.requireActual("../../../../models/assets/asset.model"),
   Asset: { findOne: jest.fn() },
 }));
 jest.mock("../../../../models/assets/assetMaintenancePlan.model", () => ({
@@ -10,6 +11,7 @@ jest.mock("../../../../models/assets/assetMaintenancePlan.model", () => ({
     find: jest.fn(),
     countDocuments: jest.fn(),
     findById: jest.fn(),
+    findOneAndUpdate: jest.fn(),
   },
 }));
 
@@ -119,6 +121,12 @@ describe("update/complete/cancel MaintenancePlanService (Roadmap B2)", () => {
     await expect(updateMaintenancePlanService("bad-id", {})).rejects.toMatchObject({ status: 400 });
   });
 
+  it("DEV-152 (L5-09c): tài sản đã thanh lý / mất → 400, không tạo kế hoạch", async () => {
+    mockedAsset.findOne.mockResolvedValue({ _id: ASSET_ID, status: "DISPOSED" });
+    await expect(createMaintenancePlanService(ASSET_ID, { title: "A", scheduledDate: new Date() })).rejects.toMatchObject({ status: 400 });
+    expect(mockedPlan.create).not.toHaveBeenCalled();
+  });
+
   it("update: không tìm thấy → 404", async () => {
     mockedPlan.findById.mockResolvedValue(null);
     await expect(updateMaintenancePlanService(PLAN_ID, {})).rejects.toMatchObject({ status: 404 });
@@ -141,15 +149,25 @@ describe("update/complete/cancel MaintenancePlanService (Roadmap B2)", () => {
   });
 
   it("complete: set đúng status/completedAt/completedBy/resolutionNote", async () => {
-    const planDoc = makePlanDoc();
-    mockedPlan.findById.mockResolvedValue(planDoc);
+    // DEV-152 (L5-09b): ghi bằng lệnh có điều kiện trạng thái (không đọc-rồi-save) để hoàn tất/huỷ đồng thời chỉ một bên thắng.
+    mockedPlan.findById.mockResolvedValue(makePlanDoc());
+    mockedPlan.findOneAndUpdate.mockResolvedValue(makePlanDoc({ status: MaintenancePlanStatus.COMPLETED }));
 
     await completeMaintenancePlanService(PLAN_ID, "user-3", "Đã thay linh kiện");
 
-    expect(planDoc.status).toBe(MaintenancePlanStatus.COMPLETED);
-    expect(planDoc.completedBy).toBe("user-3");
-    expect(planDoc.completedAt).toBeInstanceOf(Date);
-    expect(planDoc.resolutionNote).toBe("Đã thay linh kiện");
+    const [filter, update] = mockedPlan.findOneAndUpdate.mock.calls[0];
+    expect(filter).toEqual({ _id: PLAN_ID, status: MaintenancePlanStatus.PLANNED });
+    expect(update.$set.status).toBe(MaintenancePlanStatus.COMPLETED);
+    expect(update.$set.completedBy).toBe("user-3");
+    expect(update.$set.completedAt).toBeInstanceOf(Date);
+    expect(update.$set.resolutionNote).toBe("Đã thay linh kiện");
+  });
+
+  it("complete/cancel: bị bên khác đổi trạng thái giữa chừng (lệnh ghi không khớp) → 409", async () => {
+    mockedPlan.findById.mockResolvedValue(makePlanDoc());
+    mockedPlan.findOneAndUpdate.mockResolvedValue(null);
+    await expect(completeMaintenancePlanService(PLAN_ID, "u")).rejects.toMatchObject({ status: 409 });
+    await expect(cancelMaintenancePlanService(PLAN_ID, "u")).rejects.toMatchObject({ status: 409 });
   });
 
   it("complete: plan đã cancelled → 400, không cho complete lại", async () => {
@@ -158,14 +176,16 @@ describe("update/complete/cancel MaintenancePlanService (Roadmap B2)", () => {
   });
 
   it("cancel: set đúng status/cancelledAt/cancelledBy", async () => {
-    const planDoc = makePlanDoc();
-    mockedPlan.findById.mockResolvedValue(planDoc);
+    mockedPlan.findById.mockResolvedValue(makePlanDoc());
+    mockedPlan.findOneAndUpdate.mockResolvedValue(makePlanDoc({ status: MaintenancePlanStatus.CANCELLED }));
 
     await cancelMaintenancePlanService(PLAN_ID, "user-4", "Thiết bị đã thanh lý");
 
-    expect(planDoc.status).toBe(MaintenancePlanStatus.CANCELLED);
-    expect(planDoc.cancelledBy).toBe("user-4");
-    expect(planDoc.cancelledAt).toBeInstanceOf(Date);
+    const [filter, update] = mockedPlan.findOneAndUpdate.mock.calls[0];
+    expect(filter).toEqual({ _id: PLAN_ID, status: MaintenancePlanStatus.PLANNED });
+    expect(update.$set.status).toBe(MaintenancePlanStatus.CANCELLED);
+    expect(update.$set.cancelledBy).toBe("user-4");
+    expect(update.$set.cancelledAt).toBeInstanceOf(Date);
   });
 });
 

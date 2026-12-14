@@ -102,7 +102,7 @@ const runPaginatedAggregate = async <T = any>(
 /* =====================================================================
    🏥 ADMIN DASHBOARD SUMMARY
 ===================================================================== */
-export const adminDashboardSummaryService = async () => {
+export const adminDashboardSummaryService = async (options: { fromStartOfYear?: boolean } = {}) => {
   const now = new Date();
   const startOfYear = new Date(now.getFullYear(), 0, 1);
 
@@ -116,8 +116,16 @@ export const adminDashboardSummaryService = async () => {
     totalUsers,
   ] = await Promise.all([
     // 📊 TOTAL DOCUMENT STATS
+    // DEV-154 (L7-09): `fromStartOfYear` (báo cáo tuần ghi "luỹ kế từ đầu năm") chỉ tính giấy tạo từ 01/01 năm nay; dashboard giữ nguyên toàn bộ.
     Document.aggregate([
-      { $match: { category: OPERATIONAL_CATEGORY_MATCH, isActive: true, deletedAt: null } },
+      {
+        $match: {
+          category: OPERATIONAL_CATEGORY_MATCH,
+          isActive: true,
+          deletedAt: null,
+          ...(options.fromStartOfYear ? { createdAt: { $gte: startOfYear } } : {}),
+        },
+      },
       {
         $group: {
           _id: null,
@@ -216,7 +224,7 @@ export const adminDashboardSummaryService = async () => {
 /* =====================================================================
    🏢 DEPARTMENT DASHBOARD SUMMARY
 ===================================================================== */
-export const departmentDashboardService = async (departmentId: any) => {
+export const departmentDashboardService = async (departmentId: any, options: { fromStartOfYear?: boolean } = {}) => {
   if (!Types.ObjectId.isValid(departmentId)) {
     throw ApiError.badRequest("Department ID không hợp lệ");
   }
@@ -231,7 +239,7 @@ export const departmentDashboardService = async (departmentId: any) => {
   const startOfYear = new Date(now.getFullYear(), 0, 1);
 
   const [stats, proposalsByMonth, reportsByMonth, recentDocuments, totalUsers] = await Promise.all([
-    // 📊 TỔNG QUAN
+    // 📊 TỔNG QUAN (DEV-154 L7-09: `fromStartOfYear` xem adminDashboardSummaryService)
     Document.aggregate([
       {
         $match: {
@@ -239,6 +247,7 @@ export const departmentDashboardService = async (departmentId: any) => {
           category: OPERATIONAL_CATEGORY_MATCH,
           isActive: true,
           deletedAt: null,
+          ...(options.fromStartOfYear ? { createdAt: { $gte: startOfYear } } : {}),
         },
       },
       {
@@ -588,7 +597,8 @@ export const getDashboardDeviceStats = async (query: {
   }
 
   const start = new Date(yearNum, monthNum - 1, 1);
-  const end = new Date(yearNum, monthNum, 0, 23, 59, 59);
+  // DEV-154 (L7-07): cận trên là ĐẦU THÁNG SAU (loại trừ), không phải `23:59:59` — cách cũ bỏ sót giấy tạo ở mili-giây cuối tháng (cùng lỗi đã sửa ở DEV-149).
+  const endExclusive = new Date(yearNum, monthNum, 1);
 
   const basePipeline: PipelineStage[] = [
     {
@@ -597,7 +607,7 @@ export const getDashboardDeviceStats = async (query: {
         subType: { $in: PROPOSAL_SUBTYPES },
         isActive: true,
         deletedAt: null,
-        createdAt: { $gte: start, $lte: end },
+        createdAt: { $gte: start, $lt: endExclusive },
       },
     },
     { $unwind: "$meta.items" },

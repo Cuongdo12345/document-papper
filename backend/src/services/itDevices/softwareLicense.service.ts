@@ -22,6 +22,8 @@ import { escapeRegex } from "../../shared/utils/regex.util";
 import { withTransaction } from "../../shared/utils/withTransaction";
 import { resolveUploadedFilePath } from "../../shared/utils/uploadStorage.util";
 import { resolveAssetType } from "../assets/assetType.helper";
+import { logger } from "../../shared/logger/logger";
+import { decodeUploadFileName } from "../../shared/utils/uploadFileName.util";
 
 const LICENSE_POPULATE = [
   { path: "vendor", select: "name" },
@@ -210,6 +212,8 @@ export const assignAssetToLicenseService = async (licenseId: any, assetId: any, 
       _id: licenseId,
       isActive: true,
       assets: { $ne: asset._id },
+      // DEV-152 (L5-15): không gán thêm máy vào bản quyền đã hết hạn (trước đây chỉ giao diện ẩn). Bản quyền vĩnh viễn (không có hạn) vẫn gán được.
+      expiresAt: { $not: { $lt: new Date() } },
       $expr: { $lt: [{ $size: "$assets" }, "$totalSeats"] },
     },
     { $addToSet: { assets: asset._id }, $set: { updatedBy: userId } },
@@ -218,10 +222,13 @@ export const assignAssetToLicenseService = async (licenseId: any, assetId: any, 
   if (updated) return decorate(updated);
 
   // Không khớp: đọc lại để báo đúng lý do.
-  const license = await SoftwareLicense.findById(licenseId).select("isActive assets totalSeats").lean();
+  const license = await SoftwareLicense.findById(licenseId).select("isActive assets totalSeats expiresAt").lean();
   if (!license || !license.isActive) throw ApiError.notFound(NOT_FOUND);
   if (license.assets.some((a) => String(a) === String(asset._id))) {
     throw ApiError.badRequest("Máy này đã được gán bản quyền này");
+  }
+  if (license.expiresAt && license.expiresAt < new Date()) {
+    throw ApiError.badRequest("Bản quyền đã hết hạn — không gán thêm máy");
   }
   throw ApiError.badRequest(`Bản quyền đã hết số máy được cài (${license.assets.length}/${license.totalSeats})`);
 };
@@ -260,7 +267,7 @@ export const setLicenseProofFileService = async (licenseId: any, file: Express.M
       const [uploadDoc] = await Upload.create(
         [
           {
-            fileName: file.originalname,
+            fileName: decodeUploadFileName(file.originalname),
             fileUrl: `/uploads/${file.filename}`,
             fileSize: file.size,
             mimeType: file.mimetype,
@@ -282,7 +289,7 @@ export const setLicenseProofFileService = async (licenseId: any, file: Express.M
   } catch (error) {
     if (!committed) {
       fs.unlink(file.path, (err) => {
-        if (err) console.error(`[softwareLicense] Không xoá được file mồ côi "${file.path}":`, err);
+        if (err) logger.error(`[softwareLicense] Không xoá được file mồ côi "${file.path}":`, err);
       });
     }
     throw error;

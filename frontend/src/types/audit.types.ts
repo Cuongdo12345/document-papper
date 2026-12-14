@@ -26,6 +26,20 @@ export const AUDIT_ACTIONS = [
   "RESET_2FA",
   // Roadmap C2 (Quản lý phiên đăng nhập, DEV-069, 2026-09-19).
   "REVOKE_SESSION",
+  // DEV-145/FE-72 — thư viện chữ ký khoa/phòng.
+  "SIGNATURE_UPLOAD",
+  "SIGNATURE_UPDATE",
+  "SIGNATURE_DELETE",
+  "SIGNATURE_ATTACH",
+  // DEV-151/FE-77 — bảng kê công nợ + đối chiếu.
+  "STATEMENT_IMPORT",
+  "STATEMENT_CONFIRM",
+  "STATEMENT_UNCONFIRM",
+  "STATEMENT_DELETE",
+  "STATEMENT_LINE_UPDATE",
+  "STATEMENT_RECONCILE_UPDATE",
+  "STATEMENT_RECONCILE_LOCK",
+  "STATEMENT_RECONCILE_UNLOCK",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

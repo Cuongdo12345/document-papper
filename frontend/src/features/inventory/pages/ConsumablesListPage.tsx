@@ -101,7 +101,7 @@ export function ConsumablesListPage() {
         <TwoLineCell
           subMono={false}
           title={
-            <Link to={`/app/inventory/${row._id}`} className="text-primary hover:underline" title={row.name}>
+            <Link to={`/app/inventory/${row._id}`} className="text-primary link-hover" title={row.name}>
               {row.name}
             </Link>
           }
