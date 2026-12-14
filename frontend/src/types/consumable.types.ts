@@ -35,7 +35,8 @@ export interface ConsumableItem {
   minStockThreshold: number;
   /** TÍNH THÊM ở backend (không lưu DB) — isActive VÀ quantityOnHand ≤ minStockThreshold. */
   isLowStock: boolean;
-  lowStockAlertSentAt?: string;
+  /** DEV-156 (L8-13): API trả `null` khi chưa từng gửi cảnh báo tồn kho. */
+  lowStockAlertSentAt?: string | null;
   isActive: boolean;
   createdBy: ConsumableUserRef | string;
   updatedBy?: ConsumableUserRef | string;
@@ -130,7 +131,8 @@ export interface ConsumableRequest {
   totalAmount: number;
   status: ConsumableRequestStatus;
   note?: string;
-  createdBy: ConsumableUserRef | string;
+  /** DEV-156 (L8-13): `null` khi user tạo phiếu đã bị xoá (populate không tìm thấy — L8-06). */
+  createdBy: ConsumableUserRef | string | null;
   updatedBy?: ConsumableUserRef | string;
   createdAt: string;
   updatedAt: string;

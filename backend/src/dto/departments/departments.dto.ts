@@ -57,6 +57,15 @@ export const QueryDepartmentDTO = z.object({
   // DEV-144 (A2): trước đây không có .int()/.min()/.max(); giao diện xin tối đa 100 (ô chọn khoa tải hết).
   limit: z.coerce.number().int().min(1).max(500).default(10),
   keyword: z.string().optional(),
+  // DEV-156 (L8-08): `getAllDepartmentsService` vốn hỗ trợ lọc theo mã/tên và sắp xếp, nhưng DTO không khai báo nên
+  // `validateQuery` xoá hết → bấm tiêu đề cột trên trang Khoa/Phòng không đổi thứ tự. `sortBy` giới hạn trong danh sách
+  // cột thật của model (không cho khoá tuỳ ý đi thẳng vào `.sort()` của Mongo).
+  code: z.string().optional(),
+  name: z.string().optional(),
+  sortBy: z
+    .enum(["code", "name", "shortName", "representativeName", "isActive", "createdAt", "updatedAt"])
+    .default("code"),
+  order: z.enum(["asc", "desc"]).default("asc"),
   // [DEV-086] Cùng pattern CHÍNH XÁC với `QueryAssetCategoryDTO.isActive` —
   // không truyền → mặc định chỉ khoa/phòng đang hoạt động (`getAllDepartmentsService`
   // tự map `undefined` -> `true`); `false` để xem danh sách đã xoá mềm (phục vụ khôi phục).

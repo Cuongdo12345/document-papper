@@ -37,6 +37,7 @@ import { BulkIdsDTO, IdParamDTO } from "../../dto/common.dto";
 import {
   CreateUserDTO,
   UpdateUserDTO,
+  UpdateMeDTO,
   ChangePasswordDTO,
   GetUsersQueryDTO,
   AssignRoleDTO,
@@ -114,7 +115,7 @@ router.get(
   getUserById,
 );
 
-router.patch("/me", authenticate, validateBody(UpdateUserDTO), updateMe);
+router.patch("/me", authenticate, validateBody(UpdateMeDTO), updateMe);
 
 /**
  * [MỚI DEV-079] Avatar self-service — PHẢI đăng ký TRƯỚC "PUT /:id"/"PATCH

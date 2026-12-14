@@ -88,6 +88,9 @@ export const GetAuditDashboardQueryDTO = z.object({
  * Excel bất kể client chọn gì, lỗi âm thầm rất khó phát hiện khi test thủ
  * công (vì endpoint vẫn trả file thành công, chỉ sai định dạng).
  */
-export const ExportAuditLogsQueryDTO = GetAuditLogsQueryDTO.extend({
+// [DEV-158, L8-12] KHÔNG kế thừa `page`/`limit`: export tải TOÀN BỘ dòng khớp bộ lọc (service bỏ qua phân trang,
+// `ExportAuditFilter = Omit<AuditFilter, "page" | "limit">`). Trước đây kế thừa nên `?limit=500` bị 400 dù
+// export không dùng `limit`. Giờ hai tham số này bị zod bỏ qua như mọi khoá lạ.
+export const ExportAuditLogsQueryDTO = GetAuditLogsQueryDTO.omit({ page: true, limit: true }).extend({
   format: z.enum(["xlsx", "csv"]).optional(),
 });

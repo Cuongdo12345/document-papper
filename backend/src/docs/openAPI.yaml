@@ -1417,6 +1417,7 @@ paths:
                 type: object
                 properties:
                   success: { type: boolean }
+                  message: { type: string }
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/SignatureItem" }
@@ -1452,6 +1453,7 @@ paths:
                 type: object
                 properties:
                   success: { type: boolean }
+                  message: { type: string }
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/SelectableSignature" }
@@ -1563,6 +1565,25 @@ paths:
           in: query
           schema: { type: integer, minimum: 1, maximum: 500, default: 10 }
         - $ref: "#/components/parameters/KeywordParam"
+        - name: code
+          in: query
+          description: "[DEV-156] Lọc theo mã khoa (khớp một phần, không phân biệt hoa thường)."
+          schema: { type: string }
+        - name: name
+          in: query
+          description: "[DEV-156] Lọc theo tên khoa (khớp một phần, không phân biệt hoa thường)."
+          schema: { type: string }
+        - name: sortBy
+          in: query
+          description: "[DEV-156] Cột sắp xếp. Trước đây DTO không khai báo nên tham số bị bỏ qua (luôn theo `code`)."
+          schema:
+            type: string
+            enum: [code, name, shortName, representativeName, isActive, createdAt, updatedAt]
+            default: code
+        - name: order
+          in: query
+          description: "[DEV-156] Chiều sắp xếp."
+          schema: { type: string, enum: [asc, desc], default: asc }
         - name: isActive
           in: query
           description: >
@@ -1867,7 +1888,7 @@ paths:
           schema: { type: string, enum: ["true", "false"] }
         - name: category
           in: query
-          schema: { type: string, enum: [PROPOSAL, REPORT] }
+          schema: { type: string, enum: [PROPOSAL, REPORT, REFERENCE] }
         - name: subType
           in: query
           schema:
@@ -1880,6 +1901,7 @@ paths:
                   PROPOSE_PROCUREMENT,
                   CHECK_DAMAGE,
                   CONFIRM_STATUS,
+                  MANUAL,
                 ],
             }
         - name: department
@@ -2756,6 +2778,10 @@ paths:
         - name: status
           in: query
           schema: { $ref: "#/components/schemas/AssetStatus" }
+        - name: isActive
+          in: query
+          description: "[DEV-156, L8-12] Mặc định chỉ tài sản đang dùng; `false` = xem tài sản đã xoá mềm (để khôi phục)."
+          schema: { type: string, enum: ["true", "false"] }
         - name: sortBy
           in: query
           schema: { type: string, enum: [createdAt, updatedAt, name, assetCode, status, purchaseDate, purchasePrice, warrantyExpiredAt], default: createdAt }
@@ -4173,6 +4199,10 @@ paths:
         - name: status
           in: query
           schema: { $ref: "#/components/schemas/AssetStatus" }
+        - name: isActive
+          in: query
+          description: "[DEV-156, L8-12] Mặc định chỉ tài sản đang dùng; `false` = xem tài sản đã xoá mềm (để khôi phục)."
+          schema: { type: string, enum: ["true", "false"] }
         - name: sortBy
           in: query
           schema: { type: string, enum: [createdAt, updatedAt, name, assetCode, status, purchaseDate, purchasePrice, warrantyExpiredAt], default: createdAt }
@@ -7377,7 +7407,7 @@ paths:
                 type: object
                 properties:
                   success: { type: boolean }
-                  data: { type: object, additionalProperties: true }
+                  data: { $ref: "#/components/schemas/DashboardAdminSummary" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -7403,7 +7433,7 @@ paths:
                 type: object
                 properties:
                   success: { type: boolean }
-                  data: { type: object, additionalProperties: true }
+                  data: { $ref: "#/components/schemas/DashboardDepartmentSummary" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -7424,7 +7454,7 @@ paths:
                 type: object
                 properties:
                   success: { type: boolean }
-                  data: { type: object, additionalProperties: true }
+                  data: { $ref: "#/components/schemas/DashboardProposalConversionPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -7444,7 +7474,7 @@ paths:
                 type: object
                 properties:
                   success: { type: boolean }
-                  data: { type: object, additionalProperties: true }
+                  data: { $ref: "#/components/schemas/DashboardDeviceDamageTrendPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -7473,7 +7503,7 @@ paths:
                 type: object
                 properties:
                   success: { type: boolean }
-                  data: { type: object, additionalProperties: true }
+                  data: { $ref: "#/components/schemas/DashboardTopDamagedPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -7502,7 +7532,7 @@ paths:
                 type: object
                 properties:
                   success: { type: boolean }
-                  data: { type: object, additionalProperties: true }
+                  data: { $ref: "#/components/schemas/DashboardTopDamagedPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -7528,7 +7558,7 @@ paths:
                 type: object
                 properties:
                   success: { type: boolean }
-                  data: { type: object, additionalProperties: true }
+                  data: { $ref: "#/components/schemas/DashboardDeviceStatsPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -7557,7 +7587,7 @@ paths:
                 type: object
                 properties:
                   success: { type: boolean }
-                  data: { type: object, additionalProperties: true }
+                  data: { $ref: "#/components/schemas/DashboardAssetSummary" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -7718,6 +7748,7 @@ paths:
                     items:
                       type: object
                       properties:
+                        _id: { $ref: "#/components/schemas/ObjectIdRef", description: "Id hồ sơ thiết bị y tế (MedicalDeviceProfile)." }
                         deviceClass:
                           { $ref: "#/components/schemas/MedicalDeviceClass" }
                         registrationNumber: { type: string, nullable: true }
@@ -7784,6 +7815,8 @@ paths:
                     items:
                       type: object
                       properties:
+                        _id: { $ref: "#/components/schemas/ObjectIdRef", description: "Id hồ sơ thiết bị y tế (MedicalDeviceProfile)." }
+                        assetName: { type: string, description: "Tên tài sản (tách phẳng để sắp xếp theo `sortBy=assetName`)." }
                         deviceClass:
                           { $ref: "#/components/schemas/MedicalDeviceClass" }
                         registrationNumber: { type: string, nullable: true }
@@ -7892,7 +7925,7 @@ paths:
           schema: { type: string, enum: ["true", "false"] }
         - name: type
           in: query
-          schema: { type: string }
+          schema: { $ref: "#/components/schemas/NotificationType" }
       responses:
         "200":
           description: OK
@@ -7964,7 +7997,7 @@ paths:
           schema: { type: string, enum: ["true", "false"] }
         - name: type
           in: query
-          schema: { type: string }
+          schema: { $ref: "#/components/schemas/NotificationType" }
       responses:
         "200":
           description: OK
@@ -8094,7 +8127,7 @@ paths:
           schema: { $ref: "#/components/schemas/ObjectIdRef" }
         - name: category
           in: query
-          schema: { type: string, enum: [PROPOSAL, REPORT] }
+          schema: { type: string, enum: [PROPOSAL, REPORT, REFERENCE] }
         - name: subType
           in: query
           schema:
@@ -8107,6 +8140,7 @@ paths:
                   PROPOSE_PROCUREMENT,
                   CHECK_DAMAGE,
                   CONFIRM_STATUS,
+                  MANUAL,
                 ],
             }
         - name: fromDate
@@ -8549,7 +8583,9 @@ paths:
     get:
       tags: [User Audit]
       summary: Export audit log ra Excel/CSV (permission AUDIT_VIEW)
-      description: Giới hạn tối đa 20.000 dòng/lần export.
+      description: >
+        Giới hạn tối đa 20.000 dòng/lần export. Tải TOÀN BỘ dòng khớp bộ lọc — không phân trang: `page`/`limit` không
+        có tác dụng và bị bỏ qua (DEV-158; trước đây `limit` > 100 bị 400 dù export không dùng).
       parameters:
         - name: format
           in: query
@@ -9254,6 +9290,9 @@ components:
         role: { $ref: "#/components/schemas/ObjectIdRef" }
         department: { $ref: "#/components/schemas/ObjectIdRef" }
         isActive: { type: boolean }
+        subscribedToWeeklyReport:
+          type: boolean
+          description: "[DEV-156, L8-12] Bật/tắt nhận báo cáo tuần (cùng nghĩa với `UpdateMeRequest.subscribedToWeeklyReport`); `PUT /users/{id}` nhận được từ ADMIN."
         email:
           type: string
           format: email
@@ -9553,7 +9592,16 @@ components:
       description: "[DEV-145] Một chữ ký trong thư viện (không kèm ảnh)."
       properties:
         _id: { type: string }
-        department: { description: "Khoa/phòng (populate {_id,name,code,shortName} ở danh sách)." }
+        department:
+          description: "Khoa/phòng (populate {_id,name,code,shortName} ở danh sách)."
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                code: { type: string }
+                name: { type: string }
+                shortName: { type: string }
         role: { type: string, enum: [KHTH, HEAD, PREPARER] }
         roleLabel: { type: string, nullable: true }
         signerName: { type: string }
@@ -9877,12 +9925,263 @@ components:
             documentCode: { type: string }
             status: { type: string, enum: [DRAFT, CONFIRMED] }
             linkCount: { type: integer, description: "[DEV-151] Số liên kết đối chiếu của bản cũ; > 0 thì nhập đè bị chặn (409)" }
+    # [DEV-156, L8-11] Cấu trúc `meta` của Document — đối chiếu response thật (bản sao DB dev) + code
+    # (signatures.service.ts, shared/constants/signatureSlots.ts). `meta` vẫn là object MỞ: DTO nhận z.record(unknown)
+    # nên khoá khác vẫn lưu được; các khoá dưới đây là những khoá hệ thống đọc.
+    DocumentMetaItem:
+      type: object
+      description: >
+        Một dòng hàng hoá/vật tư. Giấy đề xuất dùng `deviceName`; biên bản dùng `description`; có bản ghi chỉ có một
+        trong hai (thực tế quan sát được cả hai trường hợp) nên KHÔNG bắt buộc trường nào ngoài số lượng/đơn giá.
+      properties:
+        deviceName: { type: string }
+        description: { type: string }
+        quantity: { type: number }
+        unitPrice: { type: number }
+        totalPrice: { type: number }
+        note: { type: string, description: "In ở cột Tình trạng/Ghi chú của mẫu giấy." }
+    DocumentMetaSignature:
+      type: object
+      description: Một chữ ký đã gắn vào ô ký (`meta.signatures.<khth|head|preparer>`). Ảnh KHÔNG nằm ở đây.
+      required: [signatureId, attachedBy, attachedAt]
+      properties:
+        signatureId: { $ref: "#/components/schemas/ObjectIdRef" }
+        attachedBy: { $ref: "#/components/schemas/ObjectIdRef" }
+        attachedAt: { type: string, format: date-time }
+        source:
+          type: string
+          enum: [backfill]
+          description: Có = gắn hàng loạt cho giấy cũ (script backfill) — để gỡ lại đúng các ô này. Người dùng gán/đổi thì mất cờ.
+    DocumentMetaSource:
+      type: object
+      description: >
+        Nguồn sinh giấy khi giấy do script `generate-documents-from-statements` (DEV-133) tạo từ bảng kê NCC. Không có ở
+        giấy người dùng tự lập. Không có API nào ghi trường này.
+      properties:
+        type: { type: string, enum: [SUPPLIER_STATEMENT] }
+        task: { type: string, example: DEV-133 }
+        key: { type: string, description: "Khoá ổn định của nhóm dòng nguồn (dùng để sinh lại không trùng)." }
+        origin: { type: string, enum: [LINE, WRAPPER], description: Có thể vắng. }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              statement: { $ref: "#/components/schemas/ObjectIdRef" }
+              statementCode: { type: string }
+              line: { $ref: "#/components/schemas/ObjectIdRef" }
+              section: { type: string, enum: [VPP, LINH_KIEN] }
+              rowNumber: { type: integer }
+              rawDepartment: { type: string }
+              splitCount: { type: integer }
+              amount: { type: number }
+    DocumentMeta:
+      type: object
+      additionalProperties: true
+      description: >-
+        Cấu trúc động tuỳ theo subType. Giấy đề xuất (PROPOSE_*): {reportingUnit?, items[], totalAmount}. Biên bản
+        (CHECK_DAMAGE, CONFIRM_STATUS): {location?, participants?, inspectedDevices?, inspectionResult, remedy?,
+        repairResult?, items[], totalAmount}. Cập nhật (PUT) thay CẢ `meta` — client phải gửi lại các khoá muốn giữ.
+        `signatures` và `source` do hệ thống ghi (gắn chữ ký / script sinh giấy).
+      properties:
+        reportingUnit: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/DocumentMetaItem" } }
+        totalAmount: { type: number }
+        location: { type: string }
+        participants:
+          type: array
+          items:
+            type: object
+            properties:
+              salutation: { type: string }
+              fullName: { type: string }
+              position: { type: string }
+        inspectedDevices: { type: array, items: { type: string } }
+        inspectionResult: { type: string }
+        remedy: { type: string }
+        repairResult: { type: string }
+        signatures:
+          type: object
+          description: Ô ký đã gắn — chỉ có khoá của ô đã gắn.
+          properties:
+            khth: { $ref: "#/components/schemas/DocumentMetaSignature" }
+            head: { $ref: "#/components/schemas/DocumentMetaSignature" }
+            preparer: { $ref: "#/components/schemas/DocumentMetaSignature" }
+        source: { $ref: "#/components/schemas/DocumentMetaSource" }
+
+    # [DEV-156, L8-11] Nhóm dashboard — trước đây `data` chỉ là `{ type: object, additionalProperties: true }`.
+    DashboardMonthCount:
+      type: object
+      properties:
+        _id: { type: integer, minimum: 1, maximum: 12, description: Tháng (1–12, múi giờ ứng dụng). }
+        count: { type: integer }
+    DashboardRecentDocument:
+      type: object
+      description: >
+        Giấy gần đây (bản ghi gốc, lean). `department` của dashboard TOÀN HỆ THỐNG được populate {_id, code, name};
+        của dashboard KHOA là ObjectId thô. `createdBy` populate {_id, fullName}.
+      properties:
+        _id: { $ref: "#/components/schemas/ObjectIdRef" }
+        documentCode: { type: string }
+        category: { type: string, enum: [PROPOSAL, REPORT, REFERENCE] }
+        subType: { type: string }
+        title: { type: string }
+        isActive: { type: boolean }
+        department:
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                code: { type: string }
+                name: { type: string }
+        createdBy:
+          type: object
+          nullable: true
+          properties:
+            _id: { $ref: "#/components/schemas/ObjectIdRef" }
+            fullName: { type: string }
+        updatedBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
+        workflowStatus: { type: string, enum: [pending, approved, rejected, cancelled, completed] }
+        referenceTo: { type: array, items: { $ref: "#/components/schemas/ObjectIdRef" } }
+        signedBy: { type: array, items: { $ref: "#/components/schemas/ObjectIdRef" } }
+        meta: { $ref: "#/components/schemas/DocumentMeta" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    DashboardAdminSummary:
+      type: object
+      properties:
+        totalDocuments: { type: integer }
+        totalProposals: { type: integer }
+        totalReports: { type: integer }
+        totalDepartments: { type: integer, description: Chỉ tính khoa đang hoạt động. }
+        totalUsers: { type: integer, description: Chỉ tính người dùng đang hoạt động. }
+        proposalsByMonth: { type: array, items: { $ref: "#/components/schemas/DashboardMonthCount" } }
+        reportsByMonth: { type: array, items: { $ref: "#/components/schemas/DashboardMonthCount" } }
+        documentsByDepartment:
+          type: array
+          description: Giảm dần theo số giấy. Khoa đã bị xoá khỏi collection bị loại.
+          items:
+            type: object
+            properties:
+              _id: { $ref: "#/components/schemas/ObjectIdRef" }
+              departmentId: { $ref: "#/components/schemas/ObjectIdRef" }
+              departmentName: { type: string }
+              count: { type: integer }
+        recentDocuments:
+          type: array
+          description: 5 giấy mới nhất.
+          items: { $ref: "#/components/schemas/DashboardRecentDocument" }
+    DashboardDepartmentSummary:
+      type: object
+      properties:
+        department: { $ref: "#/components/schemas/Department" }
+        totalDocuments: { type: integer }
+        totalProposals: { type: integer }
+        totalReports: { type: integer }
+        totalUsers: { type: integer }
+        proposalsByMonth: { type: array, items: { $ref: "#/components/schemas/DashboardMonthCount" } }
+        reportsByMonth: { type: array, items: { $ref: "#/components/schemas/DashboardMonthCount" } }
+        recentDocuments:
+          type: array
+          description: 5 giấy mới nhất của khoa. `department` ở đây là ObjectId thô (không populate).
+          items: { $ref: "#/components/schemas/DashboardRecentDocument" }
+    DashboardAssetSummary:
+      type: object
+      properties:
+        totalAssets: { type: integer }
+        totalPurchaseValue: { type: number, description: Tổng nguyên giá (đ). }
+        byAssetType:
+          type: array
+          description: Cơ cấu theo loại (luôn tính cả hai loại, kể cả khi lọc `assetType`).
+          items:
+            type: object
+            properties:
+              assetType: { type: string, enum: [IT, MEDICAL] }
+              count: { type: integer }
+        byStatus:
+          type: array
+          items:
+            type: object
+            properties:
+              status: { $ref: "#/components/schemas/AssetStatus" }
+              count: { type: integer }
+        byCategory:
+          type: array
+          items:
+            type: object
+            properties:
+              categoryId: { $ref: "#/components/schemas/ObjectIdRef" }
+              categoryCode: { type: string }
+              categoryName: { type: string }
+              count: { type: integer }
+        byDepartment:
+          type: array
+          items:
+            type: object
+            properties:
+              departmentId: { $ref: "#/components/schemas/ObjectIdRef" }
+              departmentCode: { type: string }
+              departmentName: { type: string }
+              count: { type: integer }
+    DashboardProposalConversionPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              _id: { $ref: "#/components/schemas/ObjectIdRef" }
+              departmentId: { $ref: "#/components/schemas/ObjectIdRef" }
+              departmentName: { type: string }
+              totalProposals: { type: integer }
+              converted: { type: integer, description: Số đề xuất đã có ít nhất 1 biên bản tham chiếu. }
+              conversionRate: { type: number, description: "converted / totalProposals × 100, làm tròn 1 chữ số." }
+        pagination: { $ref: "#/components/schemas/PaginationMeta" }
+    DashboardDeviceDamageTrendPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              year: { type: integer }
+              month: { type: integer, minimum: 1, maximum: 12 }
+              monthLabel: { type: string, example: "2026-09" }
+              totalReports: { type: integer }
+        pagination: { $ref: "#/components/schemas/PaginationMeta" }
+    DashboardTopDamagedPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              deviceName: { type: string }
+              totalBroken: { type: integer, description: Tổng số lượng hỏng. }
+              totalReports: { type: integer, description: Số biên bản có nhắc tới. }
+        pagination: { $ref: "#/components/schemas/PaginationMeta" }
+    DashboardDeviceStatsPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              deviceName: { type: string }
+              totalQuantity: { type: integer }
+        pagination: { $ref: "#/components/schemas/PaginationMeta" }
+
     Document:
       type: object
       properties:
         _id: { $ref: "#/components/schemas/ObjectIdRef" }
         documentCode: { type: string, example: "PR-KVLTL-2026-0121" }
-        category: { type: string, enum: [PROPOSAL, REPORT] }
+        category: { type: string, enum: [PROPOSAL, REPORT, REFERENCE] }
         subType:
           type: string
           enum:
@@ -9892,6 +10191,7 @@ components:
               PROPOSE_PROCUREMENT,
               CHECK_DAMAGE,
               CONFIRM_STATUS,
+              MANUAL,
             ]
           example: "PROPOSE_INK"
           description: >
@@ -9908,21 +10208,22 @@ components:
             - $ref: "#/components/schemas/User"
         referenceTo:
           type: array
-          description: Tối đa 1 phần tử — REPORT tham chiếu đúng 1 PROPOSAL
-          items: { $ref: "#/components/schemas/ObjectIdRef" }
+          description: >
+            Tối đa 1 phần tử — REPORT tham chiếu đúng 1 PROPOSAL. [DEV-156, L8-11] `GET /documents` populate
+            thành {_id, documentCode, subType, title}; các route khác trả ObjectId.
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/ObjectIdRef"
+              - type: object
+                properties:
+                  _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                  documentCode: { type: string }
+                  subType: { type: string }
+                  title: { type: string }
         relatedAsset:
           $ref: "#/components/schemas/ObjectIdRef"
           nullable: true
-        meta:
-          type: object
-          additionalProperties: true
-          description: >-
-            Cấu trúc động tuỳ theo subType. [DEV-125] Giấy đề xuất (PROPOSE_*):
-            {reportingUnit?, items[{deviceName, quantity, note?, unitPrice, totalPrice}], totalAmount} —
-            `note` in ở cột "Tình trạng"/"Ghi chú" của mẫu giấy. Biên bản (CHECK_DAMAGE, CONFIRM_STATUS):
-            {location?, participants?[{salutation?, fullName, position?}], inspectedDevices?[string],
-            inspectionResult, remedy?, repairResult?, items[{description, quantity, unitPrice, totalPrice}], totalAmount}.
-            Cập nhật (PUT) thay CẢ `meta` — client phải gửi lại các khoá muốn giữ (VD `repairResult`).
+        meta: { $ref: "#/components/schemas/DocumentMeta" }
         workflowStatus:
           type: string
           enum: [pending, approved, rejected, cancelled, completed]
@@ -9932,6 +10233,11 @@ components:
           items: { $ref: "#/components/schemas/ObjectIdRef" }
         deletedAt: { type: string, format: date-time, nullable: true }
         deletedBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
+        # [DEV-156, L8-11] 4 trường có trong model `Document` nhưng chưa từng được ghi ở đây.
+        updatedBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
+        serviceDate: { type: string, format: date-time, nullable: true, description: "Ngày thực hiện dịch vụ/sửa chữa (dùng thống kê theo ngày)." }
+        actualCost: { type: number, nullable: true, description: "Chi phí thực tế (đ) — ghi khi xác nhận kết quả." }
+        workflowInstanceId: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
@@ -9948,9 +10254,9 @@ components:
           description: 1-based, tăng dần theo thời gian, riêng theo từng document.
         title: { type: string, description: Tiêu đề TẠI thời điểm này (đã bị thay thế). }
         meta:
-          type: object
-          additionalProperties: true
           description: meta TẠI thời điểm này (đã bị thay thế).
+          allOf:
+            - $ref: "#/components/schemas/DocumentMeta"
         editedBy:
           description: Người đã tạo ra nội dung này (KHÔNG phải người thay thế nó).
           oneOf:
@@ -9973,7 +10279,7 @@ components:
       type: object
       required: [category, subType, title, department]
       properties:
-        category: { type: string, enum: [PROPOSAL, REPORT] }
+        category: { type: string, enum: [PROPOSAL, REPORT, REFERENCE] }
         subType:
           {
             type: string,
@@ -9984,6 +10290,7 @@ components:
                 PROPOSE_PROCUREMENT,
                 CHECK_DAMAGE,
                 CONFIRM_STATUS,
+                MANUAL,
               ],
           }
         title: { type: string, minLength: 1 }
@@ -10014,10 +10321,10 @@ components:
       type: object
       required: [category, subType, department]
       properties:
-        category: { type: string, enum: [PROPOSAL, REPORT] }
+        category: { type: string, enum: [PROPOSAL, REPORT, REFERENCE] }
         subType:
           type: string
-          enum: [PROPOSE_REPAIR, PROPOSE_INK, PROPOSE_PROCUREMENT, CHECK_DAMAGE, CONFIRM_STATUS]
+          enum: [PROPOSE_REPAIR, PROPOSE_INK, PROPOSE_PROCUREMENT, CHECK_DAMAGE, CONFIRM_STATUS, MANUAL]
         department: { $ref: "#/components/schemas/ObjectIdRef" }
         createdAt:
           type: string
@@ -10104,7 +10411,7 @@ components:
       properties:
         month: { type: integer, minimum: 1, maximum: 12 }
         year: { type: integer }
-        category: { type: string, enum: [PROPOSAL, REPORT] }
+        category: { type: string, enum: [PROPOSAL, REPORT, REFERENCE] }
         subType:
           {
             type: string,
@@ -10115,6 +10422,7 @@ components:
                 PROPOSE_PROCUREMENT,
                 CHECK_DAMAGE,
                 CONFIRM_STATUS,
+                MANUAL,
               ],
           }
         department: { $ref: "#/components/schemas/ObjectIdRef" }
@@ -10125,6 +10433,7 @@ components:
     WorkflowStep:
       type: object
       properties:
+        _id: { $ref: "#/components/schemas/ObjectIdRef", description: "[DEV-156] Id subdocument của bước (Mongoose tự thêm)." }
         stepOrder: { type: integer }
         name: { type: string }
         role: { type: string, description: "Tên Role phải khớp step" }
@@ -10175,11 +10484,21 @@ components:
     WorkflowInstanceStep:
       type: object
       properties:
+        _id: { $ref: "#/components/schemas/ObjectIdRef" }
         stepOrder: { type: integer }
         name: { type: string }
         role: { type: string }
         sameDepartment: { type: boolean, description: "(DEV-149) copy từ mẫu lúc gửi duyệt." }
-        approvedBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
+        # [DEV-156, L8-10] populate thành {_id, username, fullName} ở route lịch sử duyệt; null khi chưa duyệt.
+        approvedBy:
+          nullable: true
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                username: { type: string }
+                fullName: { type: string }
         status: { type: string, enum: [pending, approved, rejected, cancelled] }
         comment: { type: string, nullable: true }
         approvedAt: { type: string, format: date-time, nullable: true }
@@ -10211,8 +10530,23 @@ components:
       type: object
       properties:
         _id: { $ref: "#/components/schemas/ObjectIdRef" }
-        documentId: { $ref: "#/components/schemas/ObjectIdRef" }
-        templateId: { $ref: "#/components/schemas/ObjectIdRef" }
+        # [DEV-156, L8-10] `GET /workflows/history` populate 2 trường này thành object; các route khác trả ObjectId.
+        documentId:
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                documentCode: { type: string }
+                subType: { type: string }
+                title: { type: string }
+        templateId:
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                name: { type: string }
         currentStep: { type: integer }
         status:
           {
@@ -10242,7 +10576,7 @@ components:
     # ============================================================
     AssetStatus:
       type: string
-      enum: [IN_STOCK, RESERVED, IN_USE, UNDER_MAINTENANCE, DISPOSED]
+      enum: [IN_STOCK, RESERVED, IN_USE, UNDER_MAINTENANCE, DISPOSED, LOST]
 
     Asset:
       type: object
@@ -10266,9 +10600,17 @@ components:
           oneOf:
             - $ref: "#/components/schemas/ObjectIdRef"
             - $ref: "#/components/schemas/Department"
+        # [DEV-156, L8-10] Service populate `username fullName email` (frontend `Asset.assignedTo` đã là object); không gán = null.
         assignedTo:
-          $ref: "#/components/schemas/ObjectIdRef"
           nullable: true
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                username: { type: string }
+                fullName: { type: string }
+                email: { type: string }
         status: { $ref: "#/components/schemas/AssetStatus" }
         serialNumber: { type: string, nullable: true }
         model: { type: string, nullable: true }
@@ -10288,6 +10630,13 @@ components:
           format: date-time
           nullable: true
           description: Lần gần nhất cron đã gửi cảnh báo sắp hết hạn bảo hành cho asset này (chống gửi trùng).
+        statusBeforeMaintenance:
+          type: string
+          enum: [IN_STOCK, IN_USE]
+          nullable: true
+          description: >
+            [DEV-156, L8-11] Trạng thái ngay trước khi vào bảo trì (DEV-152, L5-02) để trả đúng chỗ khi sửa xong.
+            Không có ở dữ liệu cũ — khi đó coi như IN_USE.
         lastInventoryCheckAt:
           type: string
           format: date-time
@@ -10548,6 +10897,12 @@ components:
         contractOrOrderNumber: { type: string }
         proofFileId: { $ref: "#/components/schemas/ObjectIdRef" }
         isActive: { type: boolean }
+        # [DEV-156, L8-11] Trường có trong model `SoftwareLicense` nhưng chưa được ghi.
+        expiryAlertSentAt: { type: string, format: date-time, nullable: true, description: "Lần cron gần nhất đã báo sắp hết hạn (chống gửi trùng); reset khi sửa `expiresAt`." }
+        deletedAt: { type: string, format: date-time, nullable: true }
+        deletedBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
+        createdBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
+        updatedBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
@@ -10811,6 +11166,8 @@ components:
                 _id: { $ref: "#/components/schemas/ObjectIdRef" }
                 username: { type: string }
                 fullName: { type: string }
+        # [DEV-156, L8-11] có trong model, chưa được ghi.
+        updatedBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
@@ -10987,7 +11344,9 @@ components:
         totalAmount: { type: number, minimum: 0, description: "TÍNH SẴN ở backend = SUM(items[].totalPrice)." }
         status: { type: string, enum: [PENDING, FULFILLED, CANCELLED] }
         note: { type: string, nullable: true }
+        # [DEV-156, L8-10] null khi người tạo là user đã bị xoá khỏi hệ thống (populate không tìm thấy).
         createdBy:
+          nullable: true
           oneOf:
             - $ref: "#/components/schemas/ObjectIdRef"
             - type: object
@@ -11050,6 +11409,9 @@ components:
         taxCode: { type: string, nullable: true }
         notes: { type: string, nullable: true }
         isActive: { type: boolean, description: "false = ngừng hợp tác, không xoá cứng." }
+        # [DEV-156, L8-11]
+        createdBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
+        updatedBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
@@ -11194,13 +11556,52 @@ components:
         _id: { $ref: "#/components/schemas/ObjectIdRef" }
         asset: { $ref: "#/components/schemas/ObjectIdRef" }
         actionType: { type: string, enum: [ASSIGN, TRANSFER, RETURN] }
+        # [DEV-156, L8-10] Trước đây ghi ObjectId; thực tế service populate khoa (_id/code/name) và người dùng
+        # (_id/username/fullName). `fromUser`/`toUser` null khi cấp phát lần đầu / trả về kho.
         fromDepartment:
-          { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
+          nullable: true
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                code: { type: string }
+                name: { type: string }
         toDepartment:
-          { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
-        fromUser: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
-        toUser: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
-        handedOverBy: { $ref: "#/components/schemas/ObjectIdRef" }
+          nullable: true
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                code: { type: string }
+                name: { type: string }
+        fromUser:
+          nullable: true
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                username: { type: string }
+                fullName: { type: string }
+        toUser:
+          nullable: true
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                username: { type: string }
+                fullName: { type: string }
+        handedOverBy:
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                username: { type: string }
+                fullName: { type: string }
         reason: { type: string, nullable: true }
         effectiveAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
@@ -11208,43 +11609,64 @@ components:
     # ============================================================
     # NOTIFICATION
     # ============================================================
+    # [DEV-156, L8-09] Khớp `NotificationType` (notification.types.ts) — trước đây thiếu 5 giá trị:
+    # MEDICAL_DEVICE_LICENSE_EXPIRING, OPERATOR_CERTIFICATE_EXPIRING, CONSUMABLE_LOW_STOCK, CONTRACT_EXPIRING, SOFTWARE_LICENSE_EXPIRING.
+    NotificationType:
+      type: string
+      enum:
+        - WORKFLOW_STEP_ASSIGNED
+        - WORKFLOW_APPROVED
+        - WORKFLOW_REJECTED
+        - DOCUMENT_SUBMITTED
+        - IMPORT_COMPLETED
+        - IMPORT_FAILED
+        - RBAC_CHANGED
+        - SYSTEM
+        - ASSET_WARRANTY_EXPIRING
+        - ASSET_MAINTENANCE_OVERDUE
+        - MEDICAL_DEVICE_CALIBRATION_DUE
+        - MEDICAL_DEVICE_LICENSE_EXPIRING
+        - OPERATOR_CERTIFICATE_EXPIRING
+        - WORKFLOW_SLA_REMINDER
+        - WORKFLOW_SLA_ESCALATED
+        - CONSUMABLE_LOW_STOCK
+        - CONTRACT_EXPIRING
+        - SOFTWARE_LICENSE_EXPIRING
+
     Notification:
       type: object
       properties:
         _id: { $ref: "#/components/schemas/ObjectIdRef" }
         recipient:
           description: >
-            [SỬA — thiếu trước đây] `GET /api/notifications` (tự-scope) trả
-            ObjectId thô (đúng schema dưới). `GET /api/notifications/admin`
-            (ADMIN) trả OBJECT đã populate lite — xem `AdminNotification`.
-          $ref: "#/components/schemas/ObjectIdRef"
-        createdBy: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }
-        type:
-          type: string
-          enum:
-            - WORKFLOW_STEP_ASSIGNED
-            - WORKFLOW_APPROVED
-            - WORKFLOW_REJECTED
-            - DOCUMENT_SUBMITTED
-            - IMPORT_COMPLETED
-            - IMPORT_FAILED
-            - RBAC_CHANGED
-            - SYSTEM
-            - ASSET_WARRANTY_EXPIRING
-            - ASSET_MAINTENANCE_OVERDUE
-            # [SỬA — thiếu trước đây] giá trị enum thứ 11, có sẵn từ
-            # "Giai đoạn 3" (module Thiết bị y tế) nhưng chưa từng được thêm
-            # vào tài liệu — xác nhận trực tiếp `notification.types.ts`.
-            - MEDICAL_DEVICE_CALIBRATION_DUE
-            # Roadmap B1 (SLA & nhắc việc Workflow, 2026-09-15)
-            - WORKFLOW_SLA_REMINDER
-            - WORKFLOW_SLA_ESCALATED
+            `GET /api/notifications` (tự-scope) trả ObjectId thô. `GET /api/notifications/admin` (ADMIN) trả OBJECT
+            đã populate lite — xem `AdminNotification`. [DEV-158] Khai `oneOf` để `AdminNotification` (allOf) thu hẹp
+            được mà không mâu thuẫn với schema gốc.
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                username: { type: string }
+                fullName: { type: string }
+                email: { type: string, nullable: true }
+        createdBy:
+          nullable: true
+          oneOf:
+            - $ref: "#/components/schemas/ObjectIdRef"
+            - type: object
+              properties:
+                _id: { $ref: "#/components/schemas/ObjectIdRef" }
+                username: { type: string }
+                fullName: { type: string }
+                email: { type: string, nullable: true }
+        type: { $ref: "#/components/schemas/NotificationType" }
         title: { type: string }
         message: { type: string }
         resourceType:
           {
             type: string,
-            enum: [Document, WorkflowInstance, ImportHistory, Asset],
+            enum: [Document, WorkflowInstance, ImportHistory, Asset, ConsumableItem, Contract, SoftwareLicense],
             nullable: true,
           }
         resourceId: { $ref: "#/components/schemas/ObjectIdRef", nullable: true }

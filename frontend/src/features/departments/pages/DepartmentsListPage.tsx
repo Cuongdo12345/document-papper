@@ -24,7 +24,7 @@ import { DepartmentSyncModal } from "@/features/departments/components/Departmen
 import { useDebounce } from "@/hooks/useDebounce";
 import { parseApiError } from "@/utils/parseApiError";
 import { splitSelectionByActive } from "@/utils/splitSelectionByActive";
-import type { Department } from "@/types/department.types";
+import type { Department, GetDepartmentsParams } from "@/types/department.types";
 
 const LIMIT = 10;
 
@@ -43,7 +43,7 @@ export function DepartmentsListPage() {
 
   const [page, setPage] = useState(1);
   const [keyword, setKeyword] = useState("");
-  const [sortBy, setSortBy] = useState("code");
+  const [sortBy, setSortBy] = useState<NonNullable<GetDepartmentsParams["sortBy"]>>("code");
   const [order, setOrder] = useState<"asc" | "desc">("asc");
   const [isActive, setIsActive] = useState<"true" | "false" | "">("true");
   const debouncedKeyword = useDebounce(keyword);
@@ -59,7 +59,7 @@ export function DepartmentsListPage() {
     if (key === sortBy) {
       setOrder((o) => (o === "asc" ? "desc" : "asc"));
     } else {
-      setSortBy(key);
+      setSortBy(key as typeof sortBy);
       setOrder("asc");
     }
     setPage(1);

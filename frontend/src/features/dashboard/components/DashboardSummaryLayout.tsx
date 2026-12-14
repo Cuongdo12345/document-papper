@@ -5,9 +5,8 @@ import { DashboardPanel } from "@/features/dashboard/components/DashboardPanel";
 import { KpiCard } from "@/features/dashboard/components/KpiCard";
 import { MonthlyTrendBars } from "@/features/dashboard/components/MonthlyTrendBars";
 import { RecentDocumentsList } from "@/features/dashboard/components/RecentDocumentsList";
-import type { Document } from "@/types/document.types";
 import { buildMonthlyTrend } from "@/features/dashboard/utils/monthlyTrend";
-import type { MonthCount } from "@/types/dashboard.types";
+import type { MonthCount, RecentDocument } from "@/types/dashboard.types";
 
 interface KpiCardInput {
   label: string;
@@ -33,7 +32,7 @@ interface DashboardSummaryLayoutProps {
   kpiCards: KpiCardInput[];
   proposalsByMonth: MonthCount[];
   reportsByMonth: MonthCount[];
-  recentDocuments: Document[];
+  recentDocuments: RecentDocument[];
   /** Widget phụ chèn giữa trend chart và recent documents — VD "Tài liệu theo khoa/phòng" (chỉ Admin Summary có). */
   extra?: ReactNode;
   /** [FE-58] Link "Xem tất cả" ở khối Tài liệu mới nhất — caller bỏ trống nếu user không có quyền mở trang Tài liệu. */

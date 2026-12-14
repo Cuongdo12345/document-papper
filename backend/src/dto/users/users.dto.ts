@@ -53,6 +53,14 @@ export const UpdateUserDTO = z.object({
 });
 
 /**
+ * [DEV-158, L8-12] Body của `PATCH /users/me` — CHỈ 3 trường người dùng được tự sửa. Trước đây route dùng chung
+ * `UpdateUserDTO` (có `role/department/isActive/email`) rồi để `updateMeService` whitelist; hành vi không đổi
+ * (khoá lạ vẫn bị bỏ qua, không có khoá hợp lệ vẫn 400), nhưng DTO nay khớp đúng thực tế và openAPI. Whitelist ở
+ * service GIỮ NGUYÊN làm lớp phòng thủ thứ hai.
+ */
+export const UpdateMeDTO = UpdateUserDTO.pick({ fullName: true, username: true, subscribedToWeeklyReport: true });
+
+/**
  * [MỚI DEV-079] Avatar — lưu THẲNG base64 trong document User (xem giải
  * thích đầy đủ ở `user.interface.ts`), KHÔNG qua multer/file riêng. Chấp
  * nhận đúng 3 định dạng ảnh phổ biến, giới hạn kích thước GỐC (đã giải mã

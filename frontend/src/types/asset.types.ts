@@ -19,6 +19,17 @@ export interface AssetListItem {
 }
 
 /** Khớp `QueryAssetDTO` — `status` chỉ nhận 1 giá trị đơn (không phải mảng loại trừ). */
+/** DEV-156 (L8-13): các cột `QueryAssetDTO` cho sắp xếp (backend `ASSET_SORT_FIELDS`). */
+export type AssetSortBy =
+  | "createdAt"
+  | "updatedAt"
+  | "name"
+  | "assetCode"
+  | "status"
+  | "purchaseDate"
+  | "purchasePrice"
+  | "warrantyExpiredAt";
+
 export interface GetAssetsParams {
   page?: number;
   limit?: number;
@@ -28,7 +39,8 @@ export interface GetAssetsParams {
   status?: AssetStatus;
   /** DEV-035 — mới thêm ở `QueryAssetDTO` (trước đây backend hard-code `true`, không nhận query). */
   isActive?: boolean;
-  sortBy?: string;
+  /** DEV-156 (L8-13): khớp `ASSET_SORT_FIELDS` ở `QueryAssetDTO` — giá trị khác bị backend trả 400. */
+  sortBy?: AssetSortBy;
   order?: "asc" | "desc";
 }
 

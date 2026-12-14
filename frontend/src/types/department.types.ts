@@ -32,7 +32,8 @@ export interface GetDepartmentsParams {
   keyword?: string;
   code?: string;
   name?: string;
-  sortBy?: string;
+  /** DEV-156 (L8-08/L8-13): khớp `QueryDepartmentDTO.sortBy`. */
+  sortBy?: "code" | "name" | "shortName" | "representativeName" | "isActive" | "createdAt" | "updatedAt";
   order?: "asc" | "desc";
   /** [DEV-086] Không truyền -> mặc định chỉ khoa đang hoạt động (server tự map). DEV-148 (L1-08): "all" = cả khoa đã ẩn. */
   isActive?: boolean | "all";

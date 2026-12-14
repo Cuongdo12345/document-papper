@@ -1,6 +1,6 @@
 # EVIDENCE & QUALITY — chuẩn bằng chứng, độ tin cậy, vai trò, quy tắc cuối
 
-> Chuyển NGUYÊN VĂN từ `CLAUDE.md` (§33, §34, §35, §38, §39, §40) ngày 2026-11-02 để file chính gọn. Số mục (§) giữ nguyên để các tài liệu khác vẫn trỏ đúng. Đọc khi làm review, báo cáo finding hoặc cần chuẩn chất lượng chung. **[2026-11-02] ĐÃ GỘP** với `SKILL.md`: file này là bản CHÍNH cho §34/§35/§38; `SKILL.md` §22, §23, §27 chỉ còn dòng tóm tắt và trỏ về đây.
+> Chuyển NGUYÊN VĂN từ `CLAUDE.md` (§33, §34, §35, §38, §39, §40) ngày 2026-11-02 để file chính gọn. Số mục (§) giữ nguyên để các tài liệu khác vẫn trỏ đúng. Đọc khi làm review, báo cáo finding hoặc cần chuẩn chất lượng chung. **[2026-11-02] ĐÃ GỘP** với `SKILL.md`: file này là bản CHÍNH cho §34/§35/§38; `SKILL.md` chỉ trỏ về đây qua bản đồ liên kết ở §3 (từ 2026-12-14, SKILL V4 bỏ các mục tóm tắt §22/§23/§27 cũ).
 
 ---
 

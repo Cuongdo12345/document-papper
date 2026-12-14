@@ -51,6 +51,12 @@ export interface AdminDashboardSummary {
   recentDocuments: Document[];
 }
 
+/**
+ * DEV-156 (L8-13): `GET /dashboard/department/:id` trả `recentDocuments[].department` là ObjectId (chuỗi), còn dashboard
+ * admin trả object đã populate. Cột Khoa/Phòng bị ẩn ở dashboard khoa nên không ảnh hưởng hiển thị.
+ */
+export type RecentDocument = Omit<Document, "department"> & { department: Document["department"] | string };
+
 export interface DepartmentDashboardSummary {
   department: Department;
   totalDocuments: number;
@@ -59,7 +65,7 @@ export interface DepartmentDashboardSummary {
   totalUsers: number;
   proposalsByMonth: MonthCount[];
   reportsByMonth: MonthCount[];
-  recentDocuments: Document[];
+  recentDocuments: RecentDocument[];
 }
 
 // ================= KPI LIST (shape lồng {items,pagination} trong `data`) =================

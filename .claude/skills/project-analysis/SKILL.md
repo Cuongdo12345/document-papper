@@ -1,561 +1,128 @@
 ---
 name: project-analysis
-description: Quy tắc làm việc với dự án Document Papper sau khi đã hoàn thành phân tích Phase 01–13. Ưu tiên đọc đúng tài liệu cần thiết, xác minh source khi cần, thực hiện task an toàn, test và đồng bộ documentation.
+description: Quy tắc và workflow làm việc với dự án Document Papper (backend Express/Mongoose/zod + frontend React) sau khi đã hoàn thành phân tích Phase 01–13. Dùng cho mọi task code, sửa lỗi, review, test, đồng bộ tài liệu và bàn giao phiên. Đọc đúng tài liệu cần thiết, xác minh source, không phân tích lại 13 phase.
 ---
 
-# SKILL V3 — PROJECT KNOWLEDGE & DEVELOPMENT
+# SKILL V4 — PROJECT KNOWLEDGE & DEVELOPMENT
 
-> **Rulebook đã rà soát khớp thực tế project đến: `DEV-146` / `FE-73` (2026-12-13; lần trước: `DEV-141` / `FE-59`, 2026-12-09; trước nữa: `DEV-120` / `FE-45`, 2026-10-10; trước nữa: `DEV-099` / `FE-40`, 2026-09-30; `DEV-056` / `FE-16`, 2026-09-16).** Nếu task mới nhất chênh lệch lớn so với 2 mốc này, đối chiếu lại §8, `docs/rules/KNOWLEDGE_BASE_MAP.md` (trước đây §3) và `CLAUDE.md` §30 (trước đây §20) trước khi tin tuyệt đối.
+> **Rulebook đã rà soát khớp thực tế project đến: `DEV-158` / `FE-82` (2026-12-14; lần trước: `DEV-146` / `FE-73`, 2026-12-13; `DEV-141` / `FE-59`, 2026-12-09; `DEV-120` / `FE-45`, 2026-10-10; `DEV-099` / `FE-40`, 2026-09-30; `DEV-056` / `FE-16`, 2026-09-16).** Nếu task mới nhất lệch quá ~15 task so với mốc này, DỪNG, báo user và audit lại bản đồ ở §3 + `docs/rules/KNOWLEDGE_BASE_MAP.md` + `CLAUDE.md` §30 trước khi tin tuyệt đối. Marker này và marker ở `CLAUDE.md` dòng 3 phải luôn khớp nhau (script ở §9 kiểm).
+
+Phân vai: `CLAUDE.md` = luật · `SKILL.md` (file này) = quy trình làm việc · `docs/00_PROJECT_MEMORY.md` = kiến thức · `docs/SESSION_HANDOFF.md` = trạng thái hiện tại. Không sao chép nội dung giữa bốn nơi; chỉ trỏ tới nhau.
 
 ## 1. MỤC ĐÍCH
 
-Dự án đã hoàn thành Phase 01 → Phase 13.
-
-Claude KHÔNG được tự động phân tích lại 13 phase.
-
-Mục tiêu hiện tại:
-
-- Dùng lại knowledge đã có.
-- Chỉ đọc tài liệu liên quan đến task.
-- Xác minh source code khi cần.
-- Phân tích → lập kế hoạch → triển khai → test → review.
-- Giữ source code, API, database, security và documentation nhất quán.
-- Tối ưu token/context.
-
----
+Dự án đã hoàn thành Phase 01 → 13; Claude KHÔNG tự phân tích lại. Mục tiêu: dùng lại knowledge đã có, chỉ đọc tài liệu liên quan, xác minh source khi cần, làm theo quy trình, giữ source/API/DB/security/tài liệu nhất quán, tiết kiệm token.
 
 ## 2. THỨ TỰ NGUỒN SỰ THẬT
 
-Bản chính: `CLAUDE.md` §3 *(gộp 2026-11-02)*.
+Bản chính: `CLAUDE.md` §3. Cốt lõi: source hiện tại > cấu hình > test > định nghĩa API/DB > tài liệu hiện hành > phân tích lịch sử > comment > giả định. Tài liệu cũ mâu thuẫn source → kiểm tra source, đánh dấu OUTDATED, cập nhật tài liệu; không âm thầm coi phase cũ là hiện trạng.
+
+## 3. BẢN ĐỒ LIÊN KẾT — chủ đề → bản chính
 
-Cốt lõi: source code hiện tại > cấu hình > test > định nghĩa API/DB > tài liệu hiện hành > phân tích lịch sử > comment > giả định. Tài liệu cũ mâu thuẫn source → kiểm tra source, đánh dấu OUTDATED, cập nhật memory/tài liệu; không âm thầm coi historical analysis là hiện trạng.
+Skill này KHÔNG nhắc lại nội dung các mục dưới đây; cần chủ đề nào thì mở đúng chỗ.
 
----
+| Chủ đề | Bản chính |
+|---|---|
+| Cây tài liệu, PROJECT_MEMORY, 13 phase lịch sử, Phase 14–19, technology stack | `docs/rules/KNOWLEDGE_BASE_MAP.md` (§4/5/6/31/37) |
+| Impact analysis, Document domain, backend, DB, API, OpenAPI, business logic, upload/export, security, error, dependency | `docs/rules/ENGINEERING_CHECKLISTS.md` (§10/13–17/19/22–25) |
+| Frontend/UI, contract frontend ↔ backend | `docs/rules/FRONTEND_UI_RULES.md` (§20/21) |
+| Danh sách domain + checklist thêm module mới | `docs/rules/MODULE_EXTENSION_RULE.md` (§36) |
+| Chuẩn bằng chứng, độ tin cậy `HIGH/MEDIUM/LOW`, vai trò, quy tắc cuối | `docs/rules/EVIDENCE_AND_QUALITY.md` (§33–35/38–40) |
+| Mẫu `SESSION_HANDOFF.md` | `docs/rules/SESSION_HANDOFF_TEMPLATE.md`, `CLAUDE.md` §30 |
+| Authentication/RBAC + route mới phải có permission | `CLAUDE.md` §18 (tóm tắt ở §7 dưới) |
+| Test | `CLAUDE.md` §28 (lệnh thật ở §6 dưới) |
+| Git | `CLAUDE.md` §27 |
+| Không refactor mù | `CLAUDE.md` §26 |
+| Definition of Done (= quality gate) | `CLAUDE.md` §32 |
+| Đồng bộ tài liệu | `CLAUDE.md` §29 (bảng ánh xạ ở §9 dưới) |
+| Ghi chú + việc đang làm | `CLAUDE.md` §43: `dang-lam.md`, `ghi-chu/muc-luc.md` |
+| Roadmap tính năng (A1→C3 xong, còn NHÓM D) | đầu `docs/development/FEATURE_DEVELOPMENT_ROADMAP.md` |
+| Review module / review toàn cục (kiểm soát token) | `docs/rules/REVIEW_TOKEN_CONTROL.md` |
 
-## 3. KNOWLEDGE BASE
+Điểm vào: `docs/00_PROJECT_MEMORY.md` (index, KHÔNG phải bản sao các analysis doc), `docs/frontend/FRONTEND_MEMORY.md` (frontend), `docs/SESSION_HANDOFF.md` (trạng thái). `docs/06_FRONTEND_ANALYSIS.md` KHÔNG tồn tại (đã thay bằng `docs/frontend/`). Task thật: `docs/development/tasks/DEV-XXX.md`, `docs/frontend/tasks/FE-XX.md` (`docs/tasks/` là LEGACY). Tạo thư mục/file doc cấp cao mới → thêm con trỏ vào `KNOWLEDGE_BASE_MAP.md` (không thêm ở đây).
 
-Danh sách tài liệu KHÔNG còn nhân đôi ở đây *(gộp 2026-11-02)*: nguồn duy nhất là `docs/rules/KNOWLEDGE_BASE_MAP.md` (cây tài liệu, tài liệu phát triển `docs/development/`, tài liệu frontend `docs/frontend/`, task `DEV-XXX` / `FE-XX`, `docs/rules/`).
+## 4. ĐẦU PHIÊN MỚI
 
-Cần nhớ ngay:
+1. Đọc `CLAUDE.md` (tự nạp), `dang-lam.md`, `ghi-chu/muc-luc.md` (chỉ mở ghi chú liên quan).
+2. Đọc `docs/00_PROJECT_MEMORY.md` (+ `FRONTEND_MEMORY.md` nếu đụng frontend).
+3. Đọc phần "Task hiện tại / Next Task" của `docs/SESSION_HANDOFF.md` — file rất dài: Grep rồi Read có `offset`/`limit`, KHÔNG đọc cả file.
+4. Xác định task, đọc 1–3 doc liên quan, rồi mới đọc source cần thiết.
 
-- Điểm vào: `docs/00_PROJECT_MEMORY.md`; frontend: `docs/frontend/FRONTEND_MEMORY.md`; trạng thái hiện tại: `docs/SESSION_HANDOFF.md`.
-- `docs/06_FRONTEND_ANALYSIS.md` KHÔNG tồn tại (đã thay bằng `docs/frontend/`).
-- Task thật: `docs/development/tasks/DEV-XXX.md`, `docs/frontend/tasks/FE-XX.md`; `docs/tasks/` là LEGACY.
-- Khi tạo thư mục/file doc cấp cao mới: thêm con trỏ vào `docs/rules/KNOWLEDGE_BASE_MAP.md` (không thêm vào đây).
+Không dựng lại knowledge từ lịch sử hội thoại nếu docs đã có. Không chạy lại Phase 01 → 13 trừ khi user yêu cầu rõ.
 
-Không đọc toàn bộ docs. Chỉ đọc tài liệu có liên quan.
+## 5. TIẾT KIỆM TOKEN
 
----
+Không: đọc cả repo; đọc lại 13 phase mỗi task; mở file "để tham khảo"; dump file lớn; phân tích frontend khi task chỉ backend (và ngược lại); đọc cả Swagger khi chỉ sửa một endpoint; audit ngoài scope.
 
-## 4. PROJECT MEMORY
+Thứ tự đọc: `PROJECT_MEMORY` → task → 1–3 analysis doc → source trực tiếp → dependency cần thiết. Source: Route → Controller → Service → Model → Dependency; file lớn thì tìm symbol trước, đọc vùng liên quan. OpenAPI: `backend/src/docs/openAPI.yaml` (LF, đọc bằng `yamljs`, 3 e2e spec đọc nó) — chỉ tìm endpoint cần. SKILL.md là rulebook, không đọc lại sau mỗi bước.
 
-`docs/00_PROJECT_MEMORY.md` là INDEX của project.
+## 6. WORKFLOW VÀ LỆNH THẬT
 
-Nó chứa thông tin cô đọng về:
+- **Task nhỏ:** hiểu → làm → test → review.
+- **Task vừa/lớn:** hiểu → xác minh → kế hoạch → làm → test → review → tài liệu.
+- **Rủi ro cao:** như trên nhưng CHỜ USER DUYỆT sau kế hoạch.
+- Task quan trọng ghi ở `DEV-XXX.md` / `FE-XX.md` (`TODO → ANALYZING → PLANNED → IN_PROGRESS → TESTING → REVIEW → DONE` hoặc `BLOCKED`); phần phân tích nêu: requirement, module, file, dependency, API/DB/RBAC/frontend impact, test, rủi ro, kế hoạch. Không sửa code khi đang lập kế hoạch nếu user chưa yêu cầu. Không tự chuyển sang task khác.
 
-- Kiến trúc
-- Module
-- File quan trọng
-- API
-- Database
-- Authentication/RBAC
-- Business rules
-- Security
-- Performance
-- Known issues
-- Technical debt
-- Task hiện tại
-- Trạng thái phát triển
+Lệnh test/build (lấy từ `package.json`, không bịa):
 
-Không biến PROJECT_MEMORY thành bản sao các analysis document.
+| Việc | Lệnh (chạy trong thư mục tương ứng) |
+|---|---|
+| Backend type check | `cd backend && npx tsc --noEmit` |
+| Backend build | `cd backend && npm run build` |
+| Backend unit | `cd backend && npx jest` |
+| Backend e2e (supertest + MongoDB in-memory) | `cd backend && npx jest --config jest.e2e.config.js [file]` |
+| Frontend build (**bắt buộc nếu đổi bất kỳ gì trong `frontend/`**) | `cd frontend && npm run build` |
+| Frontend unit | `cd frontend && npx vitest run` |
+| Frontend lint | `cd frontend && npm run lint` (oxlint) |
+| Frontend Playwright | `npm run test:visual`, `npm run test:roles` |
 
----
+Không nói "đã test" nếu chưa chạy; không skip/disable test đang fail. Xoá spec/ảnh/file tạm do mình tạo (hook `Stop`/`SessionEnd` chỉ dọn DB tạm `mongo-mem-*`).
 
-## 5. 13 PHASE LỊCH SỬ
+## 7. QUY TẮC TRIỂN KHAI
 
-Phase 01 → Phase 13 = COMPLETED.
+Chỉ sửa phạm vi cần thiết; giữ behavior ngoài scope; dùng kiến trúc/utility/component hiện có; không thêm dependency thừa; không đổi API contract hay business rule khi chưa được yêu cầu; không bỏ validation; không làm yếu authn/authz. Nhỏ → dễ review → test được → hoàn tác được.
 
-Không chạy lại trừ khi user yêu cầu rõ ràng.
+**An toàn cốt lõi (tóm tắt, bản chính ở `CLAUDE.md`):**
+- Authenticated ≠ Authorized. Route/tính năng MỚI có ý nghĩa bảo mật PHẢI: (1) có middleware permission riêng, không kế thừa ngầm; (2) nêu permission nào, file:dòng nào; (3) verify bằng user KHÔNG có quyền → 401/403 (e2e thật). Thiếu 3 việc này thì "Security impact đã xét" không tính là đủ.
+- Không commit/push/reset/force push/xoá untracked khi user chưa cho phép.
+- Sửa `frontend/` thì phải `npm run build`.
 
-Khi task liên quan một domain:
+**Quy tắc làm việc user đã chốt qua các task (cũ chưa nằm trong CLAUDE.md; nếu user bỏ thì xoá ở đây):**
+- **Ghi DB (kể cả DB dev) cần user duyệt rõ**, không chỉ thao tác destructive: viết script mặc định chế độ xem trước, chỉ ghi khi `--apply`, backup trước; báo cáo nêu rõ đã ghi gì. `backend/scripts/` bị git bỏ qua (chỉ vài file được theo dõi) nên script ở đó không có lịch sử git — không dùng pipeline văn bản PowerShell để sửa chúng.
+- **Quyền (permission) mới:** thêm vào constant + `rolePermission.map.ts` là chưa đủ — phải seed catalog `Permission` và gán role trên DB dev (sau khi user duyệt), và nhắc production chạy lệnh seed `--apply` tương ứng.
+- **Field mới có `default` trong schema:** Mongoose không áp default cho document cũ; cần migration backfill (sau khi user duyệt) và kiểm trên dữ liệu thật có sẵn.
+- **Làm theo đợt:** các chuỗi việc nhiều đợt (như DEV-147) — xong mỗi đợt thì dừng, báo cáo, chờ user cho đợt tiếp; cập nhật `SESSION_HANDOFF.md` từng đợt.
+- Câu hỏi thiết kế user chưa trả lời: chọn mặc định bảo thủ, ghi rõ trong file task để user đổi được.
 
-1. Đọc `00_PROJECT_MEMORY.md`.
-2. Đọc analysis document tương ứng.
-3. Chỉ đọc source liên quan.
-4. Xác minh điểm quan trọng.
+## 8. CODE REVIEW TRƯỚC KHI XONG
 
-Ví dụ task Document:
+Xem `git diff` và tìm: thay đổi không liên quan, debug code, `console.log` thừa, secret cứng, dead code, đổi API/behavior ngoài ý muốn. Rà: correctness, scope, kiến trúc, security, performance, error handling, validation, tương thích API, ảnh hưởng DB, test, tài liệu.
 
-`05_API` + `03_BACKEND` + `04_DATABASE` + `08_BUSINESS_LOGIC` + `07_AUTH_RBAC`
+## 9. ĐỒNG BỘ TÀI LIỆU
 
-sau đó mới đọc source liên quan.
+Chỉ cập nhật khi implementation làm đổi kiến thức project, không dựa assumption.
 
----
+| Thay đổi | Tài liệu |
+|---|---|
+| Kiến trúc | `02_ARCHITECTURE.md` |
+| Backend | `03_BACKEND_ANALYSIS.md` |
+| Database | `04_DATABASE_ANALYSIS.md` |
+| API | `05_API_ANALYSIS.md` + `backend/src/docs/openAPI.yaml` |
+| Auth/RBAC | `07_AUTH_RBAC_ANALYSIS.md` |
+| Business rule | `08_BUSINESS_LOGIC.md` |
+| Security | `09_SECURITY_ANALYSIS.md` |
+| Performance | `10_PERFORMANCE_ANALYSIS.md` |
+| Trạng thái lớn | `00_PROJECT_MEMORY.md` (+ `docs/frontend/FRONTEND_MEMORY.md` nếu là frontend) |
+| Mỗi task | file `DEV-XXX.md`/`FE-XX.md` + dòng con trỏ ở `SESSION_HANDOFF.md` + `dang-lam.md` |
 
-## 6. TOKEN OPTIMIZATION — QUY TẮC ƯU TIÊN CAO
+Cập nhật `SESSION_HANDOFF.md` sau MỌI task (kể cả task xong gọn trong một phiên); `Exact Next Action` phải là hành động cụ thể. Áp dụng cả cho `CLAUDE.md`/`SKILL.md`: thấy rule mô tả sai thực tế → nêu ngay, không tự sửa khi chưa được user xác nhận.
 
-Đây là quy tắc bắt buộc.
+**Kiểm liên kết rulebook:** sau khi sửa `CLAUDE.md`, `SKILL.md` hoặc `docs/rules/*.md` chạy `node .claude/tools/check-rulebook-links.mjs` (kiểm đường dẫn, các §, marker, trần 600 dòng). Hook trong `.claude/settings.local.json` tự chạy khi sửa các file đó (lỗi → báo ngay cho Claude) và ở đầu phiên (chỉ lên tiếng khi có lỗi hoặc marker lệch ≥ 10 task). Chi tiết: `ghi-chu/kiem-tra-lien-ket-rulebook.md`.
 
-### Không làm
+## 10. ĐỊNH DẠNG TRẢ LỜI
 
-- Không đọc toàn bộ repository nếu không cần.
-- Không đọc lại 13 phase mỗi task.
-- Không mở nhiều file chỉ để "tham khảo".
-- Không lặp lại nội dung đã có trong memory.
-- Không dump file lớn vào context.
-- Không phân tích frontend khi task chỉ liên quan backend.
-- Không đọc Swagger toàn bộ nếu chỉ sửa một endpoint.
-- Không chạy audit/re-analysis ngoài scope task.
+Trả lời bằng tiếng Việt. Phân tích: Hiểu yêu cầu → Evidence → Findings → Risks → Recommendation. Triển khai: Plan → Changes → Tests → Review → Documentation → Remaining Issues. Báo cáo xong: task, file đã đổi, test thật đã chạy (kèm số), điều cần lưu ý, việc còn lại. Finding quan trọng = FILE + FUNCTION + HÀNH VI QUAN SÁT ĐƯỢC + Confidence; phân biệt FACT / INFERENCE / UNKNOWN.
 
-### Làm
+## 11. QUY TẮC CUỐI
 
-Ưu tiên:
-
-`PROJECT_MEMORY`
-→ `TASK`
-→ `1–3 analysis docs liên quan`
-→ `source trực tiếp`
-→ `dependency cần thiết`
-
-Chỉ mở thêm file khi evidence chưa đủ.
-
-### Quy tắc đọc source
-
-Ưu tiên:
-
-`Route`
-→ `Controller`
-→ `Service`
-→ `Model`
-→ `Dependency`
-
-Không mở toàn bộ thư mục.
-
-### File lớn
-
-- Search symbol/function/class trước.
-- Đọc vùng liên quan.
-- Chỉ đọc rộng hơn khi dependency yêu cầu.
-
-### Swagger lớn
-
-Chỉ tìm endpoint/domain cần thiết.
-
-Project có thể có OpenAPI tại:
-
-`backend/src/docs/openAPI.yaml`
-
-Nếu không đúng, tìm vị trí thực tế.
-
-### Skill
-
-Skill này phải được xem là RULEBOOK, không phải tài liệu cần phân tích lặp lại.
-
-Không đọc lại toàn bộ SKILL.md sau mỗi bước nếu hệ thống đã nạp skill.
-
----
-
-## 7. WORKFLOW MẶC ĐỊNH
-
-### Task nhỏ
-
-UNDERSTAND
-→ IMPLEMENT
-→ TEST
-→ REVIEW
-
-### Task vừa/lớn
-
-UNDERSTAND
-→ VERIFY
-→ PLAN
-→ IMPLEMENT
-→ TEST
-→ REVIEW
-→ DOCUMENT
-
-Task có rủi ro cao:
-
-UNDERSTAND
-→ VERIFY
-→ PLAN
-→ CHỜ APPROVAL
-→ IMPLEMENT
-→ TEST
-→ REVIEW
-→ DOCUMENT
-
-Không tự chuyển sang task khác.
-
----
-
-## 8. TASK WORKFLOW
-
-Task quan trọng lưu tại (quy ước thật, **[CẬP NHẬT 2026-09-16]** thay cho `docs/tasks/TASK-XXX.md` cũ — LEGACY, dừng ở TASK-001/002, không dùng tiếp):
-
-`docs/development/tasks/DEV-XXX.md` (backend) hoặc `docs/frontend/tasks/FE-XX.md` (frontend)
-
-Trạng thái:
-
-`TODO → ANALYZING → PLANNED → IN_PROGRESS → TESTING → REVIEW → DONE`
-
-hoặc:
-
-`BLOCKED`
-
-Task analysis phải xác định:
-
-- Requirement
-- Module bị ảnh hưởng
-- File liên quan
-- Dependency
-- API impact
-- Database impact
-- Auth/RBAC impact
-- Frontend impact
-- Testing
-- Risk
-- Implementation plan
-
-Không sửa code trong planning nếu user chưa yêu cầu.
-
----
-
-## 9. IMPLEMENTATION RULES
-
-Khi code:
-
-- Chỉ sửa phạm vi cần thiết.
-- Giữ behavior ngoài scope.
-- Tận dụng kiến trúc hiện tại.
-- Không thêm dependency không cần thiết.
-- Không refactor lan sang task khác.
-- Không đổi API contract nếu chưa được yêu cầu.
-- Không thay đổi database destructive.
-- Không làm yếu authentication/authorization.
-- Không bỏ validation tùy tiện.
-- Không tự thay đổi business rule.
-
-Ưu tiên:
-
-SMALL
-→ REVIEWABLE
-→ TESTABLE
-→ REVERSIBLE
-
----
-
-## 10. API RULES
-
-Checklist đầy đủ (trace Route → Middleware → Controller → Service → DTO/Validation → Model → Response; endpoint, method, request, response, status code, authn/authz, validation, error handling, OpenAPI, frontend consumers) ở `docs/rules/ENGINEERING_CHECKLISTS.md` §16–§17 *(gộp 2026-11-02)*.
-
-Cốt lõi: source implementation là hiện trạng; đổi contract thì cập nhật OpenAPI khi phù hợp và kiểm tra frontend consumers.
-
----
-
-## 11. DATABASE RULES
-
-Checklist đầy đủ (model, field, quan hệ, index, query, transaction, backward compatibility, hiệu năng) ở `docs/rules/ENGINEERING_CHECKLISTS.md` §15 *(gộp 2026-11-02)*.
-
-Cốt lõi: KHÔNG thay đổi database kiểu destructive nếu chưa được phép.
-
----
-
-## 12. AUTHENTICATION / RBAC
-
-Bản chính: `CLAUDE.md` §18 *(gộp 2026-11-02)*.
-
-Cốt lõi: luôn kiểm tra cả Authentication lẫn Authorization (`Authenticated ≠ Authorized`). Route/tính năng MỚI có ý nghĩa bảo mật bắt buộc: (1) có middleware permission/RBAC riêng, không kế thừa ngầm; (2) nêu rõ permission nào, gắn ở file:dòng nào; (3) verify bằng user KHÔNG có quyền → bị chặn 401/403. Thiếu 3 việc này thì "Security impact đã xét" ở §26 Quality Gate KHÔNG tính là đủ.
-
----
-
-## 13. BUSINESS LOGIC
-
-Quy tắc và mẫu ghi business rule (Rule ID, Rule, Evidence, File, Function/Class, Confidence) ở `docs/rules/ENGINEERING_CHECKLISTS.md` §19 *(gộp 2026-11-02)*.
-
-Cốt lõi: chỉ kết luận dựa trên evidence; dùng `CONFIRMED` / `INFERRED` / `UNKNOWN`; không tự tạo business requirement.
-
----
-
-## 14. SECURITY
-
-Checklist security và mẫu finding (`ID | Severity | Evidence | Source | Impact | Recommendation | Confidence`) ở `docs/rules/ENGINEERING_CHECKLISTS.md` §23 *(gộp 2026-11-02)*.
-
-Cốt lõi: security review dựa trên source code; không exploit trái phép.
-
----
-
-## 15. TEST SAU IMPLEMENTATION
-
-Bản chính: `CLAUDE.md` §28 *(gộp 2026-11-02)*.
-
-Cốt lõi: dùng command thực tế từ `package.json`, không tự bịa; sửa `frontend/` thì bắt buộc `cd frontend && npm run build`; không nói "đã test" nếu chưa chạy; không skip/disable/comment-out test đang FAIL.
-
----
-
-## 16. CODE REVIEW
-
-Trước khi hoàn thành:
-
-- Correctness
-- Scope
-- Architecture
-- Security
-- Performance
-- Error handling
-- Validation
-- API compatibility
-- Database impact
-- Tests
-- Documentation
-
-Kiểm tra:
-
-`git diff`
-
-Tìm:
-
-- Unrelated changes
-- Debug code
-- Console log không cần thiết
-- Hardcoded secret
-- Dead code
-- API change ngoài ý muốn
-- Behavior change ngoài scope
-
----
-
-## 17. GIT SAFETY
-
-Bản chính: `CLAUDE.md` §27 *(gộp 2026-11-02)*.
-
-Cốt lõi: `git status` + `git branch` trước khi sửa, `git diff` sau khi sửa; không tự reset / force push / rewrite history / checkout branch khác / xoá untracked / commit nếu chưa được user cho phép.
-
----
-
-## 18. FILE UPLOAD / EXPORT
-
-Checklist upload/download/export (MIME, extension, size, filename, storage, path traversal, access control, cleanup, streaming, memory) ở `docs/rules/ENGINEERING_CHECKLISTS.md` §22 *(gộp 2026-11-02)*.
-
-Cốt lõi: export lớn (Excel/PDF/CSV) phải chú ý memory và performance.
-
----
-
-## 19. DOCUMENTATION SYNC
-
-Chỉ cập nhật tài liệu khi implementation làm thay đổi kiến thức của project.
-
-Mapping:
-
-- Architecture → `02_ARCHITECTURE.md`
-- Backend → `03_BACKEND_ANALYSIS.md`
-- Database → `04_DATABASE_ANALYSIS.md`
-- API → `05_API_ANALYSIS.md` / OpenAPI
-- Auth/RBAC → `07_AUTH_RBAC_ANALYSIS.md`
-- Business → `08_BUSINESS_LOGIC.md`
-- Security → `09_SECURITY_ANALYSIS.md`
-- Performance → `10_PERFORMANCE_ANALYSIS.md`
-- Major project state → `00_PROJECT_MEMORY.md`
-
-Không cập nhật tài liệu bằng assumption.
-
-Áp dụng cho chính CLAUDE.md/SKILL.md: phát hiện rule mô tả sai thực tế (file không tồn tại, quy ước khác thực tế) → PHẢI nêu ngay trong response, không im lặng bỏ qua, không tự sửa khi chưa được xác nhận.
-
----
-
-## 20. SESSION HANDOFF
-
-Bản chính: `CLAUDE.md` §30; mẫu các trường: `docs/rules/SESSION_HANDOFF_TEMPLATE.md` *(gộp 2026-11-02)*.
-
-Cốt lõi: cập nhật `docs/SESSION_HANDOFF.md` sau MỌI task, kể cả task DONE trọn vẹn trong cùng phiên (trước đây file này đứng yên 28+ task backend / 12+ task frontend vì chỉ cập nhật khi task còn dở); `Exact Next Action` phải là hành động cụ thể.
-
----
-
-## 21. NEW SESSION
-
-Session mới:
-
-1. Đọc `CLAUDE.md`.
-2. Đọc `docs/00_PROJECT_MEMORY.md`.
-3. Đọc `docs/SESSION_HANDOFF.md` nếu tồn tại.
-4. Xác định task.
-5. Đọc analysis docs liên quan.
-6. Kiểm tra source cần thiết.
-7. Tiếp tục.
-
-Không dựng lại knowledge từ conversation history nếu docs đã có.
-
----
-
-## 22. EVIDENCE STANDARD
-
-Chuẩn đầy đủ (ví dụ mẫu) ở `docs/rules/EVIDENCE_AND_QUALITY.md` §34 *(gộp 2026-11-02)*.
-
-Cốt lõi: finding quan trọng = `FILE + FUNCTION/CLASS + OBSERVED BEHAVIOR` (kèm Confidence); không dùng kết luận mơ hồ kiểu "code có vẻ không tối ưu".
-
----
-
-## 23. CONFIDENCE
-
-Chi tiết ở `docs/rules/EVIDENCE_AND_QUALITY.md` §35 *(gộp 2026-11-02)*.
-
-Cốt lõi: dùng `HIGH` / `MEDIUM` / `LOW`; phân biệt rõ `FACT / INFERENCE / UNKNOWN`.
-
----
-
-## 24. NO BLIND REFACTORING
-
-Bản chính: `CLAUDE.md` §26 *(gộp 2026-11-02)*.
-
-Cốt lõi: phát hiện code xấu ngoài scope thì ghi nhận, không sửa, tiếp tục task chính; chỉ refactor khi user yêu cầu hoặc task đã bao gồm refactor.
-
----
-
-## 25. RESPONSE FORMAT
-
-### Analysis
-
-```text
-## Hiểu yêu cầu
-## Evidence
-## Findings
-## Risks
-## Recommendation
-```
-
-### Implementation
-
-```text
-## Plan
-## Changes
-## Tests
-## Review
-## Documentation
-## Remaining Issues
-```
-
-### Completed
-
-```text
-TASK COMPLETED
-
-Task:
-...
-
-Files changed:
-...
-
-Tests:
-...
-
-Important notes:
-...
-
-Remaining issues:
-...
-```
-
----
-
-## 26. QUALITY GATE
-
-Task không nhỏ chỉ hoàn thành khi:
-
-- [ ] Requirement rõ.
-- [ ] Relevant docs đã xem.
-- [ ] Source đã xác minh.
-- [ ] Dependency đã trace.
-- [ ] Scope được kiểm soát.
-- [ ] API impact đã xét.
-- [ ] Database impact đã xét.
-- [ ] Security impact đã xét.
-- [ ] Test đã chạy nếu có thể.
-- [ ] Type check/lint/build đã chạy nếu phù hợp.
-- [ ] Build frontend (npm run build trong frontend/) đã chạy nếu đổi bất kỳ gì frontend — không hedge.
-- [ ] Route/tính năng mới cần bảo vệ: đã thêm permission/RBAC VÀ verify chặn đúng bằng user thiếu quyền.
-- [ ] `git diff` đã review.
-- [ ] Documentation đã cập nhật nếu cần.
-- [ ] PROJECT_MEMORY đã cập nhật nếu cần.
-- [ ] SESSION_HANDOFF đã cập nhật nếu cần.
-
----
-
-## 27. VAI TRÒ CỦA CLAUDE
-
-Vai trò đầy đủ (gồm cả Test Engineer) ở `docs/rules/EVIDENCE_AND_QUALITY.md` §38 *(gộp 2026-11-02)*.
-
-Cốt lõi: không giả vờ biết điều source code không chứng minh; `Evidence > Assumption`, `Current Source > Historical Documentation`, `Current Implementation > Conversation Memory`.
-
----
-
-## 28. QUY TẮC CUỐI CÙNG
-
-Sau Phase 13:
-
-KHÔNG RE-ANALYZE 01 → 13.
-
-Mỗi task:
-
-`MEMORY → RELEVANT DOCS → TARGET SOURCE → PLAN → CODE → TEST → REVIEW → SYNC DOCS`
-
-Không đọc nhiều hơn mức cần thiết.
-
-Không sửa ngoài scope.
-
-Không claim điều chưa verify.
-
-Mục tiêu:
-
-**Claude hiểu project nhanh, dùng lại knowledge cũ, tiêu ít token và phát triển code an toàn.**
-
-# CODE REVIEW TOKEN CONTROL
-
-## Rule 01
-
-Không đọc toàn bộ repository cho một module review.
-
-## Rule 02
-
-Mỗi review chỉ được đọc:
-
-1. CLAUDE.md
-2. PROJECT_MEMORY
-3. Relevant historical analysis
-4. Relevant previous module review
-5. Direct source dependencies
-
-## Rule 03
-
-Không đọc các module không liên quan.
-
-## Rule 04
-
-Không đọc lại historical analysis nếu module review trước đã cung cấp đủ context.
-
-## Rule 05
-
-Không copy toàn bộ source code vào review document.
-
-## Rule 06
-
-Không lặp lại finding đã tồn tại.
-
-## Rule 07
-
-Global review ưu tiên đọc review documents thay vì đọc lại source.
-
-## Rule 08
-
-Khi context vượt mức cần thiết:
-STOP
-→ summarize
-→ update SESSION_HANDOFF
-→ continue in new session.
-
-## Rule 09
-
-Một session nên tập trung vào một module hoặc một task.
-
-## Rule 10
-
-Source verification chỉ thực hiện khi cần xác nhận finding.
+Sau Phase 13: KHÔNG re-analyze 01 → 13. Mỗi task: `MEMORY → DOC LIÊN QUAN → SOURCE ĐÍCH → KẾ HOẠCH → CODE → TEST → REVIEW → ĐỒNG BỘ DOC`. Không đọc nhiều hơn cần thiết, không sửa ngoài scope, không claim điều chưa verify. Mục tiêu: hiểu project nhanh, dùng lại knowledge cũ, tốn ít token, phát triển an toàn.

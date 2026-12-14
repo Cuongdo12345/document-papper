@@ -48,8 +48,10 @@ export interface RepairMeta {
   repairResult?: "REPAIRED" | "UNREPAIRABLE";
   [key: string]: unknown;
 }
+/** [FE-82] `deviceName`/`description` đều tuỳ chọn: giấy người dùng lập có `deviceName`; giấy sinh từ bảng kê (DEV-133) có thể chỉ có `description`. */
 export interface ProcurementItem {
-  deviceName: string;
+  deviceName?: string;
+  description?: string;
   quantity: number;
   unitPrice: number;
   totalPrice: number;
@@ -64,7 +66,8 @@ export interface ProcurementMeta {
   [key: string]: unknown;
 }
 export interface InspectionItem {
-  description: string;
+  description?: string;
+  deviceName?: string;
   quantity: number;
   unitPrice: number;
   totalPrice?: number;
